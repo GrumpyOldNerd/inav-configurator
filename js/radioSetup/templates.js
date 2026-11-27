@@ -1,0 +1,146 @@
+'use strict';
+
+// Transmitter templates for the Modes & Radio Wizard. HARDWARE ONLY: no mode assignments here
+// (those live in profiles.js). Ported from the owner-approved mockup (radio-setup/mockup/templates).
+//
+// inventory: what EdgeTX knows - element name as EdgeTX names it, type, switch positions.
+//   Switch types: '2pos', '3pos', 'momentary', '6pos'; other types: 'pot', 'slider', 'trim'.
+//   verified: false + verifyNote marks an element whose existence/behaviour is NOT confirmed;
+//   using it produces an info finding. Elements without the flag are confirmed by `sources`.
+// layout: presentation-neutral physical placement only, so a 2D drawing or a 3D avatar can be
+//   built on it. Per element: face ('front' or 'top' = shoulder), side ('left'/'right'), x/y
+//   normalised 0..1 on that face as seen by the pilot, optional orient ('h'/'v') and len
+//   (normalised travel of sliders/trims), points (multi-button elements), or position: null when
+//   the physical place is unknown. All positions are ESTIMATES (see sources.layout).
+//   The mockup's 2D outline, decor (screen, sticks) and colours were dropped on purpose.
+
+const POS_2 = Object.freeze(['Up', 'Down']);
+const POS_3 = Object.freeze(['Up', 'Mid', 'Down']);
+const POS_BTN = Object.freeze(['Released', 'Pressed']);
+const POS_6 = Object.freeze(['1', '2', '3', '4', '5', '6']);
+
+function deepFreeze(o) {
+    Object.values(o).forEach((v) => { if (v && typeof v === 'object') deepFreeze(v); });
+    return Object.freeze(o);
+}
+
+const horus = {
+    formatVersion: 1,
+    id: 'horus',
+    name: 'Horus-Style (X10S / TX16S)',
+    edgetxBoard: 'x10',
+    inventory: [
+        { name: 'SA', type: '3pos', positions: POS_3 },
+        { name: 'SB', type: '3pos', positions: POS_3 },
+        { name: 'SC', type: '3pos', positions: POS_3 },
+        { name: 'SD', type: '3pos', positions: POS_3 },
+        { name: 'SE', type: '3pos', positions: POS_3 },
+        { name: 'SF', type: '2pos', positions: POS_2 },
+        { name: 'SG', type: '3pos', positions: POS_3 },
+        { name: 'SH', type: 'momentary', positions: POS_BTN },
+        { name: 'S1', type: 'pot' },
+        { name: '6POS', type: '6pos', positions: POS_6, verified: false,
+            verifyNote: 'EdgeTX knows a 6-step calibration for TX16S; presence on X10S not verified' },
+        { name: 'S2', type: 'pot' },
+        { name: 'LS', type: 'slider' },
+        { name: 'RS', type: 'slider' },
+        { name: 'T1', type: 'trim' }, { name: 'T2', type: 'trim' }, { name: 'T3', type: 'trim' },
+        { name: 'T4', type: 'trim' }, { name: 'T5', type: 'trim' }, { name: 'T6', type: 'trim' },
+    ],
+    layout: {
+        aspect: 0.67,
+        elements: {
+            SE: { face: 'top', side: 'left', x: 0.12, y: 0.035 },
+            SF: { face: 'top', side: 'left', x: 0.22, y: 0.035 },
+            SG: { face: 'top', side: 'right', x: 0.78, y: 0.035 },
+            SH: { face: 'top', side: 'right', x: 0.88, y: 0.035 },
+            SA: { face: 'front', side: 'left', x: 0.08, y: 0.20 },
+            SB: { face: 'front', side: 'left', x: 0.18, y: 0.20 },
+            SC: { face: 'front', side: 'right', x: 0.82, y: 0.20 },
+            SD: { face: 'front', side: 'right', x: 0.92, y: 0.20 },
+            S1: { face: 'front', side: 'left', x: 0.36, y: 0.09 },
+            '6POS': { face: 'front', side: 'right', x: 0.50, y: 0.09 },
+            S2: { face: 'front', side: 'right', x: 0.64, y: 0.09 },
+            LS: { face: 'front', side: 'left', x: 0.02, y: 0.55, orient: 'v', len: 0.28 },
+            RS: { face: 'front', side: 'right', x: 0.98, y: 0.55, orient: 'v', len: 0.28 },
+            T1: { face: 'front', side: 'left', x: 0.24, y: 0.86, orient: 'h' },
+            T2: { face: 'front', side: 'left', x: 0.08, y: 0.62, orient: 'v' },
+            T3: { face: 'front', side: 'right', x: 0.92, y: 0.62, orient: 'v' },
+            T4: { face: 'front', side: 'right', x: 0.76, y: 0.86, orient: 'h' },
+            T5: { position: null },
+            T6: { position: null },
+        },
+    },
+    sources: {
+        inventory: 'SA-SE, SG 3-pos, SF 2-pos, SH momentary: EdgeTX v2.12.5 radio/util/hw_defs/switch_config.py:708-719 (earlier research). Pots/sliders: targets/horus/hal.h:433-455,499-501 (POT1-3, SLIDER1-2). 6 trims: targets/horus/board.h:141 (NUM_TRIMS 6).',
+        layout: 'ESTIMATED from the description of the IFWG X10S Express photo (shoulder SE/SF left, SG/SH right, front SA/SB left, SC/SD right, three knobs top centre, side sliders, trims at the sticks). No measurement. T1-T4 trim placement guessed (T1/T4 below sticks, T2/T3 beside). T5/T6 exist in EdgeTX, physical place unknown. Check against the real Horus.',
+    },
+};
+
+const gx12 = {
+    formatVersion: 1,
+    id: 'gx12',
+    name: 'RadioMaster GX12',
+    edgetxBoard: 'gx12',
+    inventory: [
+        { name: 'SA', type: 'momentary', positions: POS_BTN },
+        { name: 'SB', type: '3pos', positions: POS_3 },
+        { name: 'SC', type: '3pos', positions: POS_3 },
+        { name: 'SD', type: 'momentary', positions: POS_BTN },
+        { name: 'SE', type: '3pos', positions: POS_3 },
+        { name: 'SF', type: '3pos', positions: POS_3 },
+        { name: 'SG', type: 'momentary', positions: POS_BTN },
+        { name: 'SH', type: 'momentary', positions: POS_BTN },
+        { name: 'S1', type: 'slider' },
+        { name: 'S2', type: 'slider' },
+        { name: 'P1', type: 'pot' },
+        { name: 'P2', type: 'pot' },
+        { name: '6POS', type: '6pos', positions: POS_6, verified: false,
+            verifyNote: 'TO BE VERIFIED: manual says "6 Pos Buttons"; no evidence found that EdgeTX 2.12.5 exposes them as one 6-step source on GX12' },
+        { name: 'T1', type: 'trim' }, { name: 'T2', type: 'trim' }, { name: 'T3', type: 'trim' }, { name: 'T4', type: 'trim' },
+    ],
+    layout: {
+        aspect: 0.78,
+        elements: {
+            SE: { face: 'front', side: 'left', x: 0.08, y: 0.065 },
+            S1: { face: 'front', side: 'left', x: 0.14, y: 0.05, orient: 'h', len: 0.07 },
+            SB: { face: 'front', side: 'left', x: 0.19, y: 0.035 },
+            SC: { face: 'front', side: 'right', x: 0.81, y: 0.035 },
+            S2: { face: 'front', side: 'right', x: 0.86, y: 0.05, orient: 'h', len: 0.07 },
+            SF: { face: 'front', side: 'right', x: 0.91, y: 0.065 },
+            SG: { face: 'front', side: 'left', x: 0.09, y: 0.17 },
+            SA: { face: 'front', side: 'left', x: 0.11, y: 0.25 },
+            SH: { face: 'front', side: 'right', x: 0.93, y: 0.17 },
+            SD: { face: 'front', side: 'right', x: 0.90, y: 0.25 },
+            T3: { face: 'front', side: 'left', x: 0.38, y: 0.55, orient: 'v' },
+            T2: { face: 'front', side: 'right', x: 0.59, y: 0.55, orient: 'v' },
+            T4: { face: 'front', side: 'left', x: 0.25, y: 0.71, orient: 'h' },
+            T1: { face: 'front', side: 'right', x: 0.725, y: 0.71, orient: 'h' },
+            '6POS': { face: 'front', side: 'left',
+                points: [[0.39, 0.71], [0.43, 0.71], [0.47, 0.71], [0.55, 0.71], [0.59, 0.71], [0.63, 0.71]] },
+            P1: { face: 'front', side: 'left', x: 0.40, y: 0.88 },
+            P2: { face: 'front', side: 'right', x: 0.60, y: 0.88 },
+        },
+    },
+    sources: {
+        inventory: 'Manual A1.8 page 1 (labels: SB/SC/SE/SF 3-Position, SA/SD/SG/SH Button, S1/S2 Slider, P1/P2 Dial, T1-T4 Trim, 6 Pos Buttons). EdgeTX v2.12.5 targets/taranis/hal.h:1735-1750 confirms 2 pots + 2 sliders on GX12. The manual calls S1/S2 sliders, the bottom dials P1/P2 (EdgeTX names of these four unverified).',
+        layout: 'ESTIMATED from the manual figure (page 1), pixel positions read by eye and normalised to the body outline. Shoulder elements are drawn on the front face as in the figure (face not confirmed). Trim assignment as labelled in the figure. Order of the three shoulder items per side (switch, slider, switch) is uncertain. Not compared with a real GX12.',
+    },
+};
+
+export const TEMPLATES = deepFreeze({ horus, gx12 });
+
+export const SWITCH_TYPES = Object.freeze(['2pos', '3pos', 'momentary', '6pos']);
+
+export function isSwitch(element) {
+    return Boolean(element) && SWITCH_TYPES.includes(element.type);
+}
+
+// Latching = holds its position without the pilot holding it.
+export function isLatching(element) {
+    return Boolean(element) && (element.type === '2pos' || element.type === '3pos');
+}
+
+export function findElement(template, name) {
+    return template.inventory.find((e) => e.name === name) || null;
+}
