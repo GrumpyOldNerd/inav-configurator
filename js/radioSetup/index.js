@@ -7,3 +7,4 @@ export * from './profiles.js';
 export * from './ranges.js';
 export * from './radioSetup.js';
 export * from './validate.js';
+export * from './edgetxModel.js';
