@@ -266,3 +266,26 @@
 .tab-auxiliary .noUi-value {
     margin-top: 8px;
 } 
+
+.tab-auxiliary .toolbox.radio-wizard {
+    padding-top: 0;
+}
+
+.tab-auxiliary .radio-wizard-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5em 2em;
+    margin-top: 0.8em;
+}
+
+.tab-auxiliary .radio-wizard-options label {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+
+.tab-auxiliary .radio-wizard-ports-hint {
+    margin-top: 0.4em;
+    font-weight: normal;
+}

@@ -2334,6 +2334,21 @@
     "auxiliaryEepromSaved": {
         "message": "EEPROM <span style=\"color: #37a8db\">saved</span>"
     },
+    "auxiliaryRadioWizard": {
+        "message": "Modes & Radio Wizard"
+    },
+    "auxiliaryRadioWizardTransmitter": {
+        "message": "Transmitter"
+    },
+    "auxiliaryRadioWizardVideoSystem": {
+        "message": "Video system"
+    },
+    "auxiliaryRadioWizardPortsHint": {
+        "message": "The HD video systems need a serial port set to MSP DisplayPort in the Ports tab."
+    },
+    "auxiliaryRadioWizardVoice": {
+        "message": "Voice output"
+    },
     "eepromSaved": {
         "message": "EEPROM <span style=\"color: #37a8db\">saved</span>"
     },

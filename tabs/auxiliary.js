@@ -13,6 +13,8 @@ import adjustBoxNameIfPeripheralWithModeID from './../js/peripherals';
 import i18n from './../js/localization';
 import interval from './../js/intervals';
 import store from './../js/store';
+import { videoSystemChoices, needsMspDisplayPort, hasMspDisplayPort } from './../js/osdVideoSystems';
+import { RADIO_WIZARD_STORE_KEY, RADIO_WIZARD_TRANSMITTERS, normalizeWizardState, pickVideoSystem } from './../js/radioWizard';
 
 
 var ORIG_AUX_CONFIG_IDS = [];
@@ -534,6 +536,8 @@ auxiliaryTab.initialize = function (callback) {
             .prop("checked", !!hideUnusedModesStore)
             .trigger('change');
 
+        initRadioWizard();
+
         // update ui instantly on first load
         update_ui();
 
@@ -545,6 +549,82 @@ auxiliaryTab.initialize = function (callback) {
         GUI.content_ready(callback);
     }
 };
+
+// Opt-in "Modes & Radio Wizard". This step only shows the choices and remembers them in the
+// local store; it sends nothing to the FC. The FC is only read, and only once the wizard is on.
+let radioWizardState = null;
+
+function saveRadioWizardState() {
+    store.set(RADIO_WIZARD_STORE_KEY, radioWizardState);
+}
+
+function initRadioWizard() {
+    radioWizardState = normalizeWizardState(store.get(RADIO_WIZARD_STORE_KEY, null));
+    let videoSystemsLoaded = false;
+
+    const $transmitter = $('#radio-wizard-transmitter');
+    RADIO_WIZARD_TRANSMITTERS.forEach(function (tx) {
+        $transmitter.append($('<option>').val(tx.id).text(tx.label));
+    });
+    $transmitter.val(radioWizardState.transmitter).on('change', function () {
+        radioWizardState.transmitter = $(this).val();
+        saveRadioWizardState();
+    });
+
+    $('#radio-wizard-voice').prop('checked', radioWizardState.voice).on('change', function () {
+        radioWizardState.voice = $(this).prop('checked');
+        saveRadioWizardState();
+    });
+
+    $('#radio-wizard-video-system').on('change', function () {
+        radioWizardState.videoSystem = $(this).val();
+        saveRadioWizardState();
+    });
+
+    const showOptions = function () {
+        $('.tab-auxiliary .radio-wizard-options').toggle(radioWizardState.enabled);
+        if (radioWizardState.enabled && !videoSystemsLoaded) {
+            videoSystemsLoaded = true;
+            loadRadioWizardVideoSystems();
+        }
+    };
+    $('#radio-wizard-enabled').prop('checked', radioWizardState.enabled).on('change', function () {
+        radioWizardState.enabled = $(this).prop('checked');
+        saveRadioWizardState();
+        showOptions();
+    });
+    showOptions();
+}
+
+// The video systems come from the FC's own osd_video_system lookup table, so names and indexes
+// match its firmware; which ones are selectable depends on an MSP DisplayPort serial port.
+function loadRadioWizardVideoSystems() {
+    mspHelper.loadSerialPorts(function () {
+        const isMspDisplay = hasMspDisplayPort(FC.SERIAL_CONFIG.ports);
+        mspHelper.getSetting('osd_video_system').then(function (result) {
+            const videoTypes = result?.setting?.table?.values;
+            if (!videoTypes) {
+                $('.tab-auxiliary .radio-wizard-video').hide();
+                return;
+            }
+            fillRadioWizardVideoSystems(videoSystemChoices(videoTypes, isMspDisplay), result.value);
+        }).catch(function () {
+            $('.tab-auxiliary .radio-wizard-video').hide();
+        });
+    });
+}
+
+function fillRadioWizardVideoSystems(choices, fcType) {
+    const $videoSystem = $('#radio-wizard-video-system').empty();
+    choices.forEach(function (choice) {
+        $videoSystem.append($('<option>').val(choice.name).text(choice.name).prop('disabled', !choice.enabled));
+    });
+    const selected = pickVideoSystem(choices, radioWizardState.videoSystem, fcType);
+    if (selected) {
+        $videoSystem.val(selected.name);
+    }
+    $('.tab-auxiliary .radio-wizard-ports-hint').toggle(needsMspDisplayPort(choices));
+}
 
 auxiliaryTab.cleanup = function (callback) {
     if (callback) callback();
