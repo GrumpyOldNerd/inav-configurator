@@ -47,7 +47,7 @@ describe('templates', () => {
                 assert.ok(tpl.inventory.some((e) => e.name === name), `${tpl.id}.${name} in inventory`);
             }
         }
-        assert.equal(TEMPLATES.gx12.inventory.find((e) => e.name === '6POS').verified, false);
+        assert.equal(TEMPLATES.gx12.inventory.find((e) => e.name === 'GR1').verified, undefined);
         assert.equal(TEMPLATES.horus.inventory.find((e) => e.name === '6POS').verified, false);
     });
 });
@@ -60,6 +60,12 @@ describe('position microseconds and ranges', () => {
         assert.deepEqual(positionMicros(sw('momentary', 2)), [988, 2012]);
         assert.deepEqual(positionMicros(sw('3pos', 3)), [988, 1500, 2012]);
         assert.deepEqual(positionMicros(sw('6pos', 6)), [988, 1193, 1398, 1602, 1807, 2012]);
+        // GX12 front buttons, group GR1 always on: EdgeTX integer math (mixer.cpp:460-481),
+        // stepsize 2048/5 = 409 -> -1024 -615 -206 203 612 1021 -> us = 1500 + v/2, rounded.
+        assert.deepEqual(TEMPLATES.gx12.inventory.find((e) => e.name === 'GR1').edgetxValues, [-1024, -615, -206, 203, 612, 1021]);
+        assert.deepEqual(positionMicros(TEMPLATES.gx12.inventory.find((e) => e.name === 'GR1')), [988, 1193, 1397, 1602, 1806, 2011]);
+        assert.deepEqual(positionRanges(TEMPLATES.gx12.inventory.find((e) => e.name === 'GR1')).map((x) => [x.start, x.end]),
+            [[900, 1100], [1100, 1300], [1300, 1500], [1500, 1700], [1700, 1900], [1900, 2100]]);
     });
 
     test('ranges per position', () => {
@@ -92,7 +98,7 @@ describe('channel map', () => {
     });
 
     test('gx12: core fixed, stage switches after it', () => {
-        assert.deepEqual(channelMap(TEMPLATES.gx12, PROFILES.gx12), { SF: 5, SB: 6, SE: 7, SC: 8, SG: 9, SH: 10, '6POS': 11 });
+        assert.deepEqual(channelMap(TEMPLATES.gx12, PROFILES.gx12), { SF: 5, SB: 6, SE: 7, SC: 8, SG: 9, SH: 10, GR1: 11 });
     });
 });
 
@@ -145,8 +151,8 @@ describe('mode ranges per stage', () => {
         // horus mission SC: Up OSD ALT 1, Mid (override) OSD ALT 1, Down OSD ALT 2.
         const out = fc('horus', 'mission', { SC: { 1: BOX.OSD_ALT_1 } }).filter((x) => x.auxChannelIndex === 4);
         assert.deepEqual(sorted(out), sorted([r(42, 4, 900, 1750), r(43, 4, 1750, 2100)]));
-        // gx12 6POS: 1+2 = OSD ALT 1 -> 900-1300.
-        const six = fc('gx12', 'mission', { '6POS': { 1: BOX.OSD_ALT_1 } }).filter((x) => x.auxChannelIndex === 6);
+        // gx12 GR1: 1+2 = OSD ALT 1 -> 900-1300.
+        const six = fc('gx12', 'mission', { GR1: { 1: BOX.OSD_ALT_1 } }).filter((x) => x.auxChannelIndex === 6);
         assert.deepEqual(sorted(six), sorted([r(42, 6, 900, 1300), r(44, 6, 1300, 1500)]));
         // Non-neighbours stay separate: SC Up and Down both NAV WP.
         const split = fc('horus', 'proving', { SC: { 0: BOX.NAV_WP, 2: BOX.NAV_WP } }).filter((x) => x.auxChannelIndex === 4);
@@ -160,10 +166,9 @@ describe('mode ranges per stage', () => {
 });
 
 describe('validation', () => {
-    test('shipped profiles: no errors or warnings; gx12 mission reports the unverified 6POS', () => {
+    test('shipped profiles: no findings', () => {
         assert.deepEqual(validateProfile(TEMPLATES.horus, PROFILES.horus), []);
-        const gx = validateProfile(TEMPLATES.gx12, PROFILES.gx12);
-        assert.deepEqual(gx.map((f) => [f.level, f.code, f.stage, /6POS/.test(f.text)]), [['info', 'UNVERIFIED', 'mission', true]]);
+        assert.deepEqual(validateProfile(TEMPLATES.gx12, PROFILES.gx12), []);
     });
 
     const broken = {

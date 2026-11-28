@@ -33,6 +33,18 @@ export const EDGETX_RESX = 1024;
 // position depends on the hardware. Assumed: evenly spaced from -1024 to +1024.
 export const EDGETX_6POS_VALUES_ASSUMED = Object.freeze([0, 1, 2, 3, 4, 5].map((i) => -EDGETX_RESX + (i * 2 * EDGETX_RESX) / 5));
 
+// Custom function switch group as mix source ("GR1".."GR3", FUNCTION_SWITCHES radios like GX12):
+// radio/src/mixer.cpp:460-481. With "always on" one switch of the group is always active, the
+// step count is n-1 and stepsize = (2 * RESX) / (n-1) in integer math, values -RESX + i * stepsize.
+// GX12 default (6 switches SW1..SW6 in group 1, always on, model_init.cpp:105-131):
+// -1024, -615, -206, 203, 612, 1021.
+export function edgetxFunctionGroupValues(count, alwaysOn = true) {
+    const steps = alwaysOn ? count - 1 : count;
+    const stepsize = Math.trunc((2 * EDGETX_RESX) / steps);
+    const first = alwaysOn ? -EDGETX_RESX : -EDGETX_RESX + stepsize;
+    return Object.freeze(Array.from({ length: count }, (_, i) => first + i * stepsize));
+}
+
 const EDGETX_SWITCH_VALUES = Object.freeze({
     '2pos': Object.freeze([-1024, 1024]),
     momentary: Object.freeze([-1024, 1024]),
@@ -49,7 +61,8 @@ export function edgetxValueToMicros(value) {
 
 // Output microseconds of every position of a switch element.
 export function positionMicros(element) {
-    const values = EDGETX_SWITCH_VALUES[element.type];
+    // An element may carry its own verified values (e.g. a function switch group).
+    const values = element.edgetxValues || EDGETX_SWITCH_VALUES[element.type];
     if (!values || values.length !== element.positions.length) {
         throw new Error(`No EdgeTX output values for ${element.name} (${element.type})`);
     }

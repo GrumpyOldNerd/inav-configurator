@@ -1,5 +1,7 @@
 'use strict';
 
+import { edgetxFunctionGroupValues } from './ranges.js';
+
 // Transmitter templates for the Modes & Radio Wizard. HARDWARE ONLY: no mode assignments here
 // (those live in profiles.js). Ported from the owner-approved mockup (radio-setup/mockup/templates).
 //
@@ -95,36 +97,39 @@ const gx12 = {
         { name: 'S2', type: 'slider' },
         { name: 'P1', type: 'pot' },
         { name: 'P2', type: 'pot' },
-        { name: '6POS', type: '6pos', positions: POS_6, verified: false,
-            verifyNote: 'TO BE VERIFIED: manual says "6 Pos Buttons"; no evidence found that EdgeTX 2.12.5 exposes them as one 6-step source on GX12' },
+        // The six front buttons 1..6 are EdgeTX custom function switches SW1..SW6. In the EdgeTX
+        // default they form group 1 with "always on" = a 6-position radio-button switch; the mix
+        // source of the group is "GR1" (see sources.inventory).
+        { name: 'GR1', type: '6pos', positions: POS_6, edgetxValues: edgetxFunctionGroupValues(6, true) },
         { name: 'T1', type: 'trim' }, { name: 'T2', type: 'trim' }, { name: 'T3', type: 'trim' }, { name: 'T4', type: 'trim' },
     ],
     layout: {
         aspect: 0.78,
         elements: {
-            SE: { face: 'front', side: 'left', x: 0.08, y: 0.065 },
-            S1: { face: 'front', side: 'left', x: 0.14, y: 0.05, orient: 'h', len: 0.07 },
-            SB: { face: 'front', side: 'left', x: 0.19, y: 0.035 },
-            SC: { face: 'front', side: 'right', x: 0.81, y: 0.035 },
-            S2: { face: 'front', side: 'right', x: 0.86, y: 0.05, orient: 'h', len: 0.07 },
-            SF: { face: 'front', side: 'right', x: 0.91, y: 0.065 },
-            SG: { face: 'front', side: 'left', x: 0.09, y: 0.17 },
-            SA: { face: 'front', side: 'left', x: 0.11, y: 0.25 },
-            SH: { face: 'front', side: 'right', x: 0.93, y: 0.17 },
-            SD: { face: 'front', side: 'right', x: 0.90, y: 0.25 },
+            // Shoulder (face 'top', y 0 = front edge, 1 = rear edge), from the owner's photo.
+            SE: { face: 'top', side: 'left', x: 0.10, y: 0.25 },
+            S1: { face: 'top', side: 'left', x: 0.24, y: 0.35, orient: 'h', len: 0.10 },
+            SG: { face: 'top', side: 'left', x: 0.08, y: 0.65 },
+            SB: { face: 'top', side: 'left', x: 0.22, y: 0.75 },
+            SF: { face: 'top', side: 'right', x: 0.90, y: 0.25 },
+            S2: { face: 'top', side: 'right', x: 0.76, y: 0.35, orient: 'h', len: 0.10 },
+            SH: { face: 'top', side: 'right', x: 0.92, y: 0.65 },
+            SC: { face: 'top', side: 'right', x: 0.78, y: 0.75 },
+            SA: { face: 'front', side: 'left', x: 0.10, y: 0.08 },
+            SD: { face: 'front', side: 'right', x: 0.90, y: 0.08 },
             T3: { face: 'front', side: 'left', x: 0.38, y: 0.55, orient: 'v' },
             T2: { face: 'front', side: 'right', x: 0.59, y: 0.55, orient: 'v' },
             T4: { face: 'front', side: 'left', x: 0.25, y: 0.71, orient: 'h' },
             T1: { face: 'front', side: 'right', x: 0.725, y: 0.71, orient: 'h' },
-            '6POS': { face: 'front', side: 'left',
+            GR1: { face: 'front', side: 'left',
                 points: [[0.39, 0.71], [0.43, 0.71], [0.47, 0.71], [0.55, 0.71], [0.59, 0.71], [0.63, 0.71]] },
             P1: { face: 'front', side: 'left', x: 0.40, y: 0.88 },
             P2: { face: 'front', side: 'right', x: 0.60, y: 0.88 },
         },
     },
     sources: {
-        inventory: 'Manual A1.8 page 1 (labels: SB/SC/SE/SF 3-Position, SA/SD/SG/SH Button, S1/S2 Slider, P1/P2 Dial, T1-T4 Trim, 6 Pos Buttons). EdgeTX v2.12.5 targets/taranis/hal.h:1735-1750 confirms 2 pots + 2 sliders on GX12. The manual calls S1/S2 sliders, the bottom dials P1/P2 (EdgeTX names of these four unverified).',
-        layout: 'ESTIMATED from the manual figure (page 1), pixel positions read by eye and normalised to the body outline. Shoulder elements are drawn on the front face as in the figure (face not confirmed). Trim assignment as labelled in the figure. Order of the three shoulder items per side (switch, slider, switch) is uncertain. Not compared with a real GX12.',
+        inventory: 'Manual A1.8 page 1 (labels: SB/SC/SE/SF 3-Position, SA/SD/SG/SH Button, S1/S2 Slider, P1/P2 Dial, T1-T4 Trim, 6 Pos Buttons). EdgeTX v2.12.5 targets/taranis/hal.h:1735-1750 confirms 2 pots + 2 sliders on GX12. The manual calls S1/S2 sliders, the bottom dials P1/P2 (EdgeTX names of these four unverified). 6 buttons: EdgeTX v2.12.5 targets/taranis/CMakeLists.txt:325 FUNCTION_SWITCHES on GX12, hal.h:1305-1340 pins SI..SN as custom switches 0..5, named SW1..SW6 (radio/util/hw_defs/hal_switches.py:131-137); SA/SD are custom switches 7/6 (hal.h:648, :906). Default per new model: SW1..SW6 2POS in group 1, group always on, SW1 starts on; SA/SD GLOBAL (model_init.cpp:105-131). Group mix source GR1 (yaml_datastructs_funcs.cpp:223-229, mixer.cpp:460-481).',
+        layout: 'Shoulder and front buttons from the owner\'s photos of a GX12 in the factory default (28.11.2026), positions read by eye. Other front elements ESTIMATED from the manual figure (page 1). Trim assignment as labelled on the radio.',
     },
 };
 

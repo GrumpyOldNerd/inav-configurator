@@ -57,9 +57,9 @@ export const PROFILES = Object.freeze({
                 SE: [BOX.NAV_LAUNCH, null, null],
                 SH: [null, BOX.MULTI_FUNCTION],
                 SG: [null, BOX.MISSION_CHANGE],
-                '6POS': [BOX.OSD_ALT_1, BOX.OSD_ALT_2, BOX.OSD_ALT_3, null, null, null],
+                GR1: [BOX.OSD_ALT_1, BOX.OSD_ALT_2, BOX.OSD_ALT_3, null, null, null],
             }),
         }),
-        explain: 'Only four latching switches (SB, SC, SE, SF), the four buttons cannot hold a state. So: SF Arm, SB stabilisation, SE RTH (+ Launch on the other end), SC carries three navigation modes or the tuning pair. Buttons SH/SG take pulse functions. The 6-Pos buttons would give OSD layouts, but stay "to be verified".',
+        explain: 'Only four latching switches (SB, SC, SE, SF), the four buttons cannot hold a state. So: SF Arm, SB stabilisation, SE RTH (+ Launch on the other end), SC carries three navigation modes or the tuning pair. Buttons SH/SG take pulse functions. The six front buttons (group GR1) switch the OSD layouts.',
     }),
 });

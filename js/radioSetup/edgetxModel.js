@@ -60,6 +60,22 @@ export const EDGETX_BOARDS = Object.freeze({
         // (getModelNumberStr, storage/sdcard_yaml.cpp:400-406; MAX_MODELS 60, dataconstants.h:76-77).
         storage: 'slots',
         slots: 60,
+        // Custom function switches (FUNCTION_SWITCHES, targets/taranis/CMakeLists.txt:325). Their
+        // per-model config lives in the model file (customSwitches gx12:909, cfsGroupOn gx12:910).
+        // Because readModelYaml zeroes the model, an omitted block leaves every one of them at
+        // type NONE (enum 0, gx12:93): the six front buttons and SA/SD would be dead and GR1
+        // would sit at 1500 us. So the EdgeTX default of a new model is written explicitly
+        // (initCustomSwitches, model_init.cpp:105-131): SW1..SW6 2POS, group 1, SW1 starts on,
+        // the others off, on colour white, off colour black; group 1 always on; SA (custom index 7,
+        // hal.h:648) and SD (index 6, hal.h:906) GLOBAL = radio setting, start previous.
+        customSwitches: Object.freeze([
+            ...['SW1', 'SW2', 'SW3', 'SW4', 'SW5', 'SW6'].map((sw) => Object.freeze({
+                sw, type: '2POS', group: 1, start: sw === 'SW1' ? 'START_ON' : 'START_OFF', onColor: [255, 255, 255],
+            })),
+            Object.freeze({ sw: 'SD', type: 'GLOBAL', group: 0, start: 'START_PREVIOUS', onColor: [255, 255, 255] }),
+            Object.freeze({ sw: 'SA', type: 'GLOBAL', group: 0, start: 'START_PREVIOUS', onColor: [255, 255, 255] }),
+        ]),
+        cfsGroupsAlwaysOn: Object.freeze([1]),
     }),
 });
 
@@ -212,6 +228,21 @@ export function generateEdgetxModel({
         const chName = cleanName(c.name, def.channelNameMax, `CH${c.channel} name`, findings);
         lines.push(`${INDENT}${c.channel - 1}:`, `${INDENT}${INDENT}name: "${chName}"`);
     });
+    // Keys and enums: struct_customSwitch gx12:824-836 (key = default switch name via
+    // cfs_idx_write, yaml_datastructs_funcs.cpp:2734-2741; written as "<name>:" by
+    // yaml_tree_walker.cpp:606-620), enum_SwitchConfig gx12:92-100, enum_fsStartPositionType
+    // gx12:104-108, struct_RGBLedColor gx12:289-294, struct_cfsGroupOn funcs.cpp:2743-2747.
+    // offColor (0,0,0), state 0 and the Lua overrides 0 are the zero default and left out.
+    if (def.customSwitches) {
+        const I2 = INDENT + INDENT;
+        lines.push('customSwitches:');
+        def.customSwitches.forEach((c) => {
+            lines.push(`${INDENT}${c.sw}:`, `${I2}type: ${c.type}`, `${I2}group: ${c.group}`, `${I2}start: ${c.start}`,
+                `${I2}onColor:`, `${I2}${INDENT}r: ${c.onColor[0]}`, `${I2}${INDENT}g: ${c.onColor[1]}`, `${I2}${INDENT}b: ${c.onColor[2]}`);
+        });
+        lines.push('cfsGroupOn:');
+        def.cfsGroupsAlwaysOn.forEach((g) => lines.push(`${INDENT}${g}:`, `${I2}v: 1`));
+    }
 
     findings.push({ level: 'warn', code: 'MODULE_NOT_SET', text: 'No RF module settings in the file: the model transmits nothing until the module is set up (copy it from an existing model or set it on the radio)' });
 

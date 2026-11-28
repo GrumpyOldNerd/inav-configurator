@@ -7,7 +7,7 @@
  * Channel order (hand-derived from profiles.js + channelMap rule "core first, then used
  * switches in inventory order"):
  *   horus: CH5 SF ARM, CH6 SA STAB, CH7 SD RTH, CH8 SB, CH9 SC, CH10 SE, CH11 SG, CH12 SH
- *   gx12:  CH5 SF ARM, CH6 SB STAB, CH7 SE RTH, CH8 SC, CH9 SG, CH10 SH, CH11 6POS (unverified)
+ *   gx12:  CH5 SF ARM, CH6 SB STAB, CH7 SE RTH, CH8 SC, CH9 SG, CH10 SH, CH11 GR1 (6 front buttons)
  */
 
 import { test, describe } from 'node:test';
@@ -17,6 +17,8 @@ import { TEMPLATES, generateEdgetxModel, nextModelPath } from '../js/radioSetup/
 const crlf = (lines) => lines.join('\r\n') + '\r\n';
 const mix = (ch, src) => [' -', `   destCh: ${ch}`, `   srcRaw: "${src}"`, '   weight: 100'];
 const lim = (ch, name) => [`   ${ch}:`, `      name: "${name}"`];
+const cfs = (sw, type, group, start) => [`   ${sw}:`, `      type: ${type}`, `      group: ${group}`, `      start: ${start}`,
+    '      onColor:', '         r: 255', '         g: 255', '         b: 255'];
 const gen = (tpl, stage, extra = {}) => generateEdgetxModel({ template: TEMPLATES[tpl], stage, ...extra });
 const codes = (findings) => findings.map((f) => f.code).sort();
 
@@ -39,11 +41,20 @@ const GOLDEN_GX12_NONE = crlf([
     'mixData:',
     ...mix(0, 'Ail'), ...mix(1, 'Ele'), ...mix(2, 'Thr'), ...mix(3, 'Rud'),
     ...mix(4, 'SF'), ...mix(5, 'SB'), ...mix(6, 'SE'), ...mix(7, 'SC'),
-    ...mix(8, 'SG'), ...mix(9, 'SH'),
+    ...mix(8, 'SG'), ...mix(9, 'SH'), ...mix(10, 'GR1'),
     'limitData:',
     ...lim(0, 'Ail'), ...lim(1, 'Ele'), ...lim(2, 'Thr'), ...lim(3, 'Rud'),
     ...lim(4, 'ARM'), ...lim(5, 'STAB'), ...lim(6, 'RTH'), ...lim(7, 'SC'),
-    ...lim(8, 'SG'), ...lim(9, 'SH'),
+    ...lim(8, 'SG'), ...lim(9, 'SH'), ...lim(10, 'GR1'),
+    // EdgeTX default of a new GX12 model (model_init.cpp:105-131), schema gx12:824-836, 909-910.
+    'customSwitches:',
+    ...cfs('SW1', '2POS', 1, 'START_ON'), ...cfs('SW2', '2POS', 1, 'START_OFF'),
+    ...cfs('SW3', '2POS', 1, 'START_OFF'), ...cfs('SW4', '2POS', 1, 'START_OFF'),
+    ...cfs('SW5', '2POS', 1, 'START_OFF'), ...cfs('SW6', '2POS', 1, 'START_OFF'),
+    ...cfs('SD', 'GLOBAL', 0, 'START_PREVIOUS'), ...cfs('SA', 'GLOBAL', 0, 'START_PREVIOUS'),
+    'cfsGroupOn:',
+    '   1:',
+    '      v: 1',
 ]);
 
 // Keys per struct, hand-copied from the schema (x10 / gx12 identical for these structs except
@@ -62,6 +73,9 @@ const SCHEMA_KEYS = {
             'flightModes', 'weight', 'offset', 'swtch', 'curve', 'delayUp', 'delayDown',
             'speedUp', 'speedDown', 'name'],                                    // gx12:445-465
         limitData: ['min', 'max', 'ppmCenter', 'offset', 'symetrical', 'revert', 'curve', 'name'], // gx12:466-478
+        customSwitches: ['name', 'type', 'group', 'start', 'state', 'onColorLuaOverride',
+            'offColorLuaOverride', 'onColor', 'offColor'],                     // gx12:824-836
+        cfsGroupOn: ['v'],                                                     // funcs.cpp:2743-2747
     },
 };
 
@@ -71,7 +85,10 @@ const SCHEMA_KEYS = {
 //   "   <key>: <val>"   attribute of a struct or list element (col 3)
 //   "   <n>:"           index key of an index map (col 3)
 //   "      <key>: <val>" attribute of an index map entry (col 6)
-// values: "quoted" (no inner quote/backslash) or integer. Throws on anything else.
+//   "   <NAME>:"        named index key (customSwitches: switch name) (col 3)
+//   "      <key>:"      nested struct inside an index entry (col 6), its attributes at col 9
+// values: "quoted" (no inner quote/backslash), integer or enum word (A-Z, 0-9, _).
+// Throws on anything else.
 function parseEdgetxYaml(text) {
     assert.ok(text.endsWith('\r\n'), 'ends with CRLF');
     assert.ok(!/\t/.test(text), 'no tabs');
@@ -85,12 +102,14 @@ function parseEdgetxYaml(text) {
         if (m) return m[1];
         m = /^-?\d+$/.exec(raw);
         if (m) return Number(raw);
+        if (/^[A-Z][A-Z0-9_]*$/.test(raw) || /^\d[A-Z][A-Z0-9_]*$/.test(raw)) return raw;
         throw new Error(`${where}: bad value ${raw}`);
     };
     const root = {};
     let top = null;      // name of the current top-level container
     let item = null;     // current struct/list element/index entry receiving attributes
     let itemIndent = 0;
+    let entry = null;    // current index entry (parent of a nested struct)
     lines.forEach((l, i) => {
         const where = `line ${i + 1} "${l}"`;
         let m;
@@ -99,20 +118,28 @@ function parseEdgetxYaml(text) {
             top = m[1];
             root[top] = undefined;
             item = null;
+            entry = null;
         } else if (l === ' -') {
             assert.ok(top !== null, `${where}: list marker outside a container`);
             if (root[top] === undefined) root[top] = [];
             assert.ok(Array.isArray(root[top]), `${where}: list marker in a non-list`);
             item = {};
             itemIndent = 3;
+            entry = null;
             root[top].push(item);
-        } else if ((m = /^ {3}(\d+):$/.exec(l))) {
+        } else if ((m = /^ {6}([A-Za-z]+):$/.exec(l)) && entry !== null) {
+            assert.ok(!(m[1] in entry), `${where}: duplicate nested struct`);
+            item = {};
+            itemIndent = 9;
+            entry[m[1]] = item;
+        } else if ((m = /^ {3}([A-Za-z0-9]+):$/.exec(l))) {
             assert.ok(top !== null, `${where}: index outside a container`);
             if (root[top] === undefined) root[top] = {};
             assert.ok(!Array.isArray(root[top]), `${where}: index key in a list`);
             assert.ok(!(m[1] in root[top]), `${where}: duplicate index`);
             item = {};
             itemIndent = 6;
+            entry = item;
             root[top][m[1]] = item;
         } else if ((m = /^( +)([A-Za-z]+): (.+)$/.exec(l))) {
             const indent = m[1].length;
@@ -123,6 +150,7 @@ function parseEdgetxYaml(text) {
                 item = root[top];
                 itemIndent = 3;
             }
+            if (indent === 6 && itemIndent === 9) item = entry, itemIndent = 6;
             assert.ok(item !== null && indent === itemIndent, `${where}: wrong indentation (${indent}, expected ${itemIndent})`);
             assert.ok(!(m[2] in item), `${where}: duplicate attribute`);
             item[m[2]] = value(m[3], where);
@@ -142,15 +170,16 @@ describe('EdgeTX model generator: golden files', () => {
         assert.deepEqual(codes(r.findings), ['MODULE_NOT_SET']);
     });
 
-    test('gx12 / none (gx12 schema), unverified 6POS left out with an error', () => {
+    test('gx12 / none (gx12 schema): GR1 on CH11, custom switches in the EdgeTX default', () => {
         const r = gen('gx12', 'none');
         assert.equal(r.yaml, GOLDEN_GX12_NONE);
         assert.equal(r.path, 'MODELS/model00.yml');
-        assert.deepEqual(codes(r.findings), ['MODULE_NOT_SET', 'UNVERIFIED_SOURCE']);
-        const unverified = r.findings.find((f) => f.code === 'UNVERIFIED_SOURCE');
-        assert.equal(unverified.level, 'error');
-        assert.match(unverified.text, /^CH11: 6POS/);
-        assert.ok(!r.yaml.includes('6POS'));
+        assert.deepEqual(codes(r.findings), ['MODULE_NOT_SET']);
+    });
+
+    test('x10 files carry no custom switch block', () => {
+        const text = gen('horus', 'mission').yaml;
+        assert.ok(!/^customSwitches:/m.test(text) && !/^cfsGroupOn:/m.test(text));
     });
 
     test('the radio file does not depend on the stage', () => {
@@ -170,8 +199,14 @@ describe('EdgeTX model generator: structure', () => {
         for (const stage of ['none', 'proving', 'mission']) {
             test(`${tpl}/${stage}: well formed, schema keys only, no limits/curves/trims`, () => {
                 const doc = parseEdgetxYaml(gen(tpl, stage).yaml);
-                assert.deepEqual(Object.keys(doc), ['header', 'mixData', 'limitData']);
                 const allowed = SCHEMA_KEYS[board];
+                assert.deepEqual(Object.keys(doc), board === 'gx12'
+                    ? ['header', 'mixData', 'limitData', 'customSwitches', 'cfsGroupOn']
+                    : ['header', 'mixData', 'limitData']);
+                if (doc.customSwitches) {
+                    Object.values(doc.customSwitches).forEach((c) => Object.keys(c).forEach((k) => assert.ok(allowed.customSwitches.includes(k), `customSwitches.${k}`)));
+                    Object.values(doc.cfsGroupOn).forEach((g) => Object.keys(g).forEach((k) => assert.ok(allowed.cfsGroupOn.includes(k), `cfsGroupOn.${k}`)));
+                }
                 Object.keys(doc.header).forEach((k) => assert.ok(allowed.header.includes(k), `header.${k}`));
                 doc.mixData.forEach((m) => Object.keys(m).forEach((k) => assert.ok(allowed.mixData.includes(k), `mixData.${k}`)));
                 Object.values(doc.limitData).forEach((l) => Object.keys(l).forEach((k) => assert.ok(allowed.limitData.includes(k), `limitData.${k}`)));
@@ -191,7 +226,7 @@ describe('EdgeTX model generator: structure', () => {
                 doc.mixData.forEach((m, i) => {
                     assert.equal(m.weight, 100);
                     if (i > 0) assert.ok(m.destCh > doc.mixData[i - 1].destCh, 'sorted by channel');
-                    if (m.destCh >= 4) assert.match(m.srcRaw, /^S[A-H]$/);
+                    if (m.destCh >= 4) assert.match(m.srcRaw, /^(S[A-H]|GR1)$/);
                 });
                 // every mix channel is named, no name for an empty channel
                 assert.deepEqual(Object.keys(doc.limitData).map(Number), doc.mixData.map((m) => m.destCh));
