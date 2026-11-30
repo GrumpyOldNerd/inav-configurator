@@ -20,6 +20,8 @@ import {
     RADIO_WIZARD_SETUP_STORE_KEY, normalizeWizardSetup, setCellOverride, cellChoices,
     buildWizardView, planApply, edgetxExport,
 } from './../js/radioWizardPanel';
+import { buildAvatarModel, avatarPickTarget, createAvatarLive, AVATAR_FACES, LIVE_NO_SIGNAL, LIVE_OUT_OF_RANGE } from './../js/radioAvatar';
+import { renderAvatarSvg } from './../js/radioAvatarSvg';
 import dialog from './../js/dialog';
 
 
@@ -491,6 +493,8 @@ auxiliaryTab.initialize = function (callback) {
             $(".modeSection").each(function() {
                 $(this).toggle(!hideUnused);
             });
+
+            updateRadioWizardAvatar(acroEnabled);
         }
 
         /**
@@ -562,6 +566,12 @@ auxiliaryTab.initialize = function (callback) {
 let radioWizardState = null;
 let radioWizardSetup = null;
 let radioWizardTab = null;
+// Live state of the avatar; bound to the drawn model, detached while the panel is hidden or the
+// tab is left, so the 50 ms MSP_RC tick of the tab then touches nothing.
+const radioWizardAvatarLive = createAvatarLive();
+let radioWizardAcroActive = false;
+// false once the tab is left, until initRadioWizard() runs again for the new DOM.
+let radioWizardShown = false;
 
 function saveRadioWizardState() {
     store.set(RADIO_WIZARD_STORE_KEY, radioWizardState);
@@ -574,6 +584,7 @@ function saveRadioWizardSetup() {
 // tab: { addRangeToMode, knownIds (box ids with a row), auxChannelCount } from process_html().
 function initRadioWizard(tab) {
     radioWizardTab = tab;
+    radioWizardShown = true;
     radioWizardState = normalizeWizardState(store.get(RADIO_WIZARD_STORE_KEY, null));
     radioWizardSetup = normalizeWizardSetup(store.get(RADIO_WIZARD_SETUP_STORE_KEY, null));
     let fcDataLoaded = false;
@@ -599,12 +610,26 @@ function initRadioWizard(tab) {
     });
 
     $('.tab-auxiliary .radio-wizard-assignment').on('change', 'select', function () {
-        const tx = radioWizardState.transmitter;
-        radioWizardSetup.overrides[tx] = setCellOverride(TEMPLATES[tx], PROFILES[tx], radioWizardSetup.overrides[tx],
-            $(this).data('sw'), $(this).data('pos'), $(this).val());
-        saveRadioWizardSetup();
-        renderRadioWizard();
+        setRadioWizardCell($(this).data('sw'), $(this).data('pos'), $(this).val());
     });
+
+    // A click on a position of the avatar opens the same choice as the table cell; locked core
+    // cells have no .editable class and avatarPickTarget refuses them as well.
+    $('.tab-auxiliary .radio-wizard-avatar')
+        .on('click', '.radio-avatar-row.editable, .radio-avatar-btn.editable', function (e) {
+            openRadioWizardAvatarPicker($(this), e);
+        })
+        .on('change', '.radio-avatar-picker select', function () {
+            setRadioWizardCell($(this).data('sw'), $(this).data('pos'), $(this).val());
+        })
+        .on('keydown', '.radio-avatar-picker select', function (e) {
+            if (e.key === 'Escape') {
+                closeRadioWizardAvatarPicker();
+            }
+        })
+        .on('focusout', '.radio-avatar-picker select', function () {
+            closeRadioWizardAvatarPicker();
+        });
 
     $('.tab-auxiliary .radio-wizard-reset').on('click', function (e) {
         e.preventDefault();
@@ -637,6 +662,9 @@ function initRadioWizard(tab) {
         $('.tab-auxiliary .radio-wizard-options, .tab-auxiliary .radio-wizard-panel').toggle(radioWizardState.enabled);
         if (radioWizardState.enabled) {
             renderRadioWizard();
+        } else {
+            radioWizardAvatarLive.detach();
+            $('.tab-auxiliary .radio-wizard-avatar').empty();
         }
         if (radioWizardState.enabled && !fcDataLoaded) {
             fcDataLoaded = true;
@@ -718,12 +746,10 @@ function radioWizardCompute() {
 }
 
 function renderRadioWizard() {
-    if (!radioWizardState || !radioWizardState.enabled || !radioWizardTab) {
+    if (!radioWizardState || !radioWizardState.enabled || !radioWizardTab || !radioWizardShown) {
         return;
     }
     const { view, plan, edgetx } = radioWizardCompute();
-    const choices = cellChoices();
-    const freeLabel = i18n.getMessage('auxiliaryRadioWizardCellFree');
 
     const maxPositions = Math.max(1, ...view.rows.map(function (row) { return row.cells.length; }));
     $('.tab-auxiliary .radio-wizard-positions').attr('colspan', maxPositions);
@@ -739,14 +765,7 @@ function renderRadioWizard() {
             if (cell.locked) {
                 $td.addClass('radio-wizard-locked').append($('<span>').addClass('radio-wizard-core').text(cell.text));
             } else {
-                const $select = $('<select>').data('sw', row.sw).data('pos', cell.pos);
-                choices.forEach(function (choice) {
-                    $select.append($('<option>').val(choice.value).text(choice.label === null ? freeLabel : choice.label));
-                });
-                if (!choices.some(function (choice) { return choice.value === cell.value; })) {
-                    $select.append($('<option>').val(cell.value).text(cell.text)); // several modes in one cell
-                }
-                $td.append($select.val(cell.value));
+                $td.append(radioWizardCellSelect(row.sw, cell.pos, cell.value, cell.text));
             }
             $tr.append($td);
         });
@@ -780,6 +799,131 @@ function renderRadioWizard() {
     $('.tab-auxiliary .radio-wizard-edgetx-path').text(edgetx.path
         ? radioWizardPlainMessage('auxiliaryRadioWizardEdgetxPath', [edgetx.path, edgetx.rcmap]) : '');
     fillRadioWizardFindings($('.tab-auxiliary .radio-wizard-edgetx-findings'), edgetx.findings);
+
+    renderRadioWizardAvatar(view);
+}
+
+// Choice of one cell, for the table and the avatar alike: free, every mode but ARM, and the
+// cell's current value when it holds several modes.
+function radioWizardCellSelect(sw, pos, value, text) {
+    const choices = cellChoices();
+    const freeLabel = i18n.getMessage('auxiliaryRadioWizardCellFree');
+    const $select = $('<select>').data('sw', sw).data('pos', pos);
+    choices.forEach(function (choice) {
+        $select.append($('<option>').val(choice.value).text(choice.label === null ? freeLabel : choice.label));
+    });
+    if (!choices.some(function (choice) { return choice.value === value; })) {
+        $select.append($('<option>').val(value).text(text)); // several modes in one cell
+    }
+    return $select.val(value);
+}
+
+function setRadioWizardCell(sw, pos, encoded) {
+    const tx = radioWizardState.transmitter;
+    radioWizardSetup.overrides[tx] = setCellOverride(TEMPLATES[tx], PROFILES[tx], radioWizardSetup.overrides[tx], sw, pos, encoded);
+    saveRadioWizardSetup();
+    renderRadioWizard();
+}
+
+// Draws the avatar of the current view anew (front and shoulder) and binds the live state to it;
+// nothing of a previous transmitter or stage survives.
+function renderRadioWizardAvatar(view) {
+    const model = buildAvatarModel(view);
+    const texts = {
+        title: i18n.getMessage('auxiliaryRadioWizardAvatar'),
+        free: i18n.getMessage('auxiliaryRadioWizardCellFree'),
+        locked: i18n.getMessage('auxiliaryRadioWizardAvatarLocked'),
+        notMixed: i18n.getMessage('auxiliaryRadioWizardAvatarNotMixed'),
+        unverified: i18n.getMessage('auxiliaryRadioWizardAvatarUnverified'),
+        unplaced: function (list) { return radioWizardPlainMessage('auxiliaryRadioWizardAvatarUnplaced', [list]); },
+    };
+    const faceTitles = {
+        front: i18n.getMessage('auxiliaryRadioWizardAvatarFront'),
+        top: i18n.getMessage('auxiliaryRadioWizardAvatarTop'),
+    };
+    const $avatar = $('.tab-auxiliary .radio-wizard-avatar').empty();
+    AVATAR_FACES.forEach(function (face) {
+        $('<div>').addClass('radio-avatar-view')
+            .append($('<p>').addClass('radio-avatar-face').text(faceTitles[face]))
+            .append(renderAvatarSvg(model, face, texts))
+            .appendTo($avatar);
+    });
+    radioWizardAvatarLive.attach(model);
+    updateRadioWizardAvatar();
+}
+
+function closeRadioWizardAvatarPicker() {
+    $('.tab-auxiliary .radio-avatar-picker').remove();
+}
+
+function openRadioWizardAvatarPicker($target, event) {
+    closeRadioWizardAvatarPicker();
+    const target = avatarPickTarget(radioWizardAvatarLive.model, String($target.attr('data-sw')), $target.attr('data-pos'));
+    if (!target) {
+        return;
+    }
+    const $view = $target.closest('.radio-avatar-view');
+    const offset = $view.offset();
+    const $select = radioWizardCellSelect(target.sw, target.pos, target.value, target.text);
+    $('<div>').addClass('radio-avatar-picker')
+        .css({ left: event.pageX - offset.left, top: event.pageY - offset.top })
+        .append($('<span>').text(target.sw + ' ' + target.label))
+        .append($select)
+        .appendTo($view);
+    $select.trigger('focus');
+}
+
+function radioWizardModeActive(id) {
+    const index = FC.AUX_CONFIG_IDS.indexOf(id);
+    return index >= 0 && FC.isModeBitSet(index);
+}
+
+// Called from the tab's update_ui() in its 50 ms MSP_RC cycle (no own polling) and after every
+// render. Only switches whose live state changed are touched.
+function updateRadioWizardAvatar(acroActive) {
+    if (acroActive !== undefined) {
+        radioWizardAcroActive = acroActive;
+    }
+    if (!radioWizardState || !radioWizardState.enabled || !radioWizardShown) {
+        return;
+    }
+    const result = radioWizardAvatarLive.tick({
+        channels: FC.RC.channels,
+        activeChannels: FC.RC.active_channels,
+        isModeActive: radioWizardModeActive,
+        acroActive: radioWizardAcroActive,
+    });
+    if (!result) {
+        return;
+    }
+    const $avatar = $('.tab-auxiliary .radio-wizard-avatar');
+    result.changed.forEach(function (sw) {
+        showRadioWizardAvatarLive($avatar, sw, result.state[sw]);
+    });
+}
+
+function showRadioWizardAvatarLive($avatar, sw, state) {
+    const ofSwitch = '[data-sw="' + sw + '"]';
+    const $rows = $avatar.find('.radio-avatar-row' + ofSwitch).removeClass('active on inRange free');
+    $rows.find('tspan').removeClass('on inRange');
+    const $markers = $avatar.find('.radio-avatar-dot' + ofSwitch + ', .radio-avatar-btn' + ofSwitch).removeClass('active');
+    $avatar.find('.radio-avatar-callout' + ofSwitch)
+        .toggleClass('nosignal', state.signal === LIVE_NO_SIGNAL)
+        .toggleClass('outofrange', state.signal === LIVE_OUT_OF_RANGE);
+    let text = state.us === null ? '–' : state.us + ' µs';
+    if (state.signal === LIVE_NO_SIGNAL) {
+        text = i18n.getMessage('auxiliaryRadioWizardAvatarNoSignal');
+    }
+    $avatar.find('.radio-avatar-live' + ofSwitch).text(text);
+    if (state.pos === null) {
+        return;
+    }
+    const atPos = '[data-pos="' + state.pos + '"]';
+    const $row = $rows.filter(atPos).addClass('active ' + state.state);
+    $markers.filter(atPos).addClass('active');
+    state.modes.forEach(function (m) {
+        $row.find('tspan[data-mode="' + m.mode + '"]').addClass(m.state);
+    });
 }
 
 // Replaces every range in the sliders by the wizard's, after a confirmation. Nothing goes to the
@@ -839,6 +983,10 @@ function saveRadioWizardEdgetxModel() {
 }
 
 auxiliaryTab.cleanup = function (callback) {
+    // Unbind the wizard from this tab's DOM: late MSP callbacks (stick order, RC data) then render
+    // and update nothing.
+    radioWizardAvatarLive.detach();
+    radioWizardShown = false;
     if (callback) callback();
 };
 

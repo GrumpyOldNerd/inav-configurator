@@ -52,10 +52,13 @@ const horus = {
     layout: {
         aspect: 0.67,
         elements: {
-            SE: { face: 'top', side: 'left', x: 0.12, y: 0.035 },
-            SF: { face: 'top', side: 'left', x: 0.22, y: 0.035 },
-            SG: { face: 'top', side: 'right', x: 0.78, y: 0.035 },
-            SH: { face: 'top', side: 'right', x: 0.88, y: 0.035 },
+            // Shoulder after the owner's check on his X10S (1.12.): SE/SG outside at the front edge
+            // of the top face, SF/SH inside near the rear (bottom side of the radio). Depth values
+            // still estimated.
+            SE: { face: 'top', side: 'left', x: 0.12, y: 0.15 },
+            SF: { face: 'top', side: 'left', x: 0.22, y: 0.80 },
+            SG: { face: 'top', side: 'right', x: 0.88, y: 0.15 },
+            SH: { face: 'top', side: 'right', x: 0.78, y: 0.80 },
             SA: { face: 'front', side: 'left', x: 0.08, y: 0.20 },
             SB: { face: 'front', side: 'left', x: 0.18, y: 0.20 },
             SC: { face: 'front', side: 'right', x: 0.82, y: 0.20 },
@@ -133,7 +136,45 @@ const gx12 = {
     },
 };
 
-export const TEMPLATES = deepFreeze({ horus, gx12 });
+const pocket = {
+    formatVersion: 1,
+    id: 'pocket',
+    name: 'RadioMaster Pocket',
+    edgetxBoard: 'pocket',
+    inventory: [
+        { name: 'SA', type: '2pos', positions: POS_2 },
+        { name: 'SB', type: '3pos', positions: POS_3 },
+        { name: 'SC', type: '3pos', positions: POS_3 },
+        { name: 'SD', type: '2pos', positions: POS_2 },
+        // EdgeTX type TOGGLE: a push button, -1024 released / +1024 pressed (ranges.js).
+        { name: 'SE', type: 'momentary', positions: POS_BTN },
+        { name: 'S1', type: 'pot', verified: false,
+            verifyNote: 'EdgeTX defines one pot input on the Pocket (POT1, label S1); a physical knob is not confirmed' },
+        { name: 'T1', type: 'trim' }, { name: 'T2', type: 'trim' }, { name: 'T3', type: 'trim' }, { name: 'T4', type: 'trim' },
+    ],
+    layout: {
+        aspect: 0.62,
+        elements: {
+            // Shoulder (face 'top', y 0 = front edge, 1 = rear edge).
+            SA: { face: 'top', side: 'left', x: 0.10, y: 0.45 },
+            SB: { face: 'top', side: 'left', x: 0.21, y: 0.45 },
+            SE: { face: 'top', side: 'left', x: 0.32, y: 0.45 },
+            SC: { face: 'top', side: 'right', x: 0.79, y: 0.45 },
+            SD: { face: 'top', side: 'right', x: 0.90, y: 0.45 },
+            T1: { face: 'front', side: 'left', x: 0.25, y: 0.86, orient: 'h' },
+            T2: { face: 'front', side: 'left', x: 0.41, y: 0.55, orient: 'v' },
+            T3: { face: 'front', side: 'right', x: 0.59, y: 0.55, orient: 'v' },
+            T4: { face: 'front', side: 'right', x: 0.75, y: 0.86, orient: 'h' },
+            S1: { position: null },
+        },
+    },
+    sources: {
+        inventory: 'EdgeTX v2.12.5: target PCB X7, PCBREV POCKET, no FUNCTION_SWITCHES (targets/taranis/CMakeLists.txt:99-108, 342-356, 563-565). Switch defaults SA 2POS, SB 3POS, SE TOGGLE, SD 2POS, SC 3POS (radio/util/hw_defs/switch_config.py:754-762, same in v2.12.6 :773-781). Pins: SA one pin PC13 (targets/taranis/hal.h:643-645), SB two pins PE15/PA5 via the PCBX7 branch (hal.h:759-763), SC two pins PE00/PD11 (hal.h:801-805), SD one pin PE08 (hal.h:879-881), SE one pin PE07 (hal.h:947-949); no SF/SG/SH (hal.h:1046, 1098, 1113). Pot: POT1 pin PB.00 defined, POT2 pin left out for the Pocket (hal.h:1797-1810), input P1 shown as S1, YAML name POT1 (radio/util/hw_defs/legacy_names.py:1177-1207, :1200-1206); physical knob unverified. 4 trims: targets/taranis/board.h:372-376 (NUM_TRIMS 4).',
+        layout: 'ESTIMATED, no measurement and no photo: all five switches on the shoulder, left SA/SB/SE, right SC/SD, after the EdgeTX display grid (switch_config.py:754-762, column 0 SA SB SE, column 1 SD SC); the grid is the order on the radio screen, not the physical order. Trims: horizontal below the sticks, vertical on the inner side, T1-T4 in EdgeTX stick order (Rud, Ele, Thr, Ail), guessed. S1 place unknown. Check against the real Pocket.',
+    },
+};
+
+export const TEMPLATES = deepFreeze({ horus, gx12, pocket });
 
 export const SWITCH_TYPES = Object.freeze(['2pos', '3pos', 'momentary', '6pos']);
 

@@ -2448,6 +2448,33 @@
     "auxiliaryRadioWizardEdgetxSaved": {
         "message": "EdgeTX model saved to $1. Copy it to $2 on the radio's SD card."
     },
+    "auxiliaryRadioWizardAvatar": {
+        "message": "Transmitter"
+    },
+    "auxiliaryRadioWizardAvatarHint": {
+        "message": "Live from the flight controller: the highlighted row is the position of each switch, its mode is light blue when active and dark blue when only in range. Click a position to change its mode; positions with a lock are the fixed core. Switch positions are estimates, check them against your radio."
+    },
+    "auxiliaryRadioWizardAvatarFront": {
+        "message": "Front"
+    },
+    "auxiliaryRadioWizardAvatarTop": {
+        "message": "Shoulder, seen from the pilot's side at 75° (top of the front face below)"
+    },
+    "auxiliaryRadioWizardAvatarNoSignal": {
+        "message": "no signal"
+    },
+    "auxiliaryRadioWizardAvatarNotMixed": {
+        "message": "no channel"
+    },
+    "auxiliaryRadioWizardAvatarUnverified": {
+        "message": "not verified"
+    },
+    "auxiliaryRadioWizardAvatarLocked": {
+        "message": "fixed core"
+    },
+    "auxiliaryRadioWizardAvatarUnplaced": {
+        "message": "Not drawn, place on the radio unknown: $1"
+    },
     "eepromSaved": {
         "message": "EEPROM <span style=\"color: #37a8db\">saved</span>"
     },

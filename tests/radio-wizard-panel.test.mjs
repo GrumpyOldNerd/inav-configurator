@@ -52,7 +52,7 @@ const fcContext = { knownIds: ALL_IDS, currentModeRanges: [], auxChannelCount: 1
 
 describe('stored setup', () => {
     test('nothing or garbage stored: stage none, no overrides for any transmitter', () => {
-        const empty = { stage: 'none', overrides: { horus: {}, gx12: {} } };
+        const empty = { stage: 'none', overrides: { horus: {}, gx12: {}, pocket: {} } };
         assert.equal(DEFAULT_STAGE, 'none');
         assert.deepEqual(normalizeWizardSetup(undefined), empty);
         assert.deepEqual(normalizeWizardSetup('x'), empty);
@@ -82,6 +82,7 @@ describe('stored setup', () => {
             overrides: {
                 horus: { SB: { 1: BOX.NAV_ALTHOLD, 2: null }, SC: { 0: [BOX.BEEPER, BOX.BLACKBOX] } },
                 gx12: {},
+                pocket: {},
             },
         });
     });

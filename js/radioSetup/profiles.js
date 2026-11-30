@@ -62,4 +62,26 @@ export const PROFILES = Object.freeze({
         }),
         explain: 'Only four latching switches (SB, SC, SE, SF), the four buttons cannot hold a state. So: SF Arm, SB stabilisation, SE RTH (+ Launch on the other end), SC carries three navigation modes or the tuning pair. Buttons SH/SG take pulse functions. The six front buttons (group GR1) switch the OSD layouts.',
     }),
+    // Owner-approved 30.11.2026: core SA / SB / SC Down; SD and SC Up free for the stages, SE MULTI FUNCTION.
+    pocket: Object.freeze({
+        core: Object.freeze({
+            ARM: Object.freeze({ sw: 'SA', pos: 1 }),   // 2-pos, Down = armed
+            RTH: Object.freeze({ sw: 'SC', pos: 2 }),   // 3-pos, Down = RTH
+            STAB: Object.freeze({ sw: 'SB', modes: STAB_MODES }),
+        }),
+        stages: Object.freeze({
+            none: Object.freeze({}),
+            proving: Object.freeze({
+                SC: [BOX.NAV_LAUNCH, null, null],
+                SD: [null, BOX.AUTO_TUNE],
+                SE: [null, BOX.MULTI_FUNCTION],
+            }),
+            mission: Object.freeze({
+                SC: [BOX.NAV_POSHOLD, null, null],
+                SD: [null, BOX.NAV_LAUNCH],
+                SE: [null, BOX.MULTI_FUNCTION],
+            }),
+        }),
+        explain: 'Five switches: SA Arm, SB stabilisation, SC Down RTH are the fixed core. SC Up and SD follow the stage (Launch, Auto Tune, Poshold), the push button SE takes MULTI FUNCTION.',
+    }),
 });

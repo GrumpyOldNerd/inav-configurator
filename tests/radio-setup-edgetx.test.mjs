@@ -8,6 +8,7 @@
  * switches in inventory order"):
  *   horus: CH5 SF ARM, CH6 SA STAB, CH7 SD RTH, CH8 SB, CH9 SC, CH10 SE, CH11 SG, CH12 SH
  *   gx12:  CH5 SF ARM, CH6 SB STAB, CH7 SE RTH, CH8 SC, CH9 SG, CH10 SH, CH11 GR1 (6 front buttons)
+ *   pocket: CH5 SA ARM, CH6 SB STAB, CH7 SC RTH, CH8 SD, CH9 SE (schema 128x64, no custom switches)
  */
 
 import { test, describe } from 'node:test';
@@ -57,6 +58,19 @@ const GOLDEN_GX12_NONE = crlf([
     '      v: 1',
 ]);
 
+// Pocket, schema yaml_datastructs_128x64.cpp: same mix/limit layout as gx12, no customSwitches key
+// in struct_ModelData (128x64:809-878) -> the file ends after limitData. Identical for every stage.
+const GOLDEN_POCKET = crlf([
+    'header:',
+    '   name: "INAV"',
+    'mixData:',
+    ...mix(0, 'Ail'), ...mix(1, 'Ele'), ...mix(2, 'Thr'), ...mix(3, 'Rud'),
+    ...mix(4, 'SA'), ...mix(5, 'SB'), ...mix(6, 'SC'), ...mix(7, 'SD'), ...mix(8, 'SE'),
+    'limitData:',
+    ...lim(0, 'Ail'), ...lim(1, 'Ele'), ...lim(2, 'Thr'), ...lim(3, 'Rud'),
+    ...lim(4, 'ARM'), ...lim(5, 'STAB'), ...lim(6, 'RTH'), ...lim(7, 'SD'), ...lim(8, 'SE'),
+]);
+
 // Keys per struct, hand-copied from the schema (x10 / gx12 identical for these structs except
 // header bitmap/labels, which exist only on x10). Anything emitted must be in here.
 const SCHEMA_KEYS = {
@@ -76,6 +90,13 @@ const SCHEMA_KEYS = {
         customSwitches: ['name', 'type', 'group', 'start', 'state', 'onColorLuaOverride',
             'offColorLuaOverride', 'onColor', 'offColor'],                     // gx12:824-836
         cfsGroupOn: ['v'],                                                     // funcs.cpp:2743-2747
+    },
+    pocket: {
+        header: ['name', 'modelId'],                                           // 128x64:395-399
+        mixData: ['destCh', 'srcRaw', 'carryTrim', 'mixWarn', 'mltpx', 'delayPrec', 'speedPrec',
+            'flightModes', 'weight', 'offset', 'swtch', 'curve', 'delayUp', 'delayDown',
+            'speedUp', 'speedDown', 'name'],                                    // 128x64:421-441
+        limitData: ['min', 'max', 'ppmCenter', 'offset', 'symetrical', 'revert', 'curve', 'name'], // 128x64:442-454
     },
 };
 
@@ -177,13 +198,24 @@ describe('EdgeTX model generator: golden files', () => {
         assert.deepEqual(codes(r.findings), ['MODULE_NOT_SET']);
     });
 
-    test('x10 files carry no custom switch block', () => {
-        const text = gen('horus', 'mission').yaml;
-        assert.ok(!/^customSwitches:/m.test(text) && !/^cfsGroupOn:/m.test(text));
+    test('pocket / none and mission (128x64 schema): five switches on CH5-CH9, slot model00.yml', () => {
+        for (const stage of ['none', 'mission']) {
+            const r = gen('pocket', stage);
+            assert.equal(r.yaml, GOLDEN_POCKET, stage);
+            assert.equal(r.path, 'MODELS/model00.yml');
+            assert.deepEqual(codes(r.findings), ['MODULE_NOT_SET']);
+        }
+    });
+
+    test('x10 and pocket files carry no custom switch block', () => {
+        for (const tpl of ['horus', 'pocket']) {
+            const text = gen(tpl, 'mission').yaml;
+            assert.ok(!/^customSwitches:/m.test(text) && !/^cfsGroupOn:/m.test(text), tpl);
+        }
     });
 
     test('the radio file does not depend on the stage', () => {
-        for (const tpl of ['horus', 'gx12']) {
+        for (const tpl of ['horus', 'gx12', 'pocket']) {
             const ref = gen(tpl, 'none').yaml;
             for (const stage of ['proving', 'mission']) assert.equal(gen(tpl, stage).yaml, ref, `${tpl}/${stage}`);
         }
@@ -195,7 +227,7 @@ describe('EdgeTX model generator: golden files', () => {
 });
 
 describe('EdgeTX model generator: structure', () => {
-    for (const [tpl, board] of [['horus', 'x10'], ['gx12', 'gx12']]) {
+    for (const [tpl, board] of [['horus', 'x10'], ['gx12', 'gx12'], ['pocket', 'pocket']]) {
         for (const stage of ['none', 'proving', 'mission']) {
             test(`${tpl}/${stage}: well formed, schema keys only, no limits/curves/trims`, () => {
                 const doc = parseEdgetxYaml(gen(tpl, stage).yaml);
@@ -260,6 +292,9 @@ describe('EdgeTX model generator: names', () => {
         assert.ok(codes(x10.findings).includes('NAME_ADJUSTED'));
         const gx = gen('gx12', 'none', { modelName: 'Chupito Wing' });
         assert.match(gx.yaml, /^header:\r\n {3}name: "Chupito Wi"\r\n/);   // gx12 max 10
+        const pocket = gen('pocket', 'none', { modelName: 'Chupito Wing' });
+        assert.match(pocket.yaml, /^header:\r\n {3}name: "Chupito Wi"\r\n/);   // 128x64 max 10
+        assert.ok(codes(pocket.findings).includes('NAME_ADJUSTED'));
         const ok = gen('horus', 'none', { modelName: 'Chupito' });
         assert.ok(!codes(ok.findings).includes('NAME_ADJUSTED'));
     });
@@ -288,6 +323,17 @@ describe('EdgeTX model path', () => {
         assert.throws(() => nextModelPath('gx12', all), /All 60 model slots/);
         assert.throws(() => nextModelPath('gx12', all.map((f) => f.toUpperCase())), /All 60 model slots/);
         const r = gen('gx12', 'none', { existingFiles: all });
+        assert.equal(r.path, null);
+        assert.ok(codes(r.findings).includes('NO_FREE_SLOT'));
+    });
+
+    test('pocket: slots model00..model59 like the GX12, error when full', () => {
+        assert.equal(nextModelPath('pocket', []), 'MODELS/model00.yml');
+        assert.equal(nextModelPath('pocket', ['MODEL00.YML', 'model01.yml']), 'MODELS/model02.yml');
+        const all = Array.from({ length: 60 }, (_, i) => `model${String(i).padStart(2, '0')}.yml`);
+        assert.equal(nextModelPath('pocket', all.slice(1)), 'MODELS/model00.yml');
+        assert.throws(() => nextModelPath('pocket', all), /All 60 model slots of pocket/);
+        const r = gen('pocket', 'none', { existingFiles: all });
         assert.equal(r.path, null);
         assert.ok(codes(r.findings).includes('NO_FREE_SLOT'));
     });

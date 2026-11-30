@@ -382,3 +382,302 @@
     pointer-events: none;
     opacity: 0.5;
 }
+
+/* Transmitter avatar of the wizard (js/radioAvatarSvg.js). The SVG scales with the panel via its
+   viewBox; colours: on #37a8db / inRange #104156 / off #828885 as the mode rows above. */
+.tab-auxiliary .radio-wizard-avatar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4em;
+}
+
+.tab-auxiliary .radio-avatar-view {
+    position: relative;
+    max-width: 80em;
+}
+
+.tab-auxiliary .radio-avatar-face {
+    font-weight: bold;
+    margin: 0.4em 0 0.2em;
+}
+
+.tab-auxiliary .radio-avatar-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+}
+
+.tab-auxiliary .radio-avatar-outline {
+    fill: #e9ecef;
+    stroke: #495057;
+    stroke-width: 2.5;
+}
+
+.tab-auxiliary .radio-avatar-stick circle {
+    fill: #cfd4da;
+    stroke: #828885;
+    stroke-width: 2;
+}
+
+.tab-auxiliary .radio-avatar-stick .radio-avatar-stick-cap {
+    fill: #828885;
+}
+
+.tab-auxiliary .radio-avatar-analog rect,
+.tab-auxiliary .radio-avatar-analog circle {
+    fill: #e5e7eb;
+    stroke: #828885;
+}
+
+.tab-auxiliary .radio-avatar-analog line {
+    stroke: #555;
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+
+.tab-auxiliary .radio-avatar-analog .radio-avatar-knob {
+    fill: #828885;
+}
+
+.tab-auxiliary .radio-avatar-label {
+    fill: #555;
+}
+
+.tab-auxiliary .radio-avatar-body-sw,
+.tab-auxiliary .radio-avatar-btn rect {
+    fill: #fff;
+    stroke: #828885;
+    stroke-width: 2.5;
+}
+
+.tab-auxiliary .radio-avatar-name,
+.tab-auxiliary .radio-avatar-btn text {
+    fill: #828885;
+    font-weight: bold;
+}
+
+.tab-auxiliary .radio-avatar-dot {
+    fill: #828885;
+}
+
+.tab-auxiliary .radio-avatar-switch.used .radio-avatar-body-sw,
+.tab-auxiliary .radio-avatar-switch.used .radio-avatar-btn rect {
+    fill: #37a8db;
+    stroke: #3599bc;
+}
+
+.tab-auxiliary .radio-avatar-switch.used .radio-avatar-name,
+.tab-auxiliary .radio-avatar-switch.used .radio-avatar-btn text,
+.tab-auxiliary .radio-avatar-switch.used .radio-avatar-dot {
+    fill: #fff;
+}
+
+.tab-auxiliary .radio-avatar-switch .radio-avatar-dot.active {
+    fill: #ffd54a;
+    r: 4;
+}
+
+.tab-auxiliary .radio-avatar-switch .radio-avatar-btn.active rect {
+    fill: #ffd54a;
+}
+
+.tab-auxiliary .radio-avatar-switch .radio-avatar-btn.active text {
+    fill: #333;
+}
+
+.tab-auxiliary .radio-avatar-btn.editable,
+.tab-auxiliary .radio-avatar-row.editable {
+    cursor: pointer;
+}
+
+.tab-auxiliary .radio-avatar-unverified-ring {
+    fill: none;
+    stroke: #b9770e;
+    stroke-width: 2;
+    stroke-dasharray: 4 3;
+}
+
+.tab-auxiliary .radio-avatar-unverified-mark {
+    fill: #b9770e;
+    font-weight: bold;
+}
+
+.tab-auxiliary .radio-avatar-leader {
+    stroke: #37a8db;
+    stroke-width: 2;
+    opacity: 0.85;
+}
+
+.tab-auxiliary .radio-avatar-leader.free {
+    stroke: #828885;
+    stroke-dasharray: 5 4;
+}
+
+.tab-auxiliary .radio-avatar-box {
+    fill: #fff;
+    stroke: #37a8db;
+    stroke-width: 2;
+}
+
+.tab-auxiliary .radio-avatar-head {
+    fill: #37a8db;
+}
+
+.tab-auxiliary .radio-avatar-callout.free .radio-avatar-box {
+    stroke: #828885;
+}
+
+.tab-auxiliary .radio-avatar-callout.free .radio-avatar-head {
+    fill: #828885;
+}
+
+.tab-auxiliary .radio-avatar-callout.unverified .radio-avatar-box {
+    stroke: #b9770e;
+    stroke-dasharray: 6 3;
+}
+
+.tab-auxiliary .radio-avatar-callout.outofrange .radio-avatar-head {
+    fill: #b9770e;
+}
+
+.tab-auxiliary .radio-avatar-callout.nosignal .radio-avatar-head {
+    fill: #c0392b;
+}
+
+.tab-auxiliary .radio-avatar-head-text,
+.tab-auxiliary .radio-avatar-live {
+    fill: #fff;
+}
+
+.tab-auxiliary .radio-avatar-head-text {
+    font-weight: bold;
+}
+
+.tab-auxiliary .radio-avatar-row-bg {
+    fill: transparent;
+}
+
+.tab-auxiliary .radio-avatar-row.editable:hover .radio-avatar-row-bg {
+    fill: rgba(55, 168, 219, 0.15);
+}
+
+.tab-auxiliary .radio-avatar-row.active .radio-avatar-row-bg {
+    fill: rgba(130, 136, 133, 0.25);
+    stroke: #828885;
+}
+
+.tab-auxiliary .radio-avatar-row.active.on .radio-avatar-row-bg {
+    fill: #37a8db;
+    stroke: #37a8db;
+}
+
+.tab-auxiliary .radio-avatar-row.active.inRange .radio-avatar-row-bg {
+    fill: #104156;
+    stroke: #104156;
+}
+
+.tab-auxiliary .radio-avatar-symbol {
+    fill: #444;
+}
+
+.tab-auxiliary .radio-avatar-mode {
+    fill: #222;
+}
+
+.tab-auxiliary .radio-avatar-mode-free {
+    fill: #aaa;
+    font-style: italic;
+}
+
+.tab-auxiliary .radio-avatar-row.active.on text,
+.tab-auxiliary .radio-avatar-row.active.inRange text {
+    fill: #fff;
+    font-weight: bold;
+}
+
+/* Several modes at the active position, only some of them active on the FC. */
+.tab-auxiliary .radio-avatar-row.active.on tspan.inRange {
+    fill-opacity: 0.7;
+    font-weight: normal;
+}
+
+.tab-auxiliary .radio-avatar-lock rect {
+    fill: #828885;
+}
+
+.tab-auxiliary .radio-avatar-lock path {
+    fill: none;
+    stroke: #828885;
+    stroke-width: 1.6;
+}
+
+.tab-auxiliary .radio-avatar-row.active.on .radio-avatar-lock rect,
+.tab-auxiliary .radio-avatar-row.active.inRange .radio-avatar-lock rect {
+    fill: #fff;
+}
+
+.tab-auxiliary .radio-avatar-row.active.on .radio-avatar-lock path,
+.tab-auxiliary .radio-avatar-row.active.inRange .radio-avatar-lock path {
+    stroke: #fff;
+}
+
+.tab-auxiliary .radio-avatar-note {
+    fill: #555;
+    font-style: italic;
+}
+
+.tab-auxiliary .radio-avatar-picker {
+    position: absolute;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.3em 0.5em;
+    background: #fff;
+    border: 1px solid #37a8db;
+    border-radius: 3px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+/* Tilted shoulder view: visible strip of the stick face and its orientation marks. */
+.tab-auxiliary .radio-avatar-outline-front {
+    fill: #d5dade;
+}
+
+.tab-auxiliary .radio-avatar-cut {
+    stroke: #828885;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+}
+
+.tab-auxiliary .radio-avatar-ghost ellipse {
+    fill: #e5e7eb;
+    stroke: #828885;
+    stroke-width: 1.5;
+}
+
+.tab-auxiliary .radio-avatar-ghost.used ellipse {
+    fill: #37a8db;
+    stroke: #3599bc;
+}
+
+.tab-auxiliary .radio-avatar-ghost.free ellipse {
+    fill: #fff;
+}
+
+.tab-auxiliary .radio-avatar-ghost text {
+    fill: #555;
+}
+
+.tab-auxiliary .radio-avatar-stick ellipse {
+    fill: #cfd4da;
+    stroke: #828885;
+    stroke-width: 2;
+}
+
+.tab-auxiliary .radio-avatar-stick .radio-avatar-stick-shaft {
+    stroke: #6b7076;
+    stroke-width: 7;
+    stroke-linecap: round;
+}

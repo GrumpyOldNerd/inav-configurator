@@ -9,6 +9,7 @@ export const RADIO_WIZARD_STORE_KEY = 'radioWizard';
 export const RADIO_WIZARD_TRANSMITTERS = [
     { id: 'horus', label: 'Horus style (X10S / TX16S)' },
     { id: 'gx12', label: 'RadioMaster GX12' },
+    { id: 'pocket', label: 'RadioMaster Pocket' },
 ];
 
 // Unknown or missing fields fall back to the defaults: wizard off, first transmitter, voice on.

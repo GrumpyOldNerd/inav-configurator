@@ -30,8 +30,8 @@ test('stored state is kept, unknown transmitter and bad types fall back', () => 
         { enabled: false, transmitter: 'horus', videoSystem: null, voice: true });
 });
 
-test('transmitter list: Horus style first (default), then RadioMaster GX12', () => {
-    assert.deepEqual(RADIO_WIZARD_TRANSMITTERS.map((tx) => tx.label), ['Horus style (X10S / TX16S)', 'RadioMaster GX12']);
+test('transmitter list: Horus style first (default), then RadioMaster GX12 and Pocket', () => {
+    assert.deepEqual(RADIO_WIZARD_TRANSMITTERS.map((tx) => tx.label), ['Horus style (X10S / TX16S)', 'RadioMaster GX12', 'RadioMaster Pocket']);
 });
 
 test('video system: FC setting when selectable, else AUTO', () => {

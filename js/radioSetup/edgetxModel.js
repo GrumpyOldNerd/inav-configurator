@@ -1,16 +1,20 @@
 'use strict';
 
 // EdgeTX model file generator for the Modes & Radio Wizard: resolved radio setup -> text of an
-// EdgeTX model .yml (x10 family incl. TX16S, and GX12). Pure: no DOM, no file system, no MSP.
-// The caller writes the text to <SD root>/<path> later; nothing here touches the radio.
+// EdgeTX model .yml (x10 family incl. TX16S, GX12 and RadioMaster Pocket). Pure: no DOM, no file
+// system, no MSP. The caller writes the text to <SD root>/<path> later; nothing here touches the radio.
 //
 // Every key and encoding below is taken from the EdgeTX v2.12.5 source (radio/src/...):
 //   schema x10:  storage/yaml/yaml_datastructs_x10.cpp   schema gx12: .../yaml_datastructs_gx12.cpp
+//   schema 128x64 (Pocket): .../yaml_datastructs_128x64.cpp, chosen in yaml_datastructs.cpp:75-85
 //   - header.name           x10:462-463 (max 15 chars)    gx12:419-420 (max 10 chars)
+//                           128x64:395-397 (max 10 chars)
 //   - mixData list          x10:918, 490-510              gx12:869, 445-465
-//       destCh (0-based channel) x10:491 / gx12:446, srcRaw x10:492 / gx12:447,
-//       weight x10:500 / gx12:455. MixData has no YAML_IDX -> written as a "-" list.
+//                           128x64:831, 421-441
+//       destCh (0-based channel) x10:491 / gx12:446 / 128x64:422, srcRaw x10:492 / gx12:447 /
+//       128x64:423, weight x10:500 / gx12:455 / 128x64:431. MixData has no YAML_IDX -> "-" list.
 //   - limitData map by index x10:919, 511-523 (name max 6) gx12:870, 466-478 (name max 4)
+//                           128x64:832, 442-454 (name max 4)
 //       only `name` is emitted; YAML_IDX -> written as "<index>:" keys.
 //   Text layout copies EdgeTX's own writer (storage/yaml/yaml_tree_walker.cpp generate(), :477):
 //   3 spaces per level (:610, :655), list element marker " -" on its own line (:645), index
@@ -76,6 +80,26 @@ export const EDGETX_BOARDS = Object.freeze({
             Object.freeze({ sw: 'SA', type: 'GLOBAL', group: 0, start: 'START_PREVIOUS', onColor: [255, 255, 255] }),
         ]),
         cfsGroupsAlwaysOn: Object.freeze([1]),
+    }),
+    // RadioMaster Pocket: PCB X7, PCBREV POCKET (targets/taranis/CMakeLists.txt:99-108, 342-356),
+    // no RADIO_* exception -> schema 128x64 (yaml_datastructs.cpp:75-85).
+    pocket: Object.freeze({
+        schema: 'radio/src/storage/yaml/yaml_datastructs_128x64.cpp',
+        modelNameMax: 10,      // 128x64:396
+        channelNameMax: 4,     // 128x64:452
+        // B&W radio without STORAGE_MODELSLIST (only colour targets set it, e.g.
+        // targets/horus/CMakeLists.txt:15; not the taranis targets): slots MODELS/model00..59.yml
+        // (getModelNumberStr, storage/sdcard_yaml.cpp:396-406; MAX_MODELS 60 for PCBTARANIS,
+        // dataconstants.h:76-77; PCBTARANIS from targets/taranis/CMakeLists.txt:20).
+        storage: 'slots',
+        slots: 60,
+        // No customSwitches block: the Pocket has no FUNCTION_SWITCHES (not set for POCKET,
+        // CMakeLists.txt:342-356; defined only at :563-565) and the 128x64 model schema has no such
+        // key (struct_ModelData 128x64:809-878). The switch type comes from the radio settings
+        // (ModelData::getSwitchType -> g_eeGeneral.switchType, datastructs_model.cpp:25-32), so
+        // a zeroed model leaves SA-SE working with the types of radio.yml (factory default
+        // generalDefaultSwitches, edgetx.cpp:305-308: SA/SD 2POS, SB/SC 3POS, SE TOGGLE,
+        // radio/util/hw_defs/switch_config.py:754-762).
     }),
 });
 
