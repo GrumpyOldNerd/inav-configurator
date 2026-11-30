@@ -15,6 +15,12 @@ import interval from './../js/intervals';
 import store from './../js/store';
 import { videoSystemChoices, needsMspDisplayPort, hasMspDisplayPort } from './../js/osdVideoSystems';
 import { RADIO_WIZARD_STORE_KEY, RADIO_WIZARD_TRANSMITTERS, normalizeWizardState, pickVideoSystem } from './../js/radioWizard';
+import { STAGES, TEMPLATES, PROFILES } from './../js/radioSetup/index.js';
+import {
+    RADIO_WIZARD_SETUP_STORE_KEY, normalizeWizardSetup, setCellOverride, cellChoices,
+    buildWizardView, planApply, edgetxExport,
+} from './../js/radioWizardPanel';
+import dialog from './../js/dialog';
 
 
 var ORIG_AUX_CONFIG_IDS = [];
@@ -536,7 +542,7 @@ auxiliaryTab.initialize = function (callback) {
             .prop("checked", !!hideUnusedModesStore)
             .trigger('change');
 
-        initRadioWizard();
+        initRadioWizard({ addRangeToMode: addRangeToMode, knownIds: LOCAL_AUX_CONFIG_IDS, auxChannelCount: auxChannelCount });
 
         // update ui instantly on first load
         update_ui();
@@ -550,17 +556,27 @@ auxiliaryTab.initialize = function (callback) {
     }
 };
 
-// Opt-in "Modes & Radio Wizard". This step only shows the choices and remembers them in the
-// local store; it sends nothing to the FC. The FC is only read, and only once the wizard is on.
+// Opt-in "Modes & Radio Wizard". It never sends anything to the FC: "Apply to Modes" only replaces
+// the ranges in this tab's sliders, the tab's own Save writes them. The FC is only read, and only
+// once the wizard is on. Logic without DOM lives in js/radioWizardPanel.js.
 let radioWizardState = null;
+let radioWizardSetup = null;
+let radioWizardTab = null;
 
 function saveRadioWizardState() {
     store.set(RADIO_WIZARD_STORE_KEY, radioWizardState);
 }
 
-function initRadioWizard() {
+function saveRadioWizardSetup() {
+    store.set(RADIO_WIZARD_SETUP_STORE_KEY, radioWizardSetup);
+}
+
+// tab: { addRangeToMode, knownIds (box ids with a row), auxChannelCount } from process_html().
+function initRadioWizard(tab) {
+    radioWizardTab = tab;
     radioWizardState = normalizeWizardState(store.get(RADIO_WIZARD_STORE_KEY, null));
-    let videoSystemsLoaded = false;
+    radioWizardSetup = normalizeWizardSetup(store.get(RADIO_WIZARD_SETUP_STORE_KEY, null));
+    let fcDataLoaded = false;
 
     const $transmitter = $('#radio-wizard-transmitter');
     RADIO_WIZARD_TRANSMITTERS.forEach(function (tx) {
@@ -569,6 +585,42 @@ function initRadioWizard() {
     $transmitter.val(radioWizardState.transmitter).on('change', function () {
         radioWizardState.transmitter = $(this).val();
         saveRadioWizardState();
+        renderRadioWizard();
+    });
+
+    const $stage = $('#radio-wizard-stage');
+    STAGES.forEach(function (stage) {
+        $stage.append($('<option>').val(stage).text(i18n.getMessage('auxiliaryRadioWizardStage_' + stage)));
+    });
+    $stage.val(radioWizardSetup.stage).on('change', function () {
+        radioWizardSetup.stage = $(this).val();
+        saveRadioWizardSetup();
+        renderRadioWizard();
+    });
+
+    $('.tab-auxiliary .radio-wizard-assignment').on('change', 'select', function () {
+        const tx = radioWizardState.transmitter;
+        radioWizardSetup.overrides[tx] = setCellOverride(TEMPLATES[tx], PROFILES[tx], radioWizardSetup.overrides[tx],
+            $(this).data('sw'), $(this).data('pos'), $(this).val());
+        saveRadioWizardSetup();
+        renderRadioWizard();
+    });
+
+    $('.tab-auxiliary .radio-wizard-reset').on('click', function (e) {
+        e.preventDefault();
+        radioWizardSetup.overrides[radioWizardState.transmitter] = {};
+        saveRadioWizardSetup();
+        renderRadioWizard();
+    });
+
+    $('.tab-auxiliary .radio-wizard-apply').on('click', function (e) {
+        e.preventDefault();
+        applyRadioWizardToModes();
+    });
+
+    $('.tab-auxiliary .radio-wizard-edgetx').on('click', function (e) {
+        e.preventDefault();
+        saveRadioWizardEdgetxModel();
     });
 
     $('#radio-wizard-voice').prop('checked', radioWizardState.voice).on('change', function () {
@@ -582,9 +634,14 @@ function initRadioWizard() {
     });
 
     const showOptions = function () {
-        $('.tab-auxiliary .radio-wizard-options').toggle(radioWizardState.enabled);
-        if (radioWizardState.enabled && !videoSystemsLoaded) {
-            videoSystemsLoaded = true;
+        $('.tab-auxiliary .radio-wizard-options, .tab-auxiliary .radio-wizard-panel').toggle(radioWizardState.enabled);
+        if (radioWizardState.enabled) {
+            renderRadioWizard();
+        }
+        if (radioWizardState.enabled && !fcDataLoaded) {
+            fcDataLoaded = true;
+            // The stick order is only read, for the channel order of the EdgeTX model.
+            mspHelper.loadRcMap(renderRadioWizard);
             loadRadioWizardVideoSystems();
         }
     };
@@ -624,6 +681,161 @@ function fillRadioWizardVideoSystems(choices, fcType) {
         $videoSystem.val(selected.name);
     }
     $('.tab-auxiliary .radio-wizard-ports-hint').toggle(needsMspDisplayPort(choices));
+}
+
+// i18n.getMessage escapes parameters for HTML; these texts go into .text() and a native dialog.
+function radioWizardPlainMessage(key, params) {
+    const message = i18n.getMessage(key, params);
+    return message ? $('<textarea>').html(message).text() : message;
+}
+
+function radioWizardFindingText(finding) {
+    const text = finding.i18n ? radioWizardPlainMessage(finding.i18n.key, finding.i18n.params) : finding.text;
+    return i18n.getMessage('auxiliaryRadioWizardLevel_' + finding.level) + ': ' + (text || finding.text);
+}
+
+function fillRadioWizardFindings($list, findings) {
+    $list.empty();
+    findings.forEach(function (finding) {
+        $list.append($('<li>').addClass('radio-wizard-finding-' + finding.level).text(radioWizardFindingText(finding)));
+    });
+}
+
+// Current view, apply plan and EdgeTX export; recomputed on every change, sends nothing.
+function radioWizardCompute() {
+    const tx = radioWizardState.transmitter;
+    const overrides = radioWizardSetup.overrides[tx] || {};
+    const view = buildWizardView({ transmitter: tx, stage: radioWizardSetup.stage, overrides: overrides });
+    const plan = planApply({
+        view: view,
+        knownIds: radioWizardTab.knownIds,
+        currentModeRanges: FC.MODE_RANGES,
+        auxChannelCount: radioWizardTab.auxChannelCount,
+        slotCount: FC.MODE_RANGES.length,
+    });
+    const edgetx = edgetxExport({ view: view, overrides: overrides, rcMap: FC.RC_MAP });
+    return { view: view, plan: plan, edgetx: edgetx };
+}
+
+function renderRadioWizard() {
+    if (!radioWizardState || !radioWizardState.enabled || !radioWizardTab) {
+        return;
+    }
+    const { view, plan, edgetx } = radioWizardCompute();
+    const choices = cellChoices();
+    const freeLabel = i18n.getMessage('auxiliaryRadioWizardCellFree');
+
+    const maxPositions = Math.max(1, ...view.rows.map(function (row) { return row.cells.length; }));
+    $('.tab-auxiliary .radio-wizard-positions').attr('colspan', maxPositions);
+    const $body = $('.tab-auxiliary .radio-wizard-assignment tbody').empty();
+    view.rows.forEach(function (row) {
+        const $tr = $('<tr>').toggleClass('radio-wizard-unused', !row.channel);
+        $tr.append($('<td>').text(row.channel ? 'CH' + row.channel : '-'));
+        $tr.append($('<td>').text(row.sw));
+        $tr.append($('<td>').text(row.type));
+        row.cells.forEach(function (cell) {
+            const $td = $('<td>').addClass('radio-wizard-cell').toggleClass('radio-wizard-user', cell.src === 'user');
+            $td.append($('<span>').addClass('radio-wizard-position').text(cell.label));
+            if (cell.locked) {
+                $td.addClass('radio-wizard-locked').append($('<span>').addClass('radio-wizard-core').text(cell.text));
+            } else {
+                const $select = $('<select>').data('sw', row.sw).data('pos', cell.pos);
+                choices.forEach(function (choice) {
+                    $select.append($('<option>').val(choice.value).text(choice.label === null ? freeLabel : choice.label));
+                });
+                if (!choices.some(function (choice) { return choice.value === cell.value; })) {
+                    $select.append($('<option>').val(cell.value).text(cell.text)); // several modes in one cell
+                }
+                $td.append($select.val(cell.value));
+            }
+            $tr.append($td);
+        });
+        for (let k = row.cells.length; k < maxPositions; k++) {
+            $tr.append($('<td>'));
+        }
+        $body.append($tr);
+    });
+
+    const findings = view.findings.concat(plan.findings);
+    const $findings = $('.tab-auxiliary .radio-wizard-main-findings');
+    fillRadioWizardFindings($findings, findings);
+    if (findings.length === 0) {
+        $findings.append($('<li>').text(i18n.getMessage('auxiliaryRadioWizardNoFindings')));
+    }
+
+    const $preview = $('.tab-auxiliary .radio-wizard-preview tbody').empty();
+    view.ranges.forEach(function (range) {
+        $preview.append($('<tr>')
+            .append($('<td>').text(range.name))
+            .append($('<td>').text('CH' + range.channel))
+            .append($('<td>').text(range.sw))
+            .append($('<td>').text(range.start + ' - ' + range.end)));
+    });
+
+    $('.tab-auxiliary .radio-wizard-apply').toggleClass('disabled', !plan.ok);
+    $('.tab-auxiliary .radio-wizard-apply-locked').toggle(!plan.ok);
+
+    $('.tab-auxiliary .radio-wizard-edgetx').toggleClass('disabled', !edgetx.ok);
+    $('.tab-auxiliary .radio-wizard-edgetx-locked').toggle(!edgetx.ok);
+    $('.tab-auxiliary .radio-wizard-edgetx-path').text(edgetx.path
+        ? radioWizardPlainMessage('auxiliaryRadioWizardEdgetxPath', [edgetx.path, edgetx.rcmap]) : '');
+    fillRadioWizardFindings($('.tab-auxiliary .radio-wizard-edgetx-findings'), edgetx.findings);
+}
+
+// Replaces every range in the sliders by the wizard's, after a confirmation. Nothing goes to the
+// FC here; the tab's Save sends the sliders as before (ranges of modes without a row stay kept).
+function applyRadioWizardToModes() {
+    const { plan } = radioWizardCompute();
+    if (!plan.ok) {
+        return;
+    }
+    const $modes = $('.tab-auxiliary .modes .mode');
+    const shown = $modes.find('.range').length;
+    dialog.confirm(radioWizardPlainMessage('auxiliaryRadioWizardApplyConfirm', [shown, plan.ranges.length])).then(function (yes) {
+        if (!yes) {
+            return;
+        }
+        // Recheck: the setup may have changed while the dialog was open.
+        const current = radioWizardCompute().plan;
+        if (!current.ok) {
+            return;
+        }
+        $modes.each(function () {
+            $(this).find('.range').remove();
+            $(this).removeClass('inRange');
+        });
+        current.ranges.forEach(function (range) {
+            const $mode = $modes.filter(function () { return $(this).data('id') === range.id; }).first();
+            radioWizardTab.addRangeToMode($mode, range.auxChannelIndex, range.range);
+        });
+        GUI.log(i18n.getMessage('auxiliaryRadioWizardApplied', [current.ranges.length]));
+    });
+}
+
+function saveRadioWizardEdgetxModel() {
+    const { edgetx } = radioWizardCompute();
+    if (!edgetx.ok) {
+        return;
+    }
+    const options = {
+        defaultPath: edgetx.fileName,
+        filters: [{ name: 'EdgeTX model', extensions: ['yml'] }],
+    };
+    dialog.showSaveDialog(options).then(function (result) {
+        if (result.canceled || !result.filePath) {
+            return;
+        }
+        window.electronAPI.writeFile(result.filePath, edgetx.yaml).then(function (err) {
+            if (err) {
+                GUI.log(i18n.getMessage('ErrorWritingFile'));
+                console.error(err);
+                return;
+            }
+            GUI.log(i18n.getMessage('auxiliaryRadioWizardEdgetxSaved', [result.filePath, edgetx.path]));
+        });
+    }).catch(function (err) {
+        console.log(err);
+    });
 }
 
 auxiliaryTab.cleanup = function (callback) {

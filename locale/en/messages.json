@@ -2349,6 +2349,105 @@
     "auxiliaryRadioWizardVoice": {
         "message": "Voice output"
     },
+    "auxiliaryRadioWizardStage": {
+        "message": "Stage"
+    },
+    "auxiliaryRadioWizardStage_none": {
+        "message": "Core only"
+    },
+    "auxiliaryRadioWizardStage_proving": {
+        "message": "Proving"
+    },
+    "auxiliaryRadioWizardStage_mission": {
+        "message": "Mission"
+    },
+    "auxiliaryRadioWizardOverridesNote": {
+        "message": "The core (ARM, RTH, stabilisation switch) is fixed. Your changes to the other cells apply to every stage, so the radio file and the channels stay the same when you change the stage."
+    },
+    "auxiliaryRadioWizardChannel": {
+        "message": "CH"
+    },
+    "auxiliaryRadioWizardSwitch": {
+        "message": "Switch"
+    },
+    "auxiliaryRadioWizardType": {
+        "message": "Type"
+    },
+    "auxiliaryRadioWizardPositions": {
+        "message": "Positions"
+    },
+    "auxiliaryRadioWizardCellFree": {
+        "message": "-"
+    },
+    "auxiliaryRadioWizardReset": {
+        "message": "Reset changes"
+    },
+    "auxiliaryRadioWizardFindings": {
+        "message": "Findings"
+    },
+    "auxiliaryRadioWizardNoFindings": {
+        "message": "No findings."
+    },
+    "auxiliaryRadioWizardLevel_error": {
+        "message": "Error"
+    },
+    "auxiliaryRadioWizardLevel_warn": {
+        "message": "Warning"
+    },
+    "auxiliaryRadioWizardLevel_info": {
+        "message": "Note"
+    },
+    "auxiliaryRadioWizardUnverified": {
+        "message": "$1. Its ranges rest on assumed output values, so they can not be applied."
+    },
+    "auxiliaryRadioWizardModeMissing": {
+        "message": "$1 is not available on this flight controller (CH$2 $3 - $4), e.g. a navigation mode without GPS. This range is not applied."
+    },
+    "auxiliaryRadioWizardChannelMissing": {
+        "message": "$1 needs CH$2, the receiver provides only $3 channels."
+    },
+    "auxiliaryRadioWizardTooManyRanges": {
+        "message": "$1 mode ranges needed ($2 of them kept for modes this configurator does not show), the flight controller holds $3. Nothing is applied."
+    },
+    "auxiliaryRadioWizardPreview": {
+        "message": "Mode ranges"
+    },
+    "auxiliaryRadioWizardPreviewMode": {
+        "message": "Mode"
+    },
+    "auxiliaryRadioWizardPreviewRange": {
+        "message": "Range"
+    },
+    "auxiliaryRadioWizardApply": {
+        "message": "Apply to Modes"
+    },
+    "auxiliaryRadioWizardApplyLocked": {
+        "message": "Locked while an error is listed."
+    },
+    "auxiliaryRadioWizardApplyConfirm": {
+        "message": "Replace all $1 mode ranges shown in this tab with the $2 ranges of the wizard? Nothing is sent to the flight controller until you press Save."
+    },
+    "auxiliaryRadioWizardApplied": {
+        "message": "Wizard: $1 mode ranges applied to the Modes tab. Press Save to write them to the flight controller."
+    },
+    "auxiliaryRadioWizardEdgetx": {
+        "message": "EdgeTX model"
+    },
+    "auxiliaryRadioWizardSaveEdgetx": {
+        "message": "Save EdgeTX model"
+    },
+    "auxiliaryRadioWizardEdgetxLocked": {
+        "message": "Locked while an error is listed."
+    },
+    "auxiliaryRadioWizardEdgetxPath": {
+        "message": "Copy the file to $1 on the radio's SD card (stick order $2). A file of that name on the card would be replaced, so check that it is free."
+    },
+    "auxiliaryRadioWizardRcMapDefault": {
+        "message": "Stick order of the flight controller unknown; the model uses $1."
+    },
+    "auxiliaryRadioWizardEdgetxSaved": {
+        "message": "EdgeTX model saved to $1. Copy it to $2 on the radio's SD card."
+    },
     "eepromSaved": {
         "message": "EEPROM <span style=\"color: #37a8db\">saved</span>"
     },
