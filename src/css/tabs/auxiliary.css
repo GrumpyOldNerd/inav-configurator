@@ -285,9 +285,16 @@
     gap: 0.5em;
 }
 
-.tab-auxiliary .radio-wizard-ports-hint {
+.tab-auxiliary .radio-wizard-ports-hint,
+.tab-auxiliary .radio-wizard-video-status,
+.tab-auxiliary .radio-wizard-video-locks {
     margin-top: 0.4em;
     font-weight: normal;
+    max-width: 60ch;
+}
+
+.tab-auxiliary .radio-wizard-video-status.radio-wizard-video-differs {
+    color: #b9770e;
 }
 
 .tab-auxiliary .radio-wizard-panel {
@@ -361,7 +368,8 @@
     margin-top: 0.5em;
 }
 
-.tab-auxiliary .radio-wizard-panel .regular-button {
+.tab-auxiliary .radio-wizard-panel .regular-button,
+.tab-auxiliary .radio-wizard-video .regular-button {
     background-color: #37a8db;
     border-radius: 3px;
     border: 1px solid #3599bc;
@@ -371,11 +379,13 @@
     padding: 0.3em 0.8em;
 }
 
-.tab-auxiliary .radio-wizard-panel .regular-button:hover {
+.tab-auxiliary .radio-wizard-panel .regular-button:hover,
+.tab-auxiliary .radio-wizard-video .regular-button:hover {
     background-color: #3599bc;
 }
 
-.tab-auxiliary .radio-wizard-panel .regular-button.disabled {
+.tab-auxiliary .radio-wizard-panel .regular-button.disabled,
+.tab-auxiliary .radio-wizard-video .regular-button.disabled {
     cursor: default;
     background-color: #afafaf;
     border-color: #afafaf;
@@ -680,4 +690,46 @@
     stroke: #6b7076;
     stroke-width: 7;
     stroke-linecap: round;
+}
+
+/* Radio wizard confirmation dialog (jBox modal, js/radioWizardDialog.js) */
+.radio-wizard-dialog .modal__text {
+    margin: 0.6em 0;
+}
+
+.radio-wizard-dialog__rows {
+    margin: 0.6em 0;
+    font-size: 1.3em;
+    border-collapse: collapse;
+}
+
+.radio-wizard-dialog__rows th,
+.radio-wizard-dialog__rows td {
+    padding: 0.25em 1em 0.25em 0;
+    text-align: left;
+}
+
+.radio-wizard-dialog__rows th {
+    font-weight: normal;
+    color: #828885;
+}
+
+.radio-wizard-dialog__rows td {
+    white-space: nowrap;
+    font-family: 'open_sanssemibold', Arial, serif;
+}
+
+.radio-wizard-dialog__warning {
+    color: #e74c3c;
+}
+
+.radio-wizard-dialog__buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.6em;
+    margin-top: 1.2em;
+}
+
+.radio-wizard-dialog__buttons .modal__button {
+    white-space: nowrap;
 }

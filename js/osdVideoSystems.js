@@ -20,6 +20,14 @@ export function hasMspDisplayPort(serialPorts) {
     });
 }
 
+// True when a port runs DJI FPV VTX: the legacy DJI OSD protocol (osd_dji_hd.c), where the goggles
+// draw their own OSD and only get AUTO/PAL/NTSC. O3, O4, Avatar, HDZero and Walksnail use MSP DisplayPort.
+export function hasLegacyDjiPort(serialPorts) {
+    return (serialPorts || []).some(function (port) {
+        return port.functions.includes('DJI_FPV');
+    });
+}
+
 // True when an HD system is greyed out, i.e. setting MSP DisplayPort in the Ports tab would offer it.
 export function needsMspDisplayPort(choices) {
     return choices.some(function (choice) {

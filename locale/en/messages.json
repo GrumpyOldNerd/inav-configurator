@@ -2346,6 +2346,132 @@
     "auxiliaryRadioWizardPortsHint": {
         "message": "The HD video systems need a serial port set to MSP DisplayPort in the Ports tab."
     },
+    "auxiliaryRadioWizardPortsHintLegacyDji": {
+        "message": "A port is set to DJI FPV VTX, the legacy protocol of the original DJI FPV system: the goggles draw their own OSD, so only AUTO, PAL and NTSC apply. For DJI O3, O4, Avatar, HDZero or Walksnail, set the port to MSP DisplayPort in the Ports tab instead."
+    },
+    "auxiliaryRadioWizardVideoInSync": {
+        "message": "Flight controller and wizard: $1"
+    },
+    "auxiliaryRadioWizardVideoDiffers": {
+        "message": "Flight controller: $1, wizard: $2"
+    },
+    "auxiliaryRadioWizardVideoFcUnread": {
+        "message": "not read"
+    },
+    "auxiliaryRadioWizardVideoUnknownIndex": {
+        "message": "value $1 (unknown)"
+    },
+    "auxiliaryRadioWizardVideoUnknownName": {
+        "message": "$1 (unknown to this Configurator)"
+    },
+    "auxiliaryRadioWizardVideoNoOsd": {
+        "message": "This flight controller has no OSD (no osd_video_system setting), so there is no video system to set."
+    },
+    "auxiliaryRadioWizardVideoReadFailed": {
+        "message": "The video system of the flight controller could not be read. Reopen the tab to try again."
+    },
+    "auxiliaryRadioWizardVideoWrite": {
+        "message": "Write video system to FC"
+    },
+    "auxiliaryRadioWizardVideoLock_disconnected": {
+        "message": "Locked: no connection to the flight controller."
+    },
+    "auxiliaryRadioWizardVideoLock_noOsd": {
+        "message": "Locked: this flight controller has no OSD."
+    },
+    "auxiliaryRadioWizardVideoLock_osdFeatureOff": {
+        "message": "Locked: the OSD feature is off (Configuration tab)."
+    },
+    "auxiliaryRadioWizardVideoLock_armed": {
+        "message": "Locked: the flight controller is armed."
+    },
+    "auxiliaryRadioWizardVideoLock_fcUnread": {
+        "message": "Locked: the current value of the flight controller is not known."
+    },
+    "auxiliaryRadioWizardVideoLock_needsDisplayPort": {
+        "message": "Locked: this HD video system needs a serial port set to MSP DisplayPort."
+    },
+    "auxiliaryRadioWizardVideoLock_analogWithDisplayPort": {
+        "message": "Locked: with an MSP DisplayPort port only PAL and the HD video systems can be chosen."
+    },
+    "auxiliaryRadioWizardVideoLock_invalidChoice": {
+        "message": "Locked: the chosen video system is not a value this Configurator can write to this firmware."
+    },
+    "auxiliaryRadioWizardVideoLock_unsavedModes": {
+        "message": "Locked: the mode ranges have unsaved changes. Save them first, the flight controller reboots after writing the video system."
+    },
+    "auxiliaryRadioWizardVideoLock_busy": {
+        "message": "Locked: the video system is being written."
+    },
+    "auxiliaryRadioWizardVideoConfirmTitle": {
+        "message": "Write video system"
+    },
+    "auxiliaryRadioWizardVideoConfirm": {
+        "message": "Write the video system (osd_video_system) to the flight controller? The mode ranges are not touched."
+    },
+    "auxiliaryRadioWizardVideoConfirmFc": {
+        "message": "Flight controller now"
+    },
+    "auxiliaryRadioWizardVideoConfirmNew": {
+        "message": "New"
+    },
+    "auxiliaryRadioWizardVideoConfirmButton": {
+        "message": "Write"
+    },
+    "auxiliaryRadioWizardVideoConfirmButtonReboot": {
+        "message": "Write and reboot"
+    },
+    "auxiliaryRadioWizardDialogCancel": {
+        "message": "Cancel"
+    },
+    "auxiliaryRadioWizardDialogOk": {
+        "message": "OK"
+    },
+    "auxiliaryRadioWizardVideoFailedTitle": {
+        "message": "Video system not written"
+    },
+    "auxiliaryRadioWizardVideoConfirmUnknown": {
+        "message": "The flight controller holds $1, which this Configurator does not know (newer firmware?). It will be replaced."
+    },
+    "auxiliaryRadioWizardVideoConfirmReboot": {
+        "message": "The value is saved to EEPROM and the flight controller reboots, because the OSD takes the video system only at startup."
+    },
+    "auxiliaryRadioWizardVideoSaved": {
+        "message": "Wizard: video system $1 written and saved to EEPROM, read back from the flight controller."
+    },
+    "auxiliaryRadioWizardVideoNothingSent": {
+        "message": "Video system not written ($1). Nothing was sent to the flight controller."
+    },
+    "auxiliaryRadioWizardVideoNotStored": {
+        "message": "Video system not saved ($1). Nothing was stored in EEPROM, but the flight controller may hold the new value until it restarts. Reconnect and check the video system."
+    },
+    "auxiliaryRadioWizardVideoNotStoredRestored": {
+        "message": "Video system not saved ($1). Nothing was stored in EEPROM and the previous value was restored."
+    },
+    "auxiliaryRadioWizardVideoStoreUnconfirmed": {
+        "message": "Video system: saving to EEPROM could not be confirmed ($1). Reconnect and check osd_video_system before flying."
+    },
+    "auxiliaryRadioWizardVideoReason_disconnected": {
+        "message": "connection lost"
+    },
+    "auxiliaryRadioWizardVideoReason_armed": {
+        "message": "flight controller armed"
+    },
+    "auxiliaryRadioWizardVideoReason_timeout": {
+        "message": "no answer from the flight controller"
+    },
+    "auxiliaryRadioWizardVideoReason_refused": {
+        "message": "refused by the flight controller"
+    },
+    "auxiliaryRadioWizardVideoReason_mismatch": {
+        "message": "the flight controller reports a different value"
+    },
+    "auxiliaryRadioWizardVideoReason_invalid": {
+        "message": "no valid value to write"
+    },
+    "auxiliaryRadioWizardVideoReason_error": {
+        "message": "unexpected error"
+    },
     "auxiliaryRadioWizardVoice": {
         "message": "Voice output"
     },

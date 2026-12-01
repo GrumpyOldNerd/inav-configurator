@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeWizardState, pickVideoSystem, RADIO_WIZARD_TRANSMITTERS } from '../js/radioWizard.js';
-import { videoSystemChoices, hasMspDisplayPort } from '../js/osdVideoSystems.js';
+import { videoSystemChoices, hasMspDisplayPort, hasLegacyDjiPort } from '../js/osdVideoSystems.js';
 
 // Firmware order, inav/src/main/fc/settings.yaml:77 (table osd_video_system).
 const VIDEO_TYPES = ['AUTO', 'PAL', 'NTSC', 'HDZERO', 'DJIWTF', 'AVATAR', 'BF43COMPAT', 'BFHDCOMPAT', 'DJI_NATIVE'];
@@ -58,6 +58,9 @@ test('video system with DisplayPort: AUTO is greyed out, so FC HD setting, else 
 test('MSP DisplayPort is detected from any serial port function list', () => {
     assert.equal(hasMspDisplayPort([{ functions: ['MSP'] }, { functions: ['GPS', 'MSP_DISPLAYPORT'] }]), true);
     assert.equal(hasMspDisplayPort([{ functions: ['MSP'] }, { functions: ['DJI_FPV'] }]), false);
+    assert.equal(hasLegacyDjiPort([{ functions: ['MSP'] }, { functions: ['DJI_FPV'] }]), true);
+    assert.equal(hasLegacyDjiPort([{ functions: ['MSP_DISPLAYPORT'] }]), false);
+    assert.equal(hasLegacyDjiPort(undefined), false);
     assert.equal(hasMspDisplayPort([]), false);
     assert.equal(hasMspDisplayPort(undefined), false);
 });

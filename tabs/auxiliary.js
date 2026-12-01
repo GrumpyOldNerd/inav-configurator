@@ -13,8 +13,13 @@ import adjustBoxNameIfPeripheralWithModeID from './../js/peripherals';
 import i18n from './../js/localization';
 import interval from './../js/intervals';
 import store from './../js/store';
-import { videoSystemChoices, needsMspDisplayPort, hasMspDisplayPort } from './../js/osdVideoSystems';
+import CONFIGURATOR from './../js/data_storage';
+import { videoSystemChoices, needsMspDisplayPort, hasMspDisplayPort, hasLegacyDjiPort } from './../js/osdVideoSystems';
 import { RADIO_WIZARD_STORE_KEY, RADIO_WIZARD_TRANSMITTERS, normalizeWizardState, pickVideoSystem } from './../js/radioWizard';
+import {
+    VIDEO_SYSTEM_SETTING, VIDEO_SYSTEM_NEEDS_REBOOT, isArmed, compareVideoSystem, encodeVideoSystem,
+    videoSystemLocks, modeRangesChanged, createVideoSystemWriter,
+} from './../js/radioWizardVideo';
 import { STAGES, TEMPLATES, PROFILES } from './../js/radioSetup/index.js';
 import {
     RADIO_WIZARD_SETUP_STORE_KEY, normalizeWizardSetup, setCellOverride, cellChoices,
@@ -23,6 +28,7 @@ import {
 import { buildAvatarModel, avatarPickTarget, createAvatarLive, AVATAR_FACES, LIVE_NO_SIGNAL, LIVE_OUT_OF_RANGE } from './../js/radioAvatar';
 import { renderAvatarSvg } from './../js/radioAvatarSvg';
 import dialog from './../js/dialog';
+import { radioWizardConfirm } from './../js/radioWizardDialog';
 
 
 var ORIG_AUX_CONFIG_IDS = [];
@@ -560,9 +566,11 @@ auxiliaryTab.initialize = function (callback) {
     }
 };
 
-// Opt-in "Modes & Radio Wizard". It never sends anything to the FC: "Apply to Modes" only replaces
-// the ranges in this tab's sliders, the tab's own Save writes them. The FC is only read, and only
-// once the wizard is on. Logic without DOM lives in js/radioWizardPanel.js.
+// Opt-in "Modes & Radio Wizard". "Apply to Modes" only replaces the ranges in this tab's sliders,
+// the tab's own Save writes them. The one thing the wizard writes itself is osd_video_system, by its
+// own button after a confirmation (writeRadioWizardVideoSystem). Otherwise the FC is only read, and
+// only once the wizard is on. Logic without DOM lives in js/radioWizardPanel.js and
+// js/radioWizardVideo.js.
 let radioWizardState = null;
 let radioWizardSetup = null;
 let radioWizardTab = null;
@@ -572,6 +580,31 @@ const radioWizardAvatarLive = createAvatarLive();
 let radioWizardAcroActive = false;
 // false once the tab is left, until initRadioWizard() runs again for the new DOM.
 let radioWizardShown = false;
+// What the FC said about osd_video_system: { choices, fcType, osdFeature }, null when not read or
+// the FC has no such setting.
+let radioWizardVideo = null;
+// Module-wide, so a write still running from an earlier opening of the tab blocks a second one.
+const radioWizardVideoWriter = createVideoSystemWriter({
+    blocker: function () {
+        if (!CONFIGURATOR.connectionValid) {
+            return 'disconnected';
+        }
+        return isArmed(FC.CONFIG.armingFlags) ? 'armed' : null;
+    },
+    writeValue: function (type) {
+        return mspHelper.setSetting(VIDEO_SYSTEM_SETTING, type);
+    },
+    readValue: function () {
+        return mspHelper.getSetting(VIDEO_SYSTEM_SETTING).then(function (result) {
+            return result ? result.value : null;
+        });
+    },
+    saveToEeprom: function () {
+        return MSP.promise(MSPCodes.MSP_EEPROM_WRITE).then(function (result) {
+            return result !== false;
+        });
+    },
+});
 
 function saveRadioWizardState() {
     store.set(RADIO_WIZARD_STORE_KEY, radioWizardState);
@@ -587,6 +620,7 @@ function initRadioWizard(tab) {
     radioWizardShown = true;
     radioWizardState = normalizeWizardState(store.get(RADIO_WIZARD_STORE_KEY, null));
     radioWizardSetup = normalizeWizardSetup(store.get(RADIO_WIZARD_SETUP_STORE_KEY, null));
+    radioWizardVideo = null;
     let fcDataLoaded = false;
 
     const $transmitter = $('#radio-wizard-transmitter');
@@ -656,7 +690,15 @@ function initRadioWizard(tab) {
     $('#radio-wizard-video-system').on('change', function () {
         radioWizardState.videoSystem = $(this).val();
         saveRadioWizardState();
+        renderRadioWizardVideo();
     });
+
+    $('.tab-auxiliary .radio-wizard-video-write').on('click', function (e) {
+        e.preventDefault();
+        writeRadioWizardVideoSystem();
+    });
+    // Slider moves fire no event here; recheck the locks (unsaved ranges) when the pointer comes near.
+    $('.tab-auxiliary .radio-wizard-video').on('mouseenter', renderRadioWizardVideo);
 
     const showOptions = function () {
         $('.tab-auxiliary .radio-wizard-options, .tab-auxiliary .radio-wizard-panel').toggle(radioWizardState.enabled);
@@ -682,24 +724,49 @@ function initRadioWizard(tab) {
 }
 
 // The video systems come from the FC's own osd_video_system lookup table, so names and indexes
-// match its firmware; which ones are selectable depends on an MSP DisplayPort serial port.
+// match its firmware; which ones are selectable depends on an MSP DisplayPort serial port. Ports,
+// features and the value are read again on every opening of the tab, so a port changed in the
+// Ports tab counts from the next opening on. Only reads; writing is writeRadioWizardVideoSystem().
 function loadRadioWizardVideoSystems() {
-    mspHelper.loadSerialPorts(function () {
-        const isMspDisplay = hasMspDisplayPort(FC.SERIAL_CONFIG.ports);
-        mspHelper.getSetting('osd_video_system').then(function (result) {
-            const videoTypes = result?.setting?.table?.values;
-            if (!videoTypes) {
-                $('.tab-auxiliary .radio-wizard-video').hide();
-                return;
-            }
-            fillRadioWizardVideoSystems(videoSystemChoices(videoTypes, isMspDisplay), result.value);
-        }).catch(function () {
-            $('.tab-auxiliary .radio-wizard-video').hide();
+    mspHelper.loadFeatures(function () {
+        mspHelper.loadSerialPorts(function () {
+            const isMspDisplay = hasMspDisplayPort(FC.SERIAL_CONFIG.ports);
+            mspHelper.getSetting(VIDEO_SYSTEM_SETTING).then(function (result) {
+                const videoTypes = result?.setting?.table?.values;
+                if (!videoTypes) {
+                    showRadioWizardNoVideo('auxiliaryRadioWizardVideoNoOsd');
+                    return;
+                }
+                radioWizardVideo = {
+                    choices: videoSystemChoices(videoTypes, isMspDisplay),
+                    fcType: result.value,
+                    osdFeature: FC.isFeatureEnabled('OSD'),
+                    legacyDji: hasLegacyDjiPort(FC.SERIAL_CONFIG.ports),
+                };
+                fillRadioWizardVideoSystems(radioWizardVideo.choices, result.value);
+            }).catch(function () {
+                showRadioWizardNoVideo('auxiliaryRadioWizardVideoReadFailed');
+            });
         });
     });
 }
 
+// No video system to offer: the dropdown goes, the reason stays visible.
+function showRadioWizardNoVideo(reasonKey) {
+    radioWizardVideo = null;
+    if (!radioWizardShown) {
+        return;
+    }
+    $('.tab-auxiliary .radio-wizard-video label, .tab-auxiliary .radio-wizard-ports-hint').hide();
+    $('.tab-auxiliary .radio-wizard-video-write').hide();
+    $('.tab-auxiliary .radio-wizard-video-locks').empty();
+    $('.tab-auxiliary .radio-wizard-video-status').removeClass('radio-wizard-video-differs').text(radioWizardPlainMessage(reasonKey));
+}
+
 function fillRadioWizardVideoSystems(choices, fcType) {
+    if (!radioWizardShown) {
+        return;
+    }
     const $videoSystem = $('#radio-wizard-video-system').empty();
     choices.forEach(function (choice) {
         $videoSystem.append($('<option>').val(choice.name).text(choice.name).prop('disabled', !choice.enabled));
@@ -708,10 +775,164 @@ function fillRadioWizardVideoSystems(choices, fcType) {
     if (selected) {
         $videoSystem.val(selected.name);
     }
-    $('.tab-auxiliary .radio-wizard-ports-hint').toggle(needsMspDisplayPort(choices));
+    const hintKey = radioWizardVideo?.legacyDji ? 'auxiliaryRadioWizardPortsHintLegacyDji' : 'auxiliaryRadioWizardPortsHint';
+    $('.tab-auxiliary .radio-wizard-ports-hint').text(radioWizardPlainMessage(hintKey)).toggle(needsMspDisplayPort(choices));
+    renderRadioWizardVideo();
 }
 
-// i18n.getMessage escapes parameters for HTML; these texts go into .text() and a native dialog.
+// Mode ranges as the sliders show them, read the same way as the tab's Save does.
+function radioWizardSliderRanges() {
+    const ranges = [];
+    $('.tab-auxiliary .modes .mode').each(function () {
+        const modeId = $(this).data('id');
+        $(this).find('.range').each(function () {
+            const values = $(this).find('.channel-slider')[0].noUiSlider.get(true);
+            ranges.push({
+                id: modeId,
+                auxChannelIndex: parseInt($(this).find('.channel').val()),
+                range: { start: values[0], end: values[1] },
+            });
+        });
+    });
+    return ranges;
+}
+
+function radioWizardVideoContext() {
+    const video = radioWizardVideo;
+    const wizardName = $('#radio-wizard-video-system').val();
+    const comparison = video ? compareVideoSystem(video.choices, video.fcType, wizardName) : null;
+    const locks = videoSystemLocks({
+        connected: CONFIGURATOR.connectionValid,
+        osdAvailable: video !== null,
+        osdFeature: video ? video.osdFeature : false,
+        armed: isArmed(FC.CONFIG.armingFlags),
+        choices: video ? video.choices : [],
+        fcType: video ? video.fcType : null,
+        wizardName: wizardName,
+        modesDirty: radioWizardTab ? modeRangesChanged(radioWizardSliderRanges(), FC.MODE_RANGES, radioWizardTab.knownIds) : false,
+        busy: radioWizardVideoWriter.isBusy(),
+    });
+    return { comparison: comparison, locks: locks };
+}
+
+// FC value for display: its name, marked when this configurator does not know it.
+function radioWizardFcVideoLabel(comparison) {
+    if (comparison.fcType === null) {
+        return radioWizardPlainMessage('auxiliaryRadioWizardVideoFcUnread');
+    }
+    if (comparison.fcName === null) {
+        return radioWizardPlainMessage('auxiliaryRadioWizardVideoUnknownIndex', [comparison.fcType]);
+    }
+    return comparison.fcKnown ? comparison.fcName
+        : radioWizardPlainMessage('auxiliaryRadioWizardVideoUnknownName', [comparison.fcName]);
+}
+
+// Status line FC against wizard, and the write button with its lock reasons. Sends nothing.
+function renderRadioWizardVideo() {
+    if (!radioWizardShown || !radioWizardVideo) {
+        return;
+    }
+    const { comparison, locks } = radioWizardVideoContext();
+    const fcLabel = radioWizardFcVideoLabel(comparison);
+    const $status = $('.tab-auxiliary .radio-wizard-video-status');
+    if (comparison.inSync) {
+        $status.removeClass('radio-wizard-video-differs').text(radioWizardPlainMessage('auxiliaryRadioWizardVideoInSync', [fcLabel]));
+    } else {
+        $status.addClass('radio-wizard-video-differs').text(radioWizardPlainMessage('auxiliaryRadioWizardVideoDiffers',
+            [fcLabel, comparison.wizardName || '-']));
+    }
+    $('.tab-auxiliary .radio-wizard-video-write').toggle(!comparison.inSync).toggleClass('disabled', locks.length > 0);
+    const $locks = $('.tab-auxiliary .radio-wizard-video-locks').empty();
+    if (!comparison.inSync) {
+        locks.forEach(function (lock) {
+            $locks.append($('<li>').text(radioWizardPlainMessage('auxiliaryRadioWizardVideoLock_' + lock)));
+        });
+    }
+}
+
+// The only place the wizard writes to the FC: osd_video_system, after a confirmation naming old and
+// new value, then EEPROM and reboot as the other tabs' "Save and Reboot". At most one run at a time.
+function writeRadioWizardVideoSystem() {
+    const { comparison, locks } = radioWizardVideoContext();
+    if (comparison === null || comparison.inSync || locks.length > 0) {
+        renderRadioWizardVideo();
+        return;
+    }
+    const type = encodeVideoSystem(radioWizardVideo.choices, comparison.wizardName);
+    const fcLabel = radioWizardFcVideoLabel(comparison);
+    radioWizardVideoWriter.run({
+        type: type,
+        oldType: comparison.fcType,
+        confirm: function () {
+            renderRadioWizardVideo();
+            return radioWizardConfirm({
+                title: radioWizardPlainMessage('auxiliaryRadioWizardVideoConfirmTitle'),
+                intro: radioWizardPlainMessage('auxiliaryRadioWizardVideoConfirm'),
+                rows: [
+                    [radioWizardPlainMessage('auxiliaryRadioWizardVideoConfirmFc'), fcLabel],
+                    [radioWizardPlainMessage('auxiliaryRadioWizardVideoConfirmNew'), comparison.wizardName],
+                ],
+                notes: VIDEO_SYSTEM_NEEDS_REBOOT ? [radioWizardPlainMessage('auxiliaryRadioWizardVideoConfirmReboot')] : [],
+                warning: comparison.fcKnown ? '' : radioWizardPlainMessage('auxiliaryRadioWizardVideoConfirmUnknown', [fcLabel]),
+                confirmLabel: radioWizardPlainMessage(VIDEO_SYSTEM_NEEDS_REBOOT ? 'auxiliaryRadioWizardVideoConfirmButtonReboot' : 'auxiliaryRadioWizardVideoConfirmButton'),
+                cancelLabel: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'),
+            }).then(function (yes) {
+                // Recheck: connection, arming, ports or the choice may have changed meanwhile.
+                const now = radioWizardVideoContext();
+                const stillLocked = now.locks.filter(function (lock) { return lock !== 'busy'; });
+                return Boolean(yes) && stillLocked.length === 0 && now.comparison !== null
+                    && now.comparison.wizardName === comparison.wizardName;
+            });
+        },
+    }).then(function (result) {
+        finishRadioWizardVideoWrite(result, comparison.wizardName);
+    });
+}
+
+function finishRadioWizardVideoWrite(result, wizardName) {
+    if (result.status === 'busy' || result.status === 'cancelled') {
+        renderRadioWizardVideo();
+        return;
+    }
+    if (result.status === 'saved') {
+        if (radioWizardVideo) {
+            radioWizardVideo.fcType = result.value;
+        }
+        renderRadioWizardVideo();
+        GUI.log(i18n.getMessage('auxiliaryRadioWizardVideoSaved', [wizardName]));
+        GUI.tab_switch_cleanup(function () {
+            MSP.send_message(MSPCodes.MSP_SET_REBOOT, false, false, function () {
+                GUI.log(i18n.getMessage('deviceRebooting'));
+                GUI.handleReconnect($('.tab_auxiliary a'));
+            });
+        });
+        return;
+    }
+    const reason = radioWizardPlainMessage('auxiliaryRadioWizardVideoReason_' + result.reason);
+    let text;
+    if (result.outcome === 'nothingSent') {
+        text = radioWizardPlainMessage('auxiliaryRadioWizardVideoNothingSent', [reason]);
+    } else if (result.outcome === 'notStored') {
+        text = radioWizardPlainMessage(result.rolledBack ? 'auxiliaryRadioWizardVideoNotStoredRestored'
+            : 'auxiliaryRadioWizardVideoNotStored', [reason]);
+    } else {
+        text = radioWizardPlainMessage('auxiliaryRadioWizardVideoStoreUnconfirmed', [reason]);
+    }
+    GUI.log(text);
+    radioWizardConfirm({
+        title: radioWizardPlainMessage('auxiliaryRadioWizardVideoFailedTitle'),
+        warning: text,
+        confirmLabel: radioWizardPlainMessage('auxiliaryRadioWizardDialogOk'),
+    });
+    // The display shows what the FC holds now, not what was meant to be written.
+    if (radioWizardShown && CONFIGURATOR.connectionValid) {
+        loadRadioWizardVideoSystems();
+    } else {
+        renderRadioWizardVideo();
+    }
+}
+
+// i18n.getMessage escapes parameters for HTML; these texts go into .text() and the wizard's dialogs.
 function radioWizardPlainMessage(key, params) {
     const message = i18n.getMessage(key, params);
     return message ? $('<textarea>').html(message).text() : message;
@@ -935,7 +1156,12 @@ function applyRadioWizardToModes() {
     }
     const $modes = $('.tab-auxiliary .modes .mode');
     const shown = $modes.find('.range').length;
-    dialog.confirm(radioWizardPlainMessage('auxiliaryRadioWizardApplyConfirm', [shown, plan.ranges.length])).then(function (yes) {
+    radioWizardConfirm({
+        title: radioWizardPlainMessage('auxiliaryRadioWizardApply'),
+        intro: radioWizardPlainMessage('auxiliaryRadioWizardApplyConfirm', [shown, plan.ranges.length]),
+        confirmLabel: radioWizardPlainMessage('auxiliaryRadioWizardApply'),
+        cancelLabel: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'),
+    }).then(function (yes) {
         if (!yes) {
             return;
         }
