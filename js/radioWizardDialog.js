@@ -5,7 +5,8 @@ import jBox from 'jbox';
 // Confirmation dialog of the radio wizard in the Configurator's own modal style (jBox plus the
 // modal__* classes of the calibration dialogs), instead of the OS message box. Text goes in via
 // jQuery text(), never as HTML. Resolves true only on the confirm button; Cancel, Esc and closing
-// resolve false. Options: title, intro, rows ([label, value] pairs), notes (paragraphs),
+// resolve false. Options: title, intro, rows ([label, value] pairs, [label, path, 'path'] for a
+// wrapping file path), notes (paragraphs),
 // warning (paragraph shown in the warning colour), confirmLabel, cancelLabel (leave out for a notice).
 export function radioWizardConfirm(options) {
     return new Promise(function (resolve) {
@@ -20,7 +21,8 @@ export function radioWizardConfirm(options) {
             options.rows.forEach(function (row) {
                 const $tr = $('<tr>').appendTo($table);
                 $('<th>').text(row[0]).appendTo($tr);
-                $('<td>').text(row[1]).appendTo($tr);
+                // A third element 'path' lets a long file path wrap instead of widening the dialog.
+                $('<td>').text(row[1]).toggleClass('radio-wizard-dialog__path', row[2] === 'path').appendTo($tr);
             });
         }
         (options.notes || []).forEach(function (note) {

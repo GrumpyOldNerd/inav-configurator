@@ -66,9 +66,11 @@ export const EDGETX_BOARDS = Object.freeze({
         slots: 60,
         // Custom function switches (FUNCTION_SWITCHES, targets/taranis/CMakeLists.txt:325). Their
         // per-model config lives in the model file (customSwitches gx12:909, cfsGroupOn gx12:910).
-        // Because readModelYaml zeroes the model, an omitted block leaves every one of them at
-        // type NONE (enum 0, gx12:93): the six front buttons and SA/SD would be dead and GR1
-        // would sit at 1500 us. So the EdgeTX default of a new model is written explicitly
+        // Since EdgeTX 2.12.5 readModelYaml zeroes the model and then calls initCustomSwitches()
+        // before parsing (storage/sdcard_yaml.cpp:343-349), so an omitted block would already get
+        // these defaults. Without that call (older firmware, not checked per version) the zeroed
+        // model leaves every switch at type NONE (enum 0, gx12:93): the six front buttons and SA/SD
+        // dead, GR1 at 1500 us. The block is therefore kept; it writes the EdgeTX default of a new model
         // (initCustomSwitches, model_init.cpp:105-131): SW1..SW6 2POS, group 1, SW1 starts on,
         // the others off, on colour white, off colour black; group 1 always on; SA (custom index 7,
         // hal.h:648) and SD (index 6, hal.h:906) GLOBAL = radio setting, start previous.

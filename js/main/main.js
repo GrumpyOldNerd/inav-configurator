@@ -6,12 +6,14 @@ import path from 'path';
 import { fileURLToPath } from 'node:url';
 import started from 'electron-squirrel-startup';
 import { writeFile, readFile, appendFile, readdir, mkdir, access } from 'node:fs/promises';
+import * as fsPromises from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 
 import tcp from './tcp';
 import udp from './udp';
 import serial from './serial';
 import child_process from './child_process';
+import { createRadioSd } from './radioSd';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -496,6 +498,26 @@ app.whenReady().then(() => {
       }
     });
   });
+
+  // Radio SD card of the Modes & Radio Wizard (js/main/radioSd.js): narrow channels instead of the
+  // general file ones, the card path is checked here in the main process on every call.
+  const radioSd = createRadioSd({
+    fs: fsPromises,
+    platform: process.platform,
+    getBackupRoot: () => path.join(app.getPath('userData'), 'inav-backups'),
+    env: process.env,
+    run: (file, args, options) => new Promise(resolve => {
+      const env = options.env ? { ...process.env, ...options.env } : process.env;
+      execFile(file, args, { timeout: options.timeout, env, windowsHide: true }, (error, stdout, stderr) => {
+        resolve({ error, stdout, stderr });
+      });
+    }),
+  });
+  ipcMain.handle('radioSdCandidates', () => radioSd.candidates());
+  ipcMain.handle('radioSdInspect', (_event, root) => radioSd.inspect(root));
+  ipcMain.handle('radioSdBackup', (_event, root, options) => radioSd.backup(root, options || {}));
+  ipcMain.handle('radioSdWriteModel', (_event, root, options) => radioSd.writeModel(root, options || {}));
+  ipcMain.handle('radioSdEject', (_event, root) => radioSd.eject(root));
 
   ipcMain.on('startChildProcess', (_event, command, args, opts) => {
     child_process.start(path.join(getSitlBasePath(), command), args, opts, mainWindow);

@@ -20,7 +20,8 @@ import {
     VIDEO_SYSTEM_SETTING, VIDEO_SYSTEM_NEEDS_REBOOT, isArmed, compareVideoSystem, encodeVideoSystem,
     videoSystemLocks, modeRangesChanged, createVideoSystemWriter,
 } from './../js/radioWizardVideo';
-import { STAGES, TEMPLATES, PROFILES } from './../js/radioSetup/index.js';
+import { STAGES, TEMPLATES, PROFILES, EDGETX_BOARDS, DEFAULT_MODEL_NAME } from './../js/radioSetup/index.js';
+import { parseRadioYaml, compareRadioWithTemplate, sdWritePlan, modelPlacement } from './../js/radioSetup/radioSd.js';
 import {
     RADIO_WIZARD_SETUP_STORE_KEY, normalizeWizardSetup, setCellOverride, cellChoices,
     buildWizardView, planApply, edgetxExport,
@@ -29,6 +30,11 @@ import { buildAvatarModel, avatarPickTarget, createAvatarLive, AVATAR_FACES, LIV
 import { renderAvatarSvg } from './../js/radioAvatarSvg';
 import dialog from './../js/dialog';
 import { radioWizardConfirm } from './../js/radioWizardDialog';
+import {
+    SERVO_WIZARD_BUILDS_KEY, MAX_LOGIC_CONDITIONS, TRIGGER_MIN, TRIGGER_MAX, TRIGGER_STEP, CAMBER_MIN_GAP,
+    BUTTERFLY_MIN_WIDTH, FIRST_AUX_CHANNEL, fcStoreKey, rolesFromStore, readTriggers, camberZone, butterflyActive,
+    validateTriggers, planTriggerWrites, sameReading, encodeLogicConditionWrite, runTriggerSave, withTimeout,
+} from './../js/gliderTriggers';
 
 
 var ORIG_AUX_CONFIG_IDS = [];
@@ -316,6 +322,13 @@ auxiliaryTab.initialize = function (callback) {
         // UI Hooks
         $('a.save').on('click', function () {
 
+            // Camber / Butterfly rows: checked first; a refusal sends nothing at all
+            const gliderSave = prepareGliderSave();
+            if (gliderSave === null) {
+                return;
+            }
+            const previousModeRanges = FC.MODE_RANGES;
+
             // update internal data structures based on current UI elements
 
             // we must send this many back to the FC - overwrite all of the old ones to be sure.
@@ -373,7 +386,12 @@ auxiliaryTab.initialize = function (callback) {
             //
             // send data to FC
             //
-            mspHelper.sendModeRanges(save_to_eeprom);
+            if (gliderSave.writes.length === 0) {
+                mspHelper.sendModeRanges(save_to_eeprom);
+            } else {
+                // logic conditions first (written, read back, compared), then the mode ranges, then EEPROM once
+                runGliderSave(gliderSave, previousModeRanges);
+            }
 
             function save_to_eeprom() {
                 MSP.send_message(MSPCodes.MSP_EEPROM_WRITE, false, false, function () {
@@ -501,6 +519,7 @@ auxiliaryTab.initialize = function (callback) {
             });
 
             updateRadioWizardAvatar(acroEnabled);
+            updateGliderLive();
         }
 
         /**
@@ -553,6 +572,7 @@ auxiliaryTab.initialize = function (callback) {
             .trigger('change');
 
         initRadioWizard({ addRangeToMode: addRangeToMode, knownIds: LOCAL_AUX_CONFIG_IDS, auxChannelCount: auxChannelCount });
+        initGliderTriggers(auxChannelCount);
 
         // update ui instantly on first load
         update_ui();
@@ -583,6 +603,13 @@ let radioWizardShown = false;
 // What the FC said about osd_video_system: { choices, fcType, osdFeature }, null when not read or
 // the FC has no such setting.
 let radioWizardVideo = null;
+// Radio SD card (js/main/radioSd.js does the file work in the main process). Module-wide, so a
+// backup/write still running from an earlier opening of the tab blocks a second one.
+//   root: chosen folder; info: last inspect result; radio: parsed RADIO/radio.yml;
+//   candidates: EdgeTX cards found; message: last eject/write outcome shown in the status line.
+const RADIO_WIZARD_SD_STORE_KEY = 'radio_wizard_sd_path';
+const radioWizardSd = { root: null, info: null, radio: null, candidates: [], busy: false, message: null };
+let radioWizardSdSeq = 0;
 // Module-wide, so a write still running from an earlier opening of the tab blocks a second one.
 const radioWizardVideoWriter = createVideoSystemWriter({
     blocker: function () {
@@ -682,6 +709,33 @@ function initRadioWizard(tab) {
         saveRadioWizardEdgetxModel();
     });
 
+    $('.tab-auxiliary .radio-wizard-sd-select').on('click', function (e) {
+        e.preventDefault();
+        selectRadioWizardSdFolder();
+    });
+    $('.tab-auxiliary .radio-wizard-sd-search').on('click', function (e) {
+        e.preventDefault();
+        searchRadioWizardSd();
+    });
+    $('.tab-auxiliary .radio-wizard-sd-candidates').on('click', 'a', function (e) {
+        e.preventDefault();
+        useRadioWizardSd(String($(this).data('root')));
+    });
+    $('.tab-auxiliary .radio-wizard-sd-write').on('click', function (e) {
+        e.preventDefault();
+        writeRadioWizardSd();
+    });
+    $('.tab-auxiliary .radio-wizard-sd-eject').on('click', function (e) {
+        e.preventDefault();
+        ejectRadioWizardSd();
+    });
+    // The card can be plugged, swapped or pulled while the window is in the background.
+    $(window).off('focus.radioWizardSd').on('focus.radioWizardSd', function () {
+        if (radioWizardState && radioWizardState.enabled && radioWizardShown) {
+            refreshRadioWizardSd();
+        }
+    });
+
     $('#radio-wizard-voice').prop('checked', radioWizardState.voice).on('change', function () {
         radioWizardState.voice = $(this).prop('checked');
         saveRadioWizardState();
@@ -713,6 +767,19 @@ function initRadioWizard(tab) {
             // The stick order is only read, for the channel order of the EdgeTX model.
             mspHelper.loadRcMap(renderRadioWizard);
             loadRadioWizardVideoSystems();
+            // The remembered card is checked again on every opening; without one, look for cards.
+            // The browser build (js/browser/platform.js) has no SD card access: section hidden.
+            const sdAvailable = typeof window.electronAPI.radioSdInspect === 'function';
+            $('.tab-auxiliary .radio-wizard-sd').toggle(sdAvailable);
+            radioWizardSd.root = sdAvailable ? store.get(RADIO_WIZARD_SD_STORE_KEY, null) || null : null;
+            radioWizardSd.candidates = [];
+            if (sdAvailable) {
+                refreshRadioWizardSd().then(function () {
+                    if (!radioWizardSd.root) {
+                        searchRadioWizardSd();
+                    }
+                });
+            }
         }
     };
     $('#radio-wizard-enabled').prop('checked', radioWizardState.enabled).on('change', function () {
@@ -962,7 +1029,9 @@ function radioWizardCompute() {
         auxChannelCount: radioWizardTab.auxChannelCount,
         slotCount: FC.MODE_RANGES.length,
     });
-    const edgetx = edgetxExport({ view: view, overrides: overrides, rcMap: FC.RC_MAP });
+    // With a radio SD card the file name/slot comes from the card's real MODELS/ listing.
+    const existingFiles = radioWizardSd.info && radioWizardSd.info.ok ? radioWizardSd.info.modelFiles : [];
+    const edgetx = edgetxExport({ view: view, overrides: overrides, rcMap: FC.RC_MAP, existingFiles: existingFiles });
     return { view: view, plan: plan, edgetx: edgetx };
 }
 
@@ -1021,6 +1090,7 @@ function renderRadioWizard() {
         ? radioWizardPlainMessage('auxiliaryRadioWizardEdgetxPath', [edgetx.path, edgetx.rcmap]) : '');
     fillRadioWizardFindings($('.tab-auxiliary .radio-wizard-edgetx-findings'), edgetx.findings);
 
+    renderRadioWizardSd(view, edgetx);
     renderRadioWizardAvatar(view);
 }
 
@@ -1208,11 +1278,789 @@ function saveRadioWizardEdgetxModel() {
     });
 }
 
+// ---- Radio SD card: choose, check, back up, write one model, eject --------------------------------
+// Pure rules: js/radioSetup/radioSd.js (radio.yml, comparison, gate); file work and the OS rules:
+// js/main/radioSd.js and js/main/radioSdPlatform.js in the main process, which check the folder
+// again on every call and refuse a write without a verified backup of the same card.
+
+function radioWizardSdText(code, params) {
+    return radioWizardPlainMessage('auxiliaryRadioWizardSdCode_' + code, params)
+        || radioWizardPlainMessage('auxiliaryRadioWizardSdCodeUnknown', [code]);
+}
+
+// Joins for display only, with the separator the folder already uses (no path module here).
+function radioWizardSdJoin(root, ...parts) {
+    const sep = String(root).includes('\\') ? '\\' : '/';
+    return String(root).replace(/[\\/]+$/, '') + sep + parts.join(sep);
+}
+
+// Inspects the remembered folder again. A result overtaken by a newer call is dropped (false).
+async function inspectRadioWizardSd() {
+    const root = radioWizardSd.root;
+    const seq = ++radioWizardSdSeq;
+    let info = null;
+    if (root) {
+        try {
+            info = await window.electronAPI.radioSdInspect(root);
+        } catch (err) {
+            console.error(err);
+            info = { ok: false, code: 'FAILED', root: root };
+        }
+    }
+    if (seq !== radioWizardSdSeq) {
+        return false;
+    }
+    const wasOk = Boolean(radioWizardSd.info && radioWizardSd.info.ok);
+    radioWizardSd.info = info;
+    radioWizardSd.radio = info && info.ok ? parseRadioYaml(info.radioYml) : null;
+    if (info && info.ok && !wasOk) {
+        radioWizardSd.message = null; // a card (re)appeared: an old eject message is stale
+    }
+    return true;
+}
+
+async function refreshRadioWizardSd() {
+    if (radioWizardSd.busy) {
+        return;
+    }
+    if (await inspectRadioWizardSd()) {
+        renderRadioWizard();
+    }
+}
+
+async function searchRadioWizardSd() {
+    let found = [];
+    try {
+        found = await window.electronAPI.radioSdCandidates();
+    } catch (err) {
+        console.error(err);
+    }
+    radioWizardSd.candidates = Array.isArray(found) ? found : [];
+    radioWizardSd.searched = true;
+    renderRadioWizard();
+}
+
+function selectRadioWizardSdFolder() {
+    dialog.showOpenDialog({
+        title: radioWizardPlainMessage('auxiliaryRadioWizardSdSelect'),
+        properties: ['openDirectory'],
+    }).then(function (result) {
+        if (!result.canceled && result.filePaths && result.filePaths.length > 0) {
+            useRadioWizardSd(result.filePaths[0]);
+        }
+    }).catch(function (err) {
+        console.error(err);
+    });
+}
+
+function useRadioWizardSd(root) {
+    if (radioWizardSd.busy || !root) {
+        return;
+    }
+    radioWizardSd.root = root;
+    radioWizardSd.info = null;
+    radioWizardSd.message = null;
+    store.set(RADIO_WIZARD_SD_STORE_KEY, root);
+    refreshRadioWizardSd();
+}
+
+function radioWizardSdContext(view, edgetx) {
+    const template = TEMPLATES[radioWizardState.transmitter];
+    const info = radioWizardSd.info;
+    const usedSwitches = view.rows.filter(function (row) { return row.channel; }).map(function (row) { return row.sw; });
+    const compare = info && info.ok ? compareRadioWithTemplate(template, radioWizardSd.radio, { usedSwitches: usedSwitches }) : null;
+    const plan = sdWritePlan({ sd: radioWizardSd.root ? info : null, compare: compare, edgetx: edgetx });
+    return { template: template, info: info, compare: compare, plan: plan };
+}
+
+function radioWizardSdStatus(info, plan) {
+    if (radioWizardSd.busy) {
+        return { level: 'info', text: radioWizardPlainMessage('auxiliaryRadioWizardSdBusy') };
+    }
+    if (radioWizardSd.message) {
+        return radioWizardSd.message;
+    }
+    if (!radioWizardSd.root || !info) {
+        return { level: 'info', text: '' };
+    }
+    if (!info.ok) {
+        let text = radioWizardSdText(info.code);
+        if (info.suggestion) {
+            text += ' ' + radioWizardPlainMessage('auxiliaryRadioWizardSdSuggestion', [info.suggestion]);
+        }
+        return { level: info.code === 'NOT_FOUND' ? 'warn' : 'error', text: text };
+    }
+    const text = plan.target
+        ? radioWizardPlainMessage('auxiliaryRadioWizardSdReady', [info.modelFiles.length, plan.target])
+        : radioWizardPlainMessage('auxiliaryRadioWizardSdFound', [info.modelFiles.length]);
+    return { level: 'info', text: text };
+}
+
+function renderRadioWizardSd(view, edgetx) {
+    const { info, compare, plan } = radioWizardSdContext(view, edgetx);
+    const cardOk = Boolean(info && info.ok);
+
+    const $candidates = $('.tab-auxiliary .radio-wizard-sd-candidates').empty();
+    radioWizardSd.candidates.forEach(function (c) {
+        if (cardOk && c.root === info.root) {
+            return;
+        }
+        $candidates.append($('<li>').append($('<a href="#">').data('root', c.root)
+            .text(radioWizardPlainMessage('auxiliaryRadioWizardSdUse', [c.root, c.board || '?']))));
+    });
+    if (radioWizardSd.searched && radioWizardSd.candidates.length === 0 && !cardOk) {
+        $candidates.append($('<li>').text(radioWizardPlainMessage('auxiliaryRadioWizardSdNoneFound')));
+    }
+
+    $('.tab-auxiliary .radio-wizard-sd-path').text(radioWizardSd.root
+        ? radioWizardPlainMessage('auxiliaryRadioWizardSdPath', [radioWizardSd.root])
+        : radioWizardPlainMessage('auxiliaryRadioWizardSdNoPath'));
+    const status = radioWizardSdStatus(info, plan);
+    $('.tab-auxiliary .radio-wizard-sd-status')
+        .removeClass('radio-wizard-finding-error radio-wizard-finding-warn')
+        .addClass(status.level === 'info' ? '' : 'radio-wizard-finding-' + status.level)
+        .text(status.text);
+    fillRadioWizardFindings($('.tab-auxiliary .radio-wizard-sd-findings'), compare ? compare.findings : []);
+
+    const canWrite = plan.canWrite && !radioWizardSd.busy;
+    $('.tab-auxiliary .radio-wizard-sd-write').toggleClass('disabled', !canWrite);
+    $('.tab-auxiliary .radio-wizard-sd-locked').text(plan.canWrite ? '' : plan.reasons.map(function (reason) {
+        return radioWizardSdText(reason);
+    }).join(' '));
+    $('.tab-auxiliary .radio-wizard-sd-eject').toggle(cardOk && info.ejectable).toggleClass('disabled', radioWizardSd.busy);
+    $('.tab-auxiliary .radio-wizard-sd-select, .tab-auxiliary .radio-wizard-sd-search').toggleClass('disabled', radioWizardSd.busy);
+}
+
+function radioWizardSdNotice(title, warning, rows, notes) {
+    return radioWizardConfirm({
+        title: title,
+        rows: rows,
+        notes: notes,
+        warning: warning,
+        confirmLabel: radioWizardPlainMessage('auxiliaryRadioWizardDialogOk'),
+    });
+}
+
+function radioWizardSdMismatchText(compare) {
+    const list = compare.mismatches.filter(function (m) { return m.used; }).map(function (m) {
+        return radioWizardPlainMessage('auxiliaryRadioWizardSdMismatchItem', [m.sw, m.actual || '-', m.expected]);
+    });
+    return list.length > 0
+        ? radioWizardPlainMessage('auxiliaryRadioWizardSdMismatchConfirm', [list.join(', ')])
+        : radioWizardPlainMessage('auxiliaryRadioWizardSdSwitchesUnknownConfirm');
+}
+
+// Fresh listing -> confirmation (target, backup folder, list file, differences) -> fresh listing
+// again (same card, same target, same model) -> backup with read-back -> write with read-back
+// -> how to select the model on the radio. Every step stops on the first failure; the backup
+// stays.
+async function writeRadioWizardSd() {
+    if (radioWizardSd.busy || !radioWizardSd.root) {
+        return;
+    }
+    radioWizardSd.busy = true;
+    radioWizardSd.message = null;
+    renderRadioWizard();
+    try {
+        await inspectRadioWizardSd();
+        let compute = radioWizardCompute();
+        let ctx = radioWizardSdContext(compute.view, compute.edgetx);
+        if (!ctx.plan.canWrite) {
+            return;
+        }
+        const root = radioWizardSd.info.root;
+        const radio = radioWizardSd.radio;
+        const radioHash = radioWizardSd.info.radioHash;
+        const target = ctx.plan.target;
+        const yaml = compute.edgetx.yaml;
+        const needsConfirm = ctx.compare.needsConfirm;
+        const backupRoot = await window.electronAPI.getBackupDir();
+        const board = ctx.template.edgetxBoard;
+        const placement = modelPlacement(EDGETX_BOARDS[board].storage, target);
+
+        const yes = await radioWizardConfirm({
+            title: radioWizardPlainMessage('auxiliaryRadioWizardSdWrite'),
+            intro: radioWizardPlainMessage('auxiliaryRadioWizardSdConfirm'),
+            rows: [
+                [radioWizardPlainMessage('auxiliaryRadioWizardSdRowRadio'), radio.board + ', EdgeTX ' + (radio.semver || '?')],
+                [radioWizardPlainMessage('auxiliaryRadioWizardSdRowTarget'), radioWizardSdJoin(root, ...target.split('/')), 'path'],
+                [radioWizardPlainMessage('auxiliaryRadioWizardSdRowBackup'), radioWizardSdJoin(backupRoot, 'radio-sd-…-' + String(radio.board).toLowerCase()), 'path'],
+                [radioWizardPlainMessage('auxiliaryRadioWizardSdRowList'), radioWizardPlainMessage(placement.storage === 'slots'
+                    ? 'auxiliaryRadioWizardSdListSlots' : 'auxiliaryRadioWizardSdListColour')],
+            ],
+            notes: [radioWizardPlainMessage('auxiliaryRadioWizardSdConfirmNever')],
+            warning: needsConfirm ? radioWizardSdMismatchText(ctx.compare) : null,
+            confirmLabel: radioWizardPlainMessage(needsConfirm ? 'auxiliaryRadioWizardSdWriteAnyway' : 'auxiliaryRadioWizardSdBackupAndWrite'),
+            cancelLabel: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'),
+        });
+        if (!yes) {
+            return;
+        }
+
+        // Recheck: card, target and model must still be what the pilot confirmed.
+        await inspectRadioWizardSd();
+        compute = radioWizardCompute();
+        ctx = radioWizardSdContext(compute.view, compute.edgetx);
+        const info = radioWizardSd.info;
+        if (!ctx.plan.canWrite || info.radioHash !== radioHash || ctx.plan.target !== target
+            || compute.edgetx.yaml !== yaml || (ctx.compare.needsConfirm && !needsConfirm)) {
+            radioWizardSd.message = { level: 'warn', text: radioWizardPlainMessage('auxiliaryRadioWizardSdChanged') };
+            GUI.log(radioWizardSd.message.text);
+            return;
+        }
+
+        GUI.log(radioWizardPlainMessage('auxiliaryRadioWizardSdBackupStart', [root]));
+        const backup = await window.electronAPI.radioSdBackup(root, { board: radio.board, expectedRadioHash: radioHash });
+        if (!backup.ok) {
+            const text = radioWizardPlainMessage('auxiliaryRadioWizardSdBackupFailed', [radioWizardSdText(backup.code)]);
+            radioWizardSd.message = { level: 'error', text: text };
+            GUI.log(text + (backup.message ? ' (' + backup.message + ')' : ''));
+            radioWizardSdNotice(radioWizardPlainMessage('auxiliaryRadioWizardSdFailedTitle'), text);
+            return;
+        }
+        GUI.log(radioWizardPlainMessage('auxiliaryRadioWizardSdBackupDone', [backup.files, backup.dir]));
+
+        const write = await window.electronAPI.radioSdWriteModel(root, {
+            rel: target, text: yaml, expectedRadioHash: radioHash, backupDir: backup.dir,
+        });
+        if (!write.ok) {
+            const text = radioWizardPlainMessage('auxiliaryRadioWizardSdWriteFailed', [radioWizardSdText(write.code), backup.dir]);
+            radioWizardSd.message = { level: 'error', text: text };
+            GUI.log(text + (write.message ? ' (' + write.message + ')' : ''));
+            radioWizardSdNotice(radioWizardPlainMessage('auxiliaryRadioWizardSdFailedTitle'), text);
+            return;
+        }
+        const select = placement.storage === 'slots'
+            ? radioWizardPlainMessage('auxiliaryRadioWizardSdSelectSlot', [placement.position, placement.file, DEFAULT_MODEL_NAME])
+            : radioWizardPlainMessage('auxiliaryRadioWizardSdSelectList', [placement.file, DEFAULT_MODEL_NAME]);
+        radioWizardSd.message = { level: 'info', text: radioWizardPlainMessage('auxiliaryRadioWizardSdWritten', [write.rel]) + ' ' + select };
+        GUI.log(radioWizardPlainMessage('auxiliaryRadioWizardSdWrittenLog', [write.path, backup.dir]));
+        radioWizardSdNotice(radioWizardPlainMessage('auxiliaryRadioWizardSdWrittenTitle'), null, [
+            [radioWizardPlainMessage('auxiliaryRadioWizardSdRowTarget'), write.path, 'path'],
+            [radioWizardPlainMessage('auxiliaryRadioWizardSdRowBackup'), backup.dir, 'path'],
+        ], [
+            select,
+            radioWizardPlainMessage('auxiliaryRadioWizardSdModuleNote'),
+            radioWizardPlainMessage(info.ejectable ? 'auxiliaryRadioWizardSdEjectNote' : 'auxiliaryRadioWizardSdEjectManual'),
+        ]);
+    } catch (err) {
+        console.error(err);
+        radioWizardSd.message = { level: 'error', text: radioWizardSdText('FAILED') };
+    } finally {
+        radioWizardSd.busy = false;
+        await inspectRadioWizardSd();
+        renderRadioWizard();
+    }
+}
+
+async function ejectRadioWizardSd() {
+    if (radioWizardSd.busy || !radioWizardSd.root) {
+        return;
+    }
+    radioWizardSd.busy = true;
+    radioWizardSd.message = null;
+    renderRadioWizard();
+    let result;
+    try {
+        result = await window.electronAPI.radioSdEject(radioWizardSd.root);
+    } catch (err) {
+        result = { ok: false, code: 'FAILED', message: String(err) };
+    }
+    if (result.ok) {
+        const key = result.poweredOff === false ? 'auxiliaryRadioWizardSdUnmounted' : 'auxiliaryRadioWizardSdEjected';
+        radioWizardSd.message = { level: 'info', text: radioWizardPlainMessage(key, [radioWizardSd.root]) };
+    } else {
+        radioWizardSd.message = { level: 'error', text: radioWizardSdText(result.code) + (result.message ? ' (' + result.message + ')' : '') };
+    }
+    GUI.log(radioWizardSd.message.text);
+    radioWizardSd.busy = false;
+    await refreshRadioWizardSd();
+}
+
+// ---- Camber and Butterfly: the Servo Wizard's trigger logic conditions as mode rows ---------------
+// Logic without DOM: js/gliderTriggers.js. Rows only where the store has lcRoles for this FC and
+// the FC holds exactly the expected form; written only with the tab's Save. The slider positions
+// snap to the 25 us grid, the model keeps the FC's exact values (e.g. 1333) until a handle is
+// moved, so opening and saving never rewrites an untouched threshold.
+const GLIDER_READ_TIMEOUT_MS = 15000;
+const GLIDER_WRITE_TIMEOUT_MS = 5000;
+const glider = {
+    shown: false,      // rows belong to the DOM of the open tab
+    busy: false,       // a save with logic conditions is running (module-wide, survives a tab change)
+    loading: false,
+    seq: 0,            // drops a read overtaken by a newer one or by leaving the tab
+    roles: null,       // lcRoles from the store, null = no rows at all
+    conditions: null,  // the 64 slots as last read, null = not read
+    read: null,        // readTriggers() of those
+    model: null,       // { camber: { thermal, speed } | null, butterfly: { low, high } | null }
+    auxChannelCount: 0,
+    lastChannels: '',
+};
+const GLIDER_PIPS = { mode: 'values', values: [900, 1000, 1200, 1400, 1500, 1600, 1800, 2000, 2100], density: 4, stepped: true };
+
+function initGliderTriggers(auxChannelCount) {
+    glider.shown = true;
+    glider.auxChannelCount = auxChannelCount;
+    glider.conditions = null;
+    glider.read = null;
+    glider.model = null;
+    glider.roles = rolesFromStore(store.get(SERVO_WIZARD_BUILDS_KEY, {}), fcStoreKey(FC.CONFIG.boardIdentifier, FC.CONFIG.uid));
+    // Mode channels count for the checks (ARM or another mode on a trigger channel)
+    $('.tab-auxiliary table.modes').on('change', 'select.channel', renderGliderFindings);
+    if (!glider.roles) {
+        return;
+    }
+    if (glider.busy) {
+        // a save from an earlier opening still runs; it reloads the rows when it is done
+        glider.loading = true;
+        renderGliderTriggers();
+        return;
+    }
+    loadGliderTriggers();
+}
+
+// All 64 slots as plain objects, or null (timeout, incomplete read, not connected)
+function readGliderConditions() {
+    if (!CONFIGURATOR.connectionValid) {
+        return Promise.resolve(null);
+    }
+    const load = new Promise(function (resolve) {
+        mspHelper.loadLogicConditions(function () { resolve(true); });
+    });
+    return withTimeout(load, GLIDER_READ_TIMEOUT_MS, false).then(function (ok) {
+        const list = FC.LOGIC_CONDITIONS.get();
+        // a slot that did not answer is missing from the list and would shift every index after it
+        if (!ok || list.length !== MAX_LOGIC_CONDITIONS) {
+            return null;
+        }
+        return list.map(function (c) {
+            return {
+                enabled: c.getEnabled() ? 1 : 0, activatorId: c.getActivatorId(), operation: c.getOperation(),
+                operandAType: c.getOperandAType(), operandAValue: c.getOperandAValue(),
+                operandBType: c.getOperandBType(), operandBValue: c.getOperandBValue(), flags: c.getFlags(),
+            };
+        });
+    });
+}
+
+function loadGliderTriggers() {
+    const seq = ++glider.seq;
+    glider.loading = true;
+    glider.conditions = null;
+    glider.read = null;
+    glider.model = null;
+    renderGliderTriggers();
+    return readGliderConditions().then(function (conditions) {
+        if (seq !== glider.seq || !glider.shown) {
+            return;
+        }
+        glider.loading = false;
+        glider.conditions = conditions;
+        glider.read = conditions ? readTriggers(conditions, glider.roles) : null;
+        const camber = glider.read && glider.read.camber && glider.read.camber.ok ? glider.read.camber : null;
+        const butterfly = glider.read && glider.read.butterfly && glider.read.butterfly.ok ? glider.read.butterfly : null;
+        glider.model = camber || butterfly ? {
+            camber: camber ? { thermal: camber.thermal, speed: camber.speed } : null,
+            butterfly: butterfly ? { low: butterfly.low, high: butterfly.high } : null,
+        } : null;
+        renderGliderTriggers();
+    });
+}
+
+function gliderText(key, params) {
+    return radioWizardPlainMessage(key, (params || []).map(String));
+}
+
+function gliderLabel(trigger) {
+    return gliderText(trigger === 'camber' ? 'auxiliaryGliderCamber' : 'auxiliaryGliderButterfly');
+}
+
+function gliderFullRow(className, $content) {
+    return $('<tr>').addClass('glider-row ' + className).append($('<td colspan="2">').append($content));
+}
+
+// Rows anew from the model; placed before the Fixed Wing section, else at the end of the table.
+function renderGliderTriggers() {
+    if (!glider.shown) {
+        return;
+    }
+    const $body = $('.tab-auxiliary table.modes > tbody').first();
+    $body.children('.glider-row').remove();
+    if (!glider.roles) {
+        return;
+    }
+    const rows = [];
+    rows.push(gliderFullRow('glider-section', $('<div class="modeSectionArea">')
+        .append($('<p class="modeSectionName">').text(gliderText('auxiliaryGliderSection')))));
+    const messages = [];
+    if (glider.loading) {
+        messages.push(gliderText('auxiliaryGliderReading'));
+    } else if (!glider.read) {
+        messages.push(gliderText('auxiliaryGliderReadFailed'));
+    } else {
+        ['camber', 'butterfly'].forEach(function (trigger) {
+            const r = glider.read[trigger];
+            if (r && !r.ok) {
+                messages.push(gliderText('auxiliaryGliderMismatch', [gliderLabel(trigger),
+                    gliderText('auxiliaryGliderMismatch_' + r.code, [r.index === undefined ? '' : r.index])]));
+            }
+        });
+    }
+    if (!glider.model && messages.length === 0) {
+        return; // the store names no camber or butterfly role
+    }
+    const $notes = $('<div class="glider-notes">');
+    if (glider.model) {
+        $notes.append($('<p>').text(gliderText('auxiliaryGliderNote')));
+    }
+    messages.forEach(function (text) {
+        $notes.append($('<p class="glider-message">').text(text));
+    });
+    rows.push(gliderFullRow('glider-info', $notes));
+    if (glider.model && glider.model.camber) {
+        rows.push(buildGliderCamberRow(glider.read.camber.channel, !glider.read.camber.ungated));
+    }
+    if (glider.model && glider.model.butterfly) {
+        rows.push(buildGliderButterflyRow(glider.read.butterfly.channel, glider.read.butterfly.gate !== null));
+    }
+    if (glider.model) {
+        rows.push(gliderFullRow('glider-findings-row', $('<ul class="radio-wizard-findings glider-findings">')));
+    }
+    const $anchor = $body.children('[id="section-Fixed Wing"]').first();
+    rows.forEach(function ($row) {
+        if ($anchor.length) {
+            $row.insertBefore($anchor);
+        } else {
+            $body.append($row);
+        }
+    });
+    if (glider.model) {
+        updateGliderLimits();
+        renderGliderFindings();
+    }
+}
+
+// AUX channels as in the mode rows (value = AUX index, so the tab's update_marker() and auto
+// detect work on these rows too); a channel beyond the receiver's stays selectable.
+function gliderChannelSelect(channel) {
+    const $select = $('<select class="channel">');
+    $select.append($('<option>').val(-1).text(i18n.getMessage('auxiliaryAutoChannelSelect')));
+    const last = Math.max(FIRST_AUX_CHANNEL - 1 + glider.auxChannelCount, channel || 0);
+    for (let ch = FIRST_AUX_CHANNEL; ch <= last; ch++) {
+        $select.append($('<option>').val(ch - FIRST_AUX_CHANNEL).text('CH ' + ch));
+    }
+    $select.val(channel - FIRST_AUX_CHANNEL);
+    // a change refreshes the checks through the table's delegated handler (initGliderTriggers)
+    return $select;
+}
+
+function gliderChannel(trigger) {
+    const value = Number.parseInt($('.tab-auxiliary .glider-' + trigger + ' select.channel').val(), 10);
+    return Number.isInteger(value) && value >= 0 ? value + FIRST_AUX_CHANNEL : null;
+}
+
+// One mode-like row: name and live state left, channel, limits and slider right.
+function buildGliderRow(trigger, channel, $limits, $infoExtra) {
+    const $tr = $('<tr>').addClass('glider-row glider-trigger glider-' + trigger);
+    const $info = $('<td class="info">').appendTo($tr);
+    $('<p class="name">').text(gliderLabel(trigger)).appendTo($info);
+    $info.append($infoExtra);
+    $('<p class="glider-live">').appendTo($info);
+    const $range = $('<div class="range">').appendTo($('<td class="ranges">').appendTo($tr));
+    $('<div class="channelInfo">').append(gliderChannelSelect(channel)).append($limits).appendTo($range);
+    const $slider = $('<div class="channel-slider">').append($('<div class="marker">')).appendTo($range);
+    $tr.on('mouseenter', renderGliderFindings);
+    return { $tr: $tr, slider: $slider[0] };
+}
+
+// Moves of the user only ('slide', 'change'; never fired by create or set): a handle whose slider
+// value changed takes that value, the other keeps its exact one.
+function bindGliderSlider(slider, keys, model) {
+    let last = slider.noUiSlider.get(true).map(Math.round);
+    const onMove = function (values) {
+        const now = values.map(function (v) { return Math.round(Number(v)); });
+        now.forEach(function (v, i) {
+            if (v !== last[i]) {
+                model[keys[i]] = v;
+            }
+        });
+        last = now;
+        updateGliderLimits();
+        renderGliderFindings();
+    };
+    slider.noUiSlider.on('slide', onMove);
+    slider.noUiSlider.on('change', onMove);
+}
+
+// hasGate: both comparisons already have the failsafe gate as activator; otherwise Save adds it
+function buildGliderCamberRow(channel, hasGate) {
+    const model = glider.model.camber;
+    const $zones = $('<p class="glider-zones">');
+    ['thermal', 'neutral', 'speed'].forEach(function (zone) {
+        $('<span>').attr('data-zone', zone).addClass('glider-zone-' + zone)
+            .text(gliderText('auxiliaryGliderZone_' + zone)).appendTo($zones);
+    });
+    const $infoExtra = $zones.add($('<p class="glider-failsafe">')
+        .text(gliderText(hasGate ? 'auxiliaryGliderFailsafeNeutral' : 'auxiliaryGliderFailsafeAddNeutral')));
+    const $limits = $('<div class="limits">')
+        .append($('<p>').append($('<span>').text(gliderText('auxiliaryGliderThermalBelow') + ': ')).append($('<span class="glider-thermal">')))
+        .append($('<p>').append($('<span>').text(gliderText('auxiliaryGliderSpeedAbove') + ': ')).append($('<span class="glider-speed">')));
+    const row = buildGliderRow('camber', channel, $limits, $infoExtra);
+    noUiSlider.create(row.slider, {
+        start: [model.thermal, model.speed],
+        behaviour: 'snap',
+        margin: CAMBER_MIN_GAP,
+        step: TRIGGER_STEP,
+        connect: [true, true, true],
+        range: { min: TRIGGER_MIN, max: TRIGGER_MAX },
+        format: wNumb({ decimals: 0 }),
+        pips: GLIDER_PIPS,
+    });
+    bindGliderSlider(row.slider, ['thermal', 'speed'], model);
+    return row.$tr;
+}
+
+// hasGate: the role already has the failsafe gate as activator; otherwise Save adds it
+function buildGliderButterflyRow(channel, hasGate) {
+    const model = glider.model.butterfly;
+    const $limits = $('<div class="limits">')
+        .append($('<p>').append($('<span>').text(i18n.getMessage('auxiliaryMin') + ': ')).append($('<span class="glider-low">')))
+        .append($('<p>').append($('<span>').text(i18n.getMessage('auxiliaryMax') + ': ')).append($('<span class="glider-high">')));
+    const $failsafe = $('<p class="glider-failsafe">')
+        .text(gliderText(hasGate ? 'auxiliaryGliderFailsafeOff' : 'auxiliaryGliderFailsafeAdd'));
+    const row = buildGliderRow('butterfly', channel, $limits, $failsafe);
+    noUiSlider.create(row.slider, {
+        start: [model.low, model.high],
+        behaviour: 'snap-drag',
+        margin: BUTTERFLY_MIN_WIDTH,
+        step: TRIGGER_STEP,
+        connect: true,
+        range: { min: TRIGGER_MIN, max: TRIGGER_MAX },
+        format: wNumb({ decimals: 0 }),
+        pips: GLIDER_PIPS,
+    });
+    bindGliderSlider(row.slider, ['low', 'high'], model);
+    return row.$tr;
+}
+
+// Exact values of the model, not the snapped slider positions
+function updateGliderLimits() {
+    if (!glider.model) {
+        return;
+    }
+    if (glider.model.camber) {
+        $('.tab-auxiliary .glider-camber .glider-thermal').text(glider.model.camber.thermal);
+        $('.tab-auxiliary .glider-camber .glider-speed').text(glider.model.camber.speed);
+    }
+    if (glider.model.butterfly) {
+        $('.tab-auxiliary .glider-butterfly .glider-low').text(glider.model.butterfly.low);
+        $('.tab-auxiliary .glider-butterfly .glider-high').text(glider.model.butterfly.high);
+    }
+}
+
+function gliderWanted() {
+    const m = glider.model;
+    return {
+        camber: m && m.camber ? { channel: gliderChannel('camber'), thermal: m.camber.thermal, speed: m.camber.speed } : null,
+        butterfly: m && m.butterfly ? { channel: gliderChannel('butterfly'), low: m.butterfly.low, high: m.butterfly.high } : null,
+    };
+}
+
+// Channels of the mode ranges in the sliders, with the mode's name
+function gliderModeChannels() {
+    const modes = [];
+    $('.tab-auxiliary .modes .mode').each(function () {
+        const name = $(this).data('modeName');
+        $(this).find('.range').each(function () {
+            const aux = Number.parseInt($(this).find('.channel').val(), 10);
+            if (Number.isInteger(aux) && aux >= 0) {
+                modes.push({ name: name, channel: aux + FIRST_AUX_CHANNEL });
+            }
+        });
+    });
+    return modes;
+}
+
+function gliderFindings() {
+    return validateTriggers(Object.assign(gliderWanted(), { modes: gliderModeChannels(), auxChannelCount: glider.auxChannelCount }));
+}
+
+function gliderFindingText(finding) {
+    const text = gliderText('auxiliaryGliderFinding_' + finding.code, finding.params);
+    return finding.trigger ? gliderLabel(finding.trigger) + ': ' + text : text;
+}
+
+function renderGliderFindings() {
+    if (!glider.shown || !glider.model) {
+        return;
+    }
+    const $list = $('.tab-auxiliary .glider-findings').empty();
+    gliderFindings().forEach(function (finding) {
+        $list.append($('<li>').addClass('radio-wizard-finding-' + finding.level).text(gliderFindingText(finding)));
+    });
+}
+
+// From the tab's 50 ms MSP_RC cycle: zone of the camber switch, butterfly on/off. The marker on the
+// slider is moved by the tab's own update_marker(). A channel changed by auto detect (no change
+// event) refreshes the checks.
+function updateGliderLive() {
+    if (!glider.shown || !glider.model) {
+        return;
+    }
+    const wanted = gliderWanted();
+    const channels = JSON.stringify([wanted.camber && wanted.camber.channel, wanted.butterfly && wanted.butterfly.channel]);
+    if (channels !== glider.lastChannels) {
+        glider.lastChannels = channels;
+        renderGliderFindings();
+    }
+    const value = function (ch) {
+        const v = ch ? FC.RC.channels[ch - 1] : undefined;
+        return Number.isFinite(v) ? v : null;
+    };
+    if (wanted.camber) {
+        const v = value(wanted.camber.channel);
+        const zone = camberZone(v, wanted.camber.thermal, wanted.camber.speed);
+        const $row = $('.tab-auxiliary .glider-camber');
+        $row.find('.glider-zones span').each(function () {
+            $(this).toggleClass('active', $(this).attr('data-zone') === zone);
+        });
+        $row.find('.glider-live').text(v === null ? '–' : v + ' µs');
+    }
+    if (wanted.butterfly) {
+        const v = value(wanted.butterfly.channel);
+        const on = butterflyActive(v, wanted.butterfly.low, wanted.butterfly.high);
+        const $row = $('.tab-auxiliary .glider-butterfly');
+        $row.toggleClass('active', on === true);
+        $row.find('.glider-live').text(v === null ? '–'
+            : v + ' µs · ' + gliderText(on ? 'auxiliaryGliderOn' : 'auxiliaryGliderOff'));
+    }
+}
+
+function gliderNotice(title, lines) {
+    return radioWizardConfirm({
+        title: title,
+        notes: lines.slice(0, -1),
+        warning: lines[lines.length - 1],
+        confirmLabel: radioWizardPlainMessage('auxiliaryRadioWizardDialogOk'),
+    });
+}
+
+function gliderProblemText(problem) {
+    return gliderText('auxiliaryGliderProblem_' + problem.code, [problem.needed, problem.free]);
+}
+
+// Checks before the tab's Save. null: refused, message shown, nothing may be sent. Otherwise
+// { writes, wanted }; no writes = the tab's old save path.
+function prepareGliderSave() {
+    if (glider.busy) {
+        GUI.log(gliderText('auxiliaryGliderBusy'));
+        return null;
+    }
+    if (!glider.shown || !glider.model) {
+        return { writes: [], wanted: null };
+    }
+    const wanted = gliderWanted();
+    const errors = gliderFindings().filter(function (f) { return f.level === 'error'; });
+    if (errors.length > 0) {
+        gliderNotice(gliderText('auxiliaryGliderSaveBlockedTitle'), errors.map(gliderFindingText).concat(gliderText('auxiliaryGliderNothingSent')));
+        return null;
+    }
+    const plan = planTriggerWrites(glider.conditions, glider.roles, glider.read, wanted);
+    if (plan.problems.length > 0) {
+        gliderNotice(gliderText('auxiliaryGliderSaveBlockedTitle'), plan.problems.map(gliderProblemText).concat(gliderText('auxiliaryGliderNothingSent')));
+        return null;
+    }
+    if (plan.writes.length > 0 && isArmed(FC.CONFIG.armingFlags)) {
+        gliderNotice(gliderText('auxiliaryGliderSaveBlockedTitle'), [gliderText('auxiliaryGliderSave_blocked_armed')]);
+        return null;
+    }
+    plan.notes.forEach(function (note) {
+        GUI.log(gliderText('auxiliaryGliderNote_' + note.code, [note.index]));
+    });
+    return { writes: plan.writes, wanted: wanted };
+}
+
+function runGliderSave(prepared, previousModeRanges) {
+    glider.busy = true;
+    const drawn = glider.read;
+    const roles = glider.roles;
+    runTriggerSave({
+        blocker: function () {
+            if (!CONFIGURATOR.connectionValid) {
+                return 'disconnected';
+            }
+            return isArmed(FC.CONFIG.armingFlags) ? 'armed' : null;
+        },
+        readConditions: readGliderConditions,
+        // The FC must still hold what the rows were drawn from; then the same plan on fresh data
+        replan: function (fresh) {
+            const read = readTriggers(fresh, roles);
+            if (!sameReading(read, drawn)) {
+                return { changed: true };
+            }
+            const plan = planTriggerWrites(fresh, roles, read, prepared.wanted);
+            return plan.problems.length > 0 ? { changed: true } : plan;
+        },
+        writeCondition: function (w) {
+            const sent = MSP.promise(MSPCodes.MSP2_INAV_SET_LOGIC_CONDITIONS, encodeLogicConditionWrite(w.index, w.condition))
+                .then(function (result) { return result !== false; });
+            return withTimeout(sent, GLIDER_WRITE_TIMEOUT_MS, false);
+        },
+        sendModeRanges: function () {
+            return withTimeout(new Promise(function (resolve) {
+                mspHelper.sendModeRanges(function () { resolve(true); });
+            }), GLIDER_READ_TIMEOUT_MS, false);
+        },
+        saveToEeprom: function () {
+            const saved = MSP.promise(MSPCodes.MSP_EEPROM_WRITE).then(function (result) { return result !== false; });
+            return withTimeout(saved, GLIDER_WRITE_TIMEOUT_MS, false);
+        },
+    }).then(function (result) {
+        finishGliderSave(result, previousModeRanges);
+    });
+}
+
+function finishGliderSave(result, previousModeRanges) {
+    glider.busy = false;
+    if (result.status === 'saved') {
+        GUI.log(i18n.getMessage('auxiliaryEepromSaved'));
+        if (result.written > 0) {
+            GUI.log(gliderText('auxiliaryGliderSaved', [result.written]));
+        }
+    } else {
+        // Before the mode ranges went out, FC.MODE_RANGES must keep what the FC holds
+        if (result.status !== 'failed' || (result.step !== 'modes' && result.step !== 'eeprom')) {
+            FC.MODE_RANGES = previousModeRanges;
+        }
+        let key = 'auxiliaryGliderSave_' + result.status;
+        let params = [];
+        if (result.status === 'blocked') {
+            key += '_' + result.reason;
+        } else if (result.status === 'failed') {
+            key += '_' + result.step;
+            params = [result.step === 'write' ? result.index : result.step === 'verify' ? result.indexes.join(', ') : result.error || ''];
+        }
+        const text = gliderText(key, params);
+        GUI.log(text);
+        gliderNotice(gliderText('auxiliaryGliderSaveFailedTitle'), [text]);
+    }
+    // The rows show what the FC holds now
+    if (glider.shown && CONFIGURATOR.connectionValid) {
+        loadGliderTriggers();
+    } else {
+        glider.loading = false;
+        renderGliderTriggers();
+    }
+}
+
 auxiliaryTab.cleanup = function (callback) {
     // Unbind the wizard from this tab's DOM: late MSP callbacks (stick order, RC data) then render
     // and update nothing.
     radioWizardAvatarLive.detach();
     radioWizardShown = false;
+    glider.shown = false;
+    glider.seq++;
+    $(window).off('focus.radioWizardSd');
     if (callback) callback();
 };
 

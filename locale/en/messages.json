@@ -2334,6 +2334,162 @@
     "auxiliaryEepromSaved": {
         "message": "EEPROM <span style=\"color: #37a8db\">saved</span>"
     },
+    "auxiliaryGliderSection": {
+        "message": "Glider (Servo Wizard)"
+    },
+    "auxiliaryGliderCamber": {
+        "message": "Camber"
+    },
+    "auxiliaryGliderButterfly": {
+        "message": "Butterfly"
+    },
+    "auxiliaryGliderNote": {
+        "message": "Triggers of the logic conditions the Servo Wizard built for this flight controller. The radio sends one fixed value per switch position, and each value must fall into its zone; the flap positions themselves are set in the Deflection Wizard. Save writes the logic conditions, reads them back and compares them before the EEPROM is written."
+    },
+    "auxiliaryGliderReading": {
+        "message": "Reading the logic conditions from the flight controller…"
+    },
+    "auxiliaryGliderReadFailed": {
+        "message": "Camber / Butterfly: the logic conditions could not be read from the flight controller. Nothing is shown and nothing is written; open the tab again."
+    },
+    "auxiliaryGliderMismatch": {
+        "message": "$1: $2 Not shown, nothing is written here. Check it in the Programming tab or run the Servo Wizard again."
+    },
+    "auxiliaryGliderMismatch_ROLE_INVALID": {
+        "message": "the Servo Wizard's record for this flight controller is incomplete."
+    },
+    "auxiliaryGliderMismatch_ROLE_EMPTY": {
+        "message": "logic condition $1 is empty or disabled."
+    },
+    "auxiliaryGliderMismatch_FORM": {
+        "message": "logic condition $1 is no longer what the Servo Wizard built (changed in the Programming tab?)."
+    },
+    "auxiliaryGliderMismatch_CHANNELS_DIFFER": {
+        "message": "the logic conditions test different RC channels."
+    },
+    "auxiliaryGliderMismatch_THRESHOLDS": {
+        "message": "the thresholds on the flight controller are outside 900 to 2100 or in the wrong order."
+    },
+    "auxiliaryGliderZone_thermal": {
+        "message": "Thermal"
+    },
+    "auxiliaryGliderZone_neutral": {
+        "message": "Neutral"
+    },
+    "auxiliaryGliderZone_speed": {
+        "message": "Speed"
+    },
+    "auxiliaryGliderThermalBelow": {
+        "message": "Thermal below"
+    },
+    "auxiliaryGliderSpeedAbove": {
+        "message": "Speed above"
+    },
+    "auxiliaryGliderOn": {
+        "message": "on"
+    },
+    "auxiliaryGliderOff": {
+        "message": "off"
+    },
+    "auxiliaryGliderFinding_CHANNEL_MISSING": {
+        "message": "choose a channel (auto detect has not found one yet)."
+    },
+    "auxiliaryGliderFinding_ARM_CHANNEL": {
+        "message": "CH$1 also carries ARM. A flap or butterfly switch must never arm or disarm; choose another channel."
+    },
+    "auxiliaryGliderFinding_MODE_CHANNEL": {
+        "message": "CH$1 also switches $2."
+    },
+    "auxiliaryGliderFinding_CORE_CHANNEL": {
+        "message": "CH$1 is reserved for the core switches (CH5 ARM, CH6 stabilisation, CH7 RTH); better use CH8 or above."
+    },
+    "auxiliaryGliderFinding_NOT_RECEIVED": {
+        "message": "the receiver does not deliver CH$1 at the moment."
+    },
+    "auxiliaryGliderFinding_CAMBER_GAP": {
+        "message": "the Neutral zone must be at least $1 µs wide."
+    },
+    "auxiliaryGliderFinding_ZONE_EMPTY_THERMAL": {
+        "message": "the Thermal zone is empty (limit at 900)."
+    },
+    "auxiliaryGliderFinding_ZONE_EMPTY_SPEED": {
+        "message": "the Speed zone is empty (limit at 2100)."
+    },
+    "auxiliaryGliderFinding_BUTTERFLY_ALL": {
+        "message": "the range covers the whole scale, Butterfly would always be on."
+    },
+    "auxiliaryGliderFinding_BUTTERFLY_WIDTH": {
+        "message": "the range must be at least $1 µs wide."
+    },
+    "auxiliaryGliderFinding_SAME_CHANNEL": {
+        "message": "Camber and Butterfly are both on CH$1; Butterfly needs its own channel."
+    },
+    "auxiliaryGliderProblem_NO_FREE_SLOTS": {
+        "message": "Camber / Butterfly need $1 free logic condition(s) (the failsafe gate, and two for a Butterfly range in the middle of the scale); the flight controller has $2."
+    },
+    "auxiliaryGliderFailsafeAdd": {
+        "message": "Save adds: Butterfly off in failsafe"
+    },
+    "auxiliaryGliderFailsafeOff": {
+        "message": "Off in failsafe"
+    },
+    "auxiliaryGliderFailsafeAddNeutral": {
+        "message": "Save adds: neutral in failsafe"
+    },
+    "auxiliaryGliderFailsafeNeutral": {
+        "message": "Neutral in failsafe"
+    },
+    "auxiliaryGliderProblem_BUTTERFLY_ALL": {
+        "message": "The Butterfly range covers the whole scale."
+    },
+    "auxiliaryGliderNote_HELPER_KEPT": {
+        "message": "Butterfly: logic condition $1 is kept, something else refers to it."
+    },
+    "auxiliaryGliderBusy": {
+        "message": "Camber / Butterfly are still being saved."
+    },
+    "auxiliaryGliderSaveBlockedTitle": {
+        "message": "Not saved"
+    },
+    "auxiliaryGliderNothingSent": {
+        "message": "Nothing was sent to the flight controller."
+    },
+    "auxiliaryGliderSaveFailedTitle": {
+        "message": "Modes not saved"
+    },
+    "auxiliaryGliderSave_blocked_armed": {
+        "message": "The flight controller is armed. Logic conditions are not written while armed; disarm and save again. Nothing was sent."
+    },
+    "auxiliaryGliderSave_blocked_disconnected": {
+        "message": "Not connected. Nothing was sent."
+    },
+    "auxiliaryGliderSave_changed": {
+        "message": "The logic conditions on the flight controller changed since the tab was opened. Nothing was written; the rows now show the flight controller again."
+    },
+    "auxiliaryGliderSave_failed_read": {
+        "message": "The logic conditions could not be read before writing. Nothing was written."
+    },
+    "auxiliaryGliderSave_failed_write": {
+        "message": "Logic condition $1 was not confirmed by the flight controller. EEPROM not written: what already reached the flight controller is gone after the next power cycle. The rows show the flight controller again."
+    },
+    "auxiliaryGliderSave_failed_readback": {
+        "message": "The logic conditions could not be read back (connection lost?). EEPROM not written: what already reached the flight controller is gone after the next power cycle."
+    },
+    "auxiliaryGliderSave_failed_verify": {
+        "message": "The flight controller holds something else in logic condition $1 than was written. EEPROM not written: what already reached the flight controller is gone after the next power cycle. The rows show the flight controller again."
+    },
+    "auxiliaryGliderSave_failed_modes": {
+        "message": "The mode ranges were not confirmed. EEPROM not written: what already reached the flight controller is gone after the next power cycle."
+    },
+    "auxiliaryGliderSave_failed_eeprom": {
+        "message": "The flight controller did not confirm the EEPROM write. Check after reconnecting whether the values were stored."
+    },
+    "auxiliaryGliderSave_failed_error": {
+        "message": "Unexpected error ($1). EEPROM not written."
+    },
+    "auxiliaryGliderSaved": {
+        "message": "Camber / Butterfly: $1 logic condition(s) written and verified."
+    },
     "auxiliaryRadioWizard": {
         "message": "Modes & Radio Wizard"
     },
@@ -2573,6 +2729,273 @@
     },
     "auxiliaryRadioWizardEdgetxSaved": {
         "message": "EdgeTX model saved to $1. Copy it to $2 on the radio's SD card."
+    },
+    "auxiliaryRadioWizardSd": {
+        "message": "Radio SD card"
+    },
+    "auxiliaryRadioWizardSdNote": {
+        "message": "Connect the radio by USB and choose \"USB Storage (SD)\" on the radio. Then choose the root folder of its SD card (the one with RADIO and MODELS). The Configurator backs up RADIO and MODELS before it writes, never replaces a model file and writes the model as a new file."
+    },
+    "auxiliaryRadioWizardSdSelect": {
+        "message": "Choose SD card folder"
+    },
+    "auxiliaryRadioWizardSdSearch": {
+        "message": "Search for cards"
+    },
+    "auxiliaryRadioWizardSdEject": {
+        "message": "Eject SD card"
+    },
+    "auxiliaryRadioWizardSdWrite": {
+        "message": "Write model to the radio"
+    },
+    "auxiliaryRadioWizardSdUse": {
+        "message": "Use $1 (radio $2)"
+    },
+    "auxiliaryRadioWizardSdNoneFound": {
+        "message": "No EdgeTX SD card found. Is the radio connected in USB storage mode?"
+    },
+    "auxiliaryRadioWizardSdPath": {
+        "message": "SD card folder: $1"
+    },
+    "auxiliaryRadioWizardSdNoPath": {
+        "message": "No SD card folder chosen."
+    },
+    "auxiliaryRadioWizardSdBusy": {
+        "message": "Working on the SD card, please wait and do not unplug the radio..."
+    },
+    "auxiliaryRadioWizardSdSuggestion": {
+        "message": "The card's root folder seems to be $1."
+    },
+    "auxiliaryRadioWizardSdReady": {
+        "message": "EdgeTX SD card found, $1 files in MODELS. The model would be written as $2."
+    },
+    "auxiliaryRadioWizardSdFound": {
+        "message": "EdgeTX SD card found, $1 files in MODELS."
+    },
+    "auxiliaryRadioWizardSdRadioUnreadable": {
+        "message": "RADIO/radio.yml could not be read; nothing is written."
+    },
+    "auxiliaryRadioWizardSdBoardMissing": {
+        "message": "RADIO/radio.yml names no radio type, so it cannot be checked against the template (expected $1). Nothing is written."
+    },
+    "auxiliaryRadioWizardSdBoardMismatch": {
+        "message": "The radio is a \"$1\", but the template \"$2\" is for $3. Choose the matching transmitter; nothing is written to this radio."
+    },
+    "auxiliaryRadioWizardSdBoardOk": {
+        "message": "Radio $1, EdgeTX $2."
+    },
+    "auxiliaryRadioWizardSdSwitchesUnknown": {
+        "message": "RADIO/radio.yml lists no switch types; they cannot be compared with the template."
+    },
+    "auxiliaryRadioWizardSdSwitchMissing": {
+        "message": "$1 is missing in the radio settings (template: $2)."
+    },
+    "auxiliaryRadioWizardSdSwitchDiffersUsed": {
+        "message": "$1 is set to $2 on the radio, the template expects $3, and the model uses it. Check the switch type in the radio settings."
+    },
+    "auxiliaryRadioWizardSdSwitchDiffers": {
+        "message": "$1 is set to $2 on the radio, the template expects $3 (not used by the model)."
+    },
+    "auxiliaryRadioWizardSdMismatchItem": {
+        "message": "$1 radio $2 / template $3"
+    },
+    "auxiliaryRadioWizardSdMismatchConfirm": {
+        "message": "Switch types on the radio differ from the template: $1. The model is made for the template, so these switches may not give the positions shown in the wizard. Write only if you know why they differ."
+    },
+    "auxiliaryRadioWizardSdSwitchesUnknownConfirm": {
+        "message": "The radio's switch types could not be read, so they were not compared with the template."
+    },
+    "auxiliaryRadioWizardSdConfirm": {
+        "message": "First RADIO and MODELS are copied from the card and checked, then the model is written as a new file."
+    },
+    "auxiliaryRadioWizardSdRowRadio": {
+        "message": "Radio"
+    },
+    "auxiliaryRadioWizardSdRowTarget": {
+        "message": "New file"
+    },
+    "auxiliaryRadioWizardSdRowBackup": {
+        "message": "Backup"
+    },
+    "auxiliaryRadioWizardSdRowList": {
+        "message": "Model list"
+    },
+    "auxiliaryRadioWizardSdListColour": {
+        "message": "not touched, EdgeTX adds the model itself"
+    },
+    "auxiliaryRadioWizardSdListSlots": {
+        "message": "none, the radio uses fixed slots"
+    },
+    "auxiliaryRadioWizardSdConfirmNever": {
+        "message": "No existing file on the card is changed."
+    },
+    "auxiliaryRadioWizardSdWriteAnyway": {
+        "message": "Back up and write anyway"
+    },
+    "auxiliaryRadioWizardSdBackupAndWrite": {
+        "message": "Back up and write"
+    },
+    "auxiliaryRadioWizardSdChanged": {
+        "message": "The SD card or the model changed while the dialog was open. Nothing was written; check and try again."
+    },
+    "auxiliaryRadioWizardSdBackupStart": {
+        "message": "Radio SD card $1: backing up RADIO and MODELS..."
+    },
+    "auxiliaryRadioWizardSdBackupDone": {
+        "message": "Radio SD card: $1 files backed up and checked in $2"
+    },
+    "auxiliaryRadioWizardSdBackupFailed": {
+        "message": "Backup failed: $1 Nothing was written to the radio."
+    },
+    "auxiliaryRadioWizardSdWriteFailed": {
+        "message": "Writing the model failed: $1 The backup is in $2."
+    },
+    "auxiliaryRadioWizardSdFailedTitle": {
+        "message": "Radio SD card"
+    },
+    "auxiliaryRadioWizardSdWrittenTitle": {
+        "message": "Model written to the radio"
+    },
+    "auxiliaryRadioWizardSdWritten": {
+        "message": "Model written and checked: $1."
+    },
+    "auxiliaryRadioWizardSdWrittenLog": {
+        "message": "Radio SD card: model written and checked as $1, backup in $2"
+    },
+    "auxiliaryRadioWizardSdSelectList": {
+        "message": "Eject the card and unplug the radio. EdgeTX then reads the MODELS folder again and adds $1 to its model list by itself; select the model \"$2\" in the radio's model selection."
+    },
+    "auxiliaryRadioWizardSdSelectSlot": {
+        "message": "Eject the card and unplug the radio. The model \"$3\" is number $1 ($2) in the radio's model selection; select it there."
+    },
+    "auxiliaryRadioWizardSdModuleNote": {
+        "message": "The model has no RF module settings yet: set up the internal or external module on the radio before you fly."
+    },
+    "auxiliaryRadioWizardSdEjectNote": {
+        "message": "Use \"Eject SD card\" before you unplug the radio."
+    },
+    "auxiliaryRadioWizardSdEjectManual": {
+        "message": "This folder is not recognised as a removable drive; eject the card with your system before you unplug the radio."
+    },
+    "auxiliaryRadioWizardSdEjected": {
+        "message": "SD card $1 ejected. You can unplug the radio now."
+    },
+    "auxiliaryRadioWizardSdUnmounted": {
+        "message": "SD card $1 unmounted (the USB device was not powered off). You can unplug the radio now."
+    },
+    "auxiliaryRadioWizardSdCodeUnknown": {
+        "message": "Unexpected error ($1)."
+    },
+    "auxiliaryRadioWizardSdCode_NO_SD": {
+        "message": "No SD card chosen."
+    },
+    "auxiliaryRadioWizardSdCode_SD_UNAVAILABLE": {
+        "message": "The SD card is not available."
+    },
+    "auxiliaryRadioWizardSdCode_RADIO_MISMATCH": {
+        "message": "The radio does not match the transmitter template."
+    },
+    "auxiliaryRadioWizardSdCode_MODEL_NOT_READY": {
+        "message": "The EdgeTX model is locked while an error is listed."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_ABSOLUTE": {
+        "message": "The folder path is not complete."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_FOUND": {
+        "message": "The SD card is not connected (folder not found)."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_DIRECTORY": {
+        "message": "The chosen path is not a folder."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_SD_ROOT": {
+        "message": "This is a folder on the SD card, not its root. Choose the folder that contains RADIO and MODELS."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_EDGETX": {
+        "message": "This folder is no EdgeTX SD card (RADIO/radio.yml or MODELS missing). Nothing is written."
+    },
+    "auxiliaryRadioWizardSdCode_CARD_GONE": {
+        "message": "The SD card was removed or could not be read."
+    },
+    "auxiliaryRadioWizardSdCode_READ_ONLY": {
+        "message": "The SD card is write-protected or access was denied."
+    },
+    "auxiliaryRadioWizardSdCode_NO_SPACE": {
+        "message": "Not enough free space."
+    },
+    "auxiliaryRadioWizardSdCode_FAILED": {
+        "message": "The operation failed."
+    },
+    "auxiliaryRadioWizardSdCode_BUSY": {
+        "message": "Another SD card operation is still running."
+    },
+    "auxiliaryRadioWizardSdCode_CARD_CHANGED": {
+        "message": "A different SD card is connected than the one checked."
+    },
+    "auxiliaryRadioWizardSdCode_BAD_LISTING": {
+        "message": "Unexpected file names in RADIO or MODELS."
+    },
+    "auxiliaryRadioWizardSdCode_NO_RADIO_YML": {
+        "message": "RADIO/radio.yml is missing."
+    },
+    "auxiliaryRadioWizardSdCode_TOO_MANY_FILES": {
+        "message": "RADIO and MODELS hold too many files for a backup; is this really the radio's card?"
+    },
+    "auxiliaryRadioWizardSdCode_TOO_LARGE": {
+        "message": "RADIO and MODELS are too large for a backup; is this really the radio's card?"
+    },
+    "auxiliaryRadioWizardSdCode_BACKUP_VERIFY_FAILED": {
+        "message": "The backup copy differs from the card."
+    },
+    "auxiliaryRadioWizardSdCode_BAD_TARGET": {
+        "message": "Invalid model file name."
+    },
+    "auxiliaryRadioWizardSdCode_BAD_CONTENT": {
+        "message": "The model file is empty or too large."
+    },
+    "auxiliaryRadioWizardSdCode_NO_BACKUP": {
+        "message": "No checked backup of this card; nothing is written without one."
+    },
+    "auxiliaryRadioWizardSdCode_TARGET_EXISTS": {
+        "message": "A file of this name already exists on the card; it is not replaced."
+    },
+    "auxiliaryRadioWizardSdCode_WRITE_VERIFY_FAILED": {
+        "message": "The written file differs when read back; it was not kept as a model."
+    },
+    "auxiliaryRadioWizardSdCode_NO_UDISKSCTL": {
+        "message": "udisksctl is not installed. Eject the card in your file manager before you unplug the radio."
+    },
+    "auxiliaryRadioWizardSdCode_NO_TOOL": {
+        "message": "The system tool for ejecting was not found. Eject the card with your system before you unplug the radio."
+    },
+    "auxiliaryRadioWizardSdCode_EJECT_FAILED": {
+        "message": "The system refused to eject the card (still in use?)."
+    },
+    "auxiliaryRadioWizardSdCode_EJECT_UNCONFIRMED": {
+        "message": "Eject was requested but the card is still there. Eject it with your system before you unplug the radio."
+    },
+    "auxiliaryRadioWizardSdCode_SYMLINK": {
+        "message": "The folder is a link, not the drive itself; it is not ejected."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_DRIVE_ROOT": {
+        "message": "Only a whole drive (e.g. E:\\) can be ejected."
+    },
+    "auxiliaryRadioWizardSdCode_SYSTEM_DRIVE": {
+        "message": "The system drive is never ejected."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_VOLUME_ROOT": {
+        "message": "Only a volume in /Volumes can be ejected."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_MOUNT_POINT": {
+        "message": "The folder is not the root of a mounted drive; it is not ejected."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_REMOVABLE_FS": {
+        "message": "The drive is not a FAT/exFAT memory card; it is not ejected."
+    },
+    "auxiliaryRadioWizardSdCode_NOT_REMOVABLE_LOCATION": {
+        "message": "The drive is not mounted as removable media (/media, /run/media or /mnt); it is not ejected."
+    },
+    "auxiliaryRadioWizardSdCode_UNSUPPORTED_PLATFORM": {
+        "message": "Ejecting is not supported on this system."
     },
     "auxiliaryRadioWizardAvatar": {
         "message": "Transmitter"

@@ -360,6 +360,132 @@
     color: #b9770e;
 }
 
+/* Camber / Butterfly rows (Servo Wizard triggers): look of a mode row, without the .mode class
+   so the tab's mode handling never picks them up. Column widths come from the mode rows. */
+.tab-auxiliary .glider-row > td {
+    background-color: #f9f9f9;
+}
+
+.tab-auxiliary .glider-notes {
+    padding: 0.4em 0.5em;
+}
+
+.tab-auxiliary .glider-notes p {
+    max-width: 80ch;
+}
+
+.tab-auxiliary .glider-message {
+    color: #b9770e;
+}
+
+.tab-auxiliary .glider-trigger {
+    vertical-align: top;
+}
+
+.tab-auxiliary .glider-trigger .info {
+    text-align: center;
+    position: relative;
+    background-color: #e4e4e4;
+    border-bottom: 5px solid white;
+    color: grey;
+    padding: 0 0.4em;
+}
+
+.tab-auxiliary .glider-trigger .info .name {
+    font-weight: bold;
+    padding: 0.8em 0 0.3em;
+}
+
+.tab-auxiliary .glider-trigger.active .info {
+    background: #104156;
+    color: white;
+}
+
+/* Flex instead of the mode rows' floats and fixed height: the wider camber labels would push the
+   slider onto a new line and its scale under the next row. */
+.tab-auxiliary .glider-trigger .range {
+    display: flex;
+    align-items: flex-start;
+    height: auto;
+    min-height: 70px;
+    padding-bottom: 2.5em;
+}
+
+.tab-auxiliary .glider-trigger .range .channelInfo {
+    flex: none;
+    text-align: center;
+}
+
+.tab-auxiliary .glider-trigger .range .channel-slider {
+    float: none;
+    flex: 1;
+    width: auto;
+    margin-right: 1.5em;
+}
+
+.tab-auxiliary .glider-trigger .range .channelInfo .limits {
+    padding: 0.6em 0;
+}
+
+.tab-auxiliary .glider-zones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.3em;
+}
+
+.tab-auxiliary .glider-zones span {
+    padding: 0 0.3em;
+    border-bottom: 3px solid transparent;
+}
+
+/* the three zones of the camber slider, same colours under the zone names */
+.tab-auxiliary .glider-zone-thermal,
+.tab-auxiliary .glider-camber .noUi-connects .noUi-connect:nth-child(1) {
+    border-color: #e67e22;
+    background: #e67e22;
+}
+
+.tab-auxiliary .glider-zone-neutral,
+.tab-auxiliary .glider-camber .noUi-connects .noUi-connect:nth-child(2) {
+    border-color: #9aa0a6;
+    background: #9aa0a6;
+}
+
+.tab-auxiliary .glider-zone-speed,
+.tab-auxiliary .glider-camber .noUi-connects .noUi-connect:nth-child(3) {
+    border-color: #37a8db;
+    background: #37a8db;
+}
+
+.tab-auxiliary .glider-zones span.glider-zone-thermal,
+.tab-auxiliary .glider-zones span.glider-zone-neutral,
+.tab-auxiliary .glider-zones span.glider-zone-speed {
+    background: transparent;
+}
+
+/* live zone of the switch; after the rules above so it wins at equal specificity */
+.tab-auxiliary .glider-zones span.active {
+    color: white;
+    background: #104156;
+}
+
+.tab-auxiliary .glider-findings-row ul {
+    padding-bottom: 0.4em;
+}
+
+.tab-auxiliary .radio-wizard-sd-candidates {
+    margin: 0.3em 0 0 1.2em;
+    list-style: disc;
+}
+
+.tab-auxiliary .radio-wizard-sd-path,
+.tab-auxiliary .radio-wizard-sd-status {
+    max-width: 80ch;
+    margin-top: 0.3em;
+    overflow-wrap: anywhere;
+}
+
 .tab-auxiliary .radio-wizard-actions {
     display: flex;
     flex-wrap: wrap;
@@ -717,6 +843,12 @@
 .radio-wizard-dialog__rows td {
     white-space: nowrap;
     font-family: 'open_sanssemibold', Arial, serif;
+}
+
+.radio-wizard-dialog__rows td.radio-wizard-dialog__path {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.8em;
 }
 
 .radio-wizard-dialog__warning {
