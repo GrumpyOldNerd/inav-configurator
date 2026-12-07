@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import {
     LC_OP, LC_OPERAND, fcStoreKey, rolesFromStore, readTriggers, butterflyForm, camberZone, butterflyActive,
     validateTriggers, planTriggerWrites, findFreeSlots, encodeLogicConditionWrite, verifyWrites, runTriggerSave,
-    withTimeout, sameReading, CAMBER_MIN_GAP,
+    withTimeout, sameReading, CAMBER_MIN_GAP, CAMBER_BOXES, CAMBER_BOX_HANDLES, camberBoxRanges, moveCamberLimit, liveState,
 } from '../js/gliderTriggers.js';
 
 const EMPTY = { enabled: 0, activatorId: -1, operation: 0, operandAType: 0, operandAValue: 0, operandBType: 0, operandBValue: 0, flags: 0 };
@@ -211,6 +211,42 @@ describe('zones', () => {
         assert.equal(butterflyForm(900, 1333), 'lt');
         assert.equal(butterflyForm(1300, 1700), 'and');
         assert.equal(butterflyForm(900, 2100), 'all');
+    });
+});
+
+describe('camber as three mode boxes', () => {
+    test('ranges of Speed, Neutral, Thermal from x and y', () => {
+        assert.deepEqual(camberBoxRanges(1333, 1666), {
+            speed: { start: 1666, end: 2100 },
+            neutral: { start: 1333, end: 1666 },
+            thermal: { start: 900, end: 1333 },
+        });
+        assert.deepEqual(CAMBER_BOXES, ['speed', 'neutral', 'thermal']);
+    });
+    test('each handle moves one shared limit', () => {
+        assert.deepEqual(CAMBER_BOX_HANDLES, { speed: ['speed'], neutral: ['thermal', 'speed'], thermal: ['thermal'] });
+    });
+    test('moving a limit moves the neighbour box, the other limit keeps its exact value', () => {
+        // Speed's lower handle to 1700: Neutral now 1333..1700, Thermal untouched
+        assert.deepEqual(moveCamberLimit({ thermal: 1333, speed: 1666 }, 'speed', 1700), { thermal: 1333, speed: 1700 });
+        assert.deepEqual(camberBoxRanges(1333, 1700).neutral, { start: 1333, end: 1700 });
+        // Thermal's upper handle to 1250: Neutral now 1250..1666
+        assert.deepEqual(moveCamberLimit({ thermal: 1333, speed: 1666 }, 'thermal', 1250), { thermal: 1250, speed: 1666 });
+    });
+    test('the neighbour stops at the 100 us neutral zone, the ends stay on the scale', () => {
+        assert.deepEqual(moveCamberLimit({ thermal: 1333, speed: 1666 }, 'speed', 1350), { thermal: 1333, speed: 1433 });
+        assert.deepEqual(moveCamberLimit({ thermal: 1333, speed: 1666 }, 'thermal', 1650), { thermal: 1566, speed: 1666 });
+        assert.deepEqual(moveCamberLimit({ thermal: 1333, speed: 1666 }, 'speed', 2200), { thermal: 1333, speed: 2100 });
+        assert.deepEqual(moveCamberLimit({ thermal: 1333, speed: 1666 }, 'thermal', 800), { thermal: 900, speed: 1666 });
+        assert.deepEqual(moveCamberLimit({ thermal: 1333, speed: 1666 }, 'other', 1500), { thermal: 1333, speed: 1666 });
+    });
+    test('live state as for a mode: FC active, else in range, else off', () => {
+        assert.equal(liveState(true, false), 'on');
+        assert.equal(liveState(true, true), 'on');
+        assert.equal(liveState(false, true), 'inRange');
+        assert.equal(liveState(null, true), 'inRange');
+        assert.equal(liveState(false, false), 'off');
+        assert.equal(liveState(null, null), 'off');
     });
 });
 

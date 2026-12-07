@@ -7,7 +7,7 @@ import jBox from 'jbox';
 // jQuery text(), never as HTML. Resolves true only on the confirm button; Cancel, Esc and closing
 // resolve false. Options: title, intro, rows ([label, value] pairs, [label, path, 'path'] for a
 // wrapping file path), notes (paragraphs),
-// warning (paragraph shown in the warning colour), confirmLabel, cancelLabel (leave out for a notice).
+// warning (paragraph in the Configurator's .note box), confirmLabel, cancelLabel (leave out for a notice).
 export function radioWizardConfirm(options) {
     return new Promise(function (resolve) {
         let confirmed = false;
@@ -29,7 +29,7 @@ export function radioWizardConfirm(options) {
             $('<p class="modal__text">').text(note).appendTo($content);
         });
         if (options.warning) {
-            $('<p class="modal__text radio-wizard-dialog__warning">').text(options.warning).appendTo($content);
+            $('<p class="modal__text note note_spacer">').text(options.warning).appendTo($content);
         }
         const $buttons = $('<div class="radio-wizard-dialog__buttons">').appendTo($content);
         // Without cancelLabel the dialog is a notice with a single button.

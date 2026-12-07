@@ -136,14 +136,64 @@ export function tiltGhosts(model) {
     return model.elements.filter((e) => e.place && e.place.face === 'front' && !e.place.points && e.place.y < end);
 }
 
-// Callout boxes of one face: left and right column, each stacked top-down without overlap, in
-// the order of their element's height. The canvas grows to fit the columns. Face 'top' is the
-// tilted shoulder view.
-export function avatarGeometry(model, face) {
+// Projection frame of one face without the callouts: X/Y (layout -> canvas), body height, tilt.
+function faceFrame(model, face) {
     const tilt = face === 'top' ? tiltProjection(model) : null;
-    const bh = tilt ? tilt.topDepth : frontBodyHeight(model);
+    const bodyHeight = tilt ? tilt.topDepth : frontBodyHeight(model);
     const X = (x) => BX + x * BW;
-    const Y = tilt ? (y) => tilt.project('top', 0, y).y : (y) => BY + y * bh;
+    const Y = tilt ? (y) => tilt.project('top', 0, y).y : (y) => BY + y * bodyHeight;
+    return { X, Y, tilt, bodyHeight };
+}
+
+// Does the segment cross the box's inside? Liang-Barsky clip; touching an edge counts as free.
+function segmentCrossesBox(x1, y1, x2, y2, b) {
+    let t0 = 0;
+    let t1 = 1;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    for (const [p, q] of [[-dx, x1 - b.x0], [dx, b.x1 - x1], [-dy, y1 - b.y0], [dy, b.y1 - y1]]) {
+        if (p === 0) {
+            if (q <= 0) return false;
+            continue;
+        }
+        const r = q / p;
+        if (p < 0) {
+            if (r > t1) return false;
+            if (r > t0) t0 = r;
+        } else {
+            if (r < t0) return false;
+            if (r < t1) t1 = r;
+        }
+    }
+    return t1 - t0 > 1e-6;
+}
+
+// Stacks one column top-down in the given order; returns the number of leader lines that cross
+// another glyph (own glyph and own buttons excepted).
+function stackColumn(list, side, glyphs) {
+    let cur = MARGIN;
+    let crossings = 0;
+    list.forEach((b) => {
+        b.y = Math.max(b.ideal, cur);
+        b.x = side === 'left' ? MARGIN : AVATAR_W - MARGIN - CW;
+        cur = b.y + b.h + GAP;
+        const sx = side === 'left' ? b.x + CW : b.x;
+        glyphs.forEach((g) => {
+            if (g.name !== b.sw && !g.name.startsWith(`${b.sw}#`) && segmentCrossesBox(sx, b.y + b.h / 2, b.ex, b.ey, g)) crossings++;
+        });
+    });
+    return crossings;
+}
+
+// Callout boxes of one face: left and right column, each stacked top-down without overlap, in
+// the order of their element's height. Elements on the same height go farther-first (the order so
+// far) unless nearer-first lets fewer leader lines cross a glyph (Pocket shoulder: SA/SB and
+// SC/SD in one row, the leader of the farther one would run straight through the nearer one).
+// The canvas grows to fit the columns. Face 'top' is the tilted shoulder view.
+export function avatarGeometry(model, face) {
+    const frame = faceFrame(model, face);
+    const { X, Y, tilt } = frame;
+    const bh = frame.bodyHeight;
     const boxes = [];
     model.elements.forEach((e) => {
         if (e.kind !== 'switch' || !e.place || e.place.face !== face) return;
@@ -157,14 +207,16 @@ export function avatarGeometry(model, face) {
         bottom = Math.max(tilt.stripBottom, tilt.labelY + GHOST_LABEL_H,
             ...model.sticks.map((st) => { const k = tilt.stick(st); return k.headY + k.headR; }));
     }
+    const glyphs = frameGlyphBoxes(model, face, frame);
     ['left', 'right'].forEach((side) => {
-        let cur = MARGIN;
-        boxes.filter((b) => b.side === side).sort((a, b) => a.ideal - b.ideal || a.ex - b.ex).forEach((b) => {
-            b.y = Math.max(b.ideal, cur);
-            b.x = side === 'left' ? MARGIN : AVATAR_W - MARGIN - CW;
-            cur = b.y + b.h + GAP;
-            bottom = Math.max(bottom, b.y + b.h);
-        });
+        const column = boxes.filter((b) => b.side === side);
+        const nearer = side === 'left' ? (a, b) => a.ex - b.ex : (a, b) => b.ex - a.ex;
+        const farther = (a, b) => a.ideal - b.ideal || a.ex - b.ex;
+        const byFarther = column.slice().sort(farther);
+        const byNearer = column.slice().sort((a, b) => a.ey - b.ey || nearer(a, b));
+        const order = stackColumn(byNearer, side, glyphs) < stackColumn(byFarther, side, glyphs) ? byNearer : byFarther;
+        stackColumn(order, side, glyphs);
+        order.forEach((b) => { bottom = Math.max(bottom, b.y + b.h); });
     });
     const note = face === 'front' && model.unplaced.length > 0;
     const height = Math.ceil(bottom + MARGIN + (note ? NOTE_H : 0));
@@ -174,11 +226,44 @@ export function avatarGeometry(model, face) {
 const GHOST_LABEL_H = 18;
 const GHOST_R = 12;
 
+// Switch glyphs. The position dots are three times their first size (owner 6.12.: r 2.4 -> 7.2,
+// 6-position ring 3 -> 9) and are click targets like the callout rows. A toggle switch or button
+// keeps its body and name; the dot column right of the name (owner 1.12.: dots in the direction
+// the lever travels, position 0 at the top) reaches over the body's edge, the dots carry an
+// outline for that. The bodies did not grow, so the leader lines of neighbouring switches keep
+// their way past them. A 6-position element has its dots on a ring around a smaller body that
+// holds only the name; the ring keeps the old extent of 30.
+export const DOT_R = 7.2;
+export const DOT_STEP = 15.4;    // centre distance in the column: 2 * DOT_R + 1 gap
+const DOT_X = 10;                // column centre right of the switch centre
+const NAME_X = -6;               // name centre left of it
+const SWITCH_R = 17;             // body of a 2-/3-position switch
+const BUTTON_HALF = 16;          // half side of the rounded square of a momentary button
+export const SIX_DOT_R = 9;
+export const SIX_RING = 21;      // dot ring radius; neighbours 21 apart (chord of 60 deg), gap 3
+const SIX_BODY_R = 12;
+
+// Half extents { rx, ry } of a switch glyph incl. its dots (not the "not verified" ring).
+export function switchGlyphHalf(e) {
+    if (e.type === '6pos') return { rx: SIX_RING + SIX_DOT_R, ry: SIX_RING + SIX_DOT_R };
+    const body = e.type === 'momentary' ? BUTTON_HALF : SWITCH_R;
+    const column = ((e.positions.length - 1) / 2) * DOT_STEP + DOT_R;
+    return { rx: Math.max(body, DOT_X + DOT_R), ry: Math.max(body, column) };
+}
+
+function unverifiedRingR(e) {
+    const h = switchGlyphHalf(e);
+    return Math.max(h.rx, h.ry) + 4;
+}
+
 // Approximate extent of every drawn element of a face (glyph incl. its position markers, without
 // text labels), for the collision check: { name, x0, y0, x1, y1 }. Ghosts of the tilted view are
 // flattened by cos(tilt) like the face they sit on.
 export function glyphBoxes(model, face) {
-    const g = avatarGeometry(model, face);
+    return frameGlyphBoxes(model, face, faceFrame(model, face));
+}
+
+function frameGlyphBoxes(model, face, g) {
     const out = [];
     const box = (name, cx, cy, rx, ry) => out.push({ name, x0: cx - rx, y0: cy - ry, x1: cx + rx, y1: cy + ry });
     model.elements.forEach((e) => {
@@ -190,7 +275,7 @@ export function glyphBoxes(model, face) {
         const px = g.X(e.place.x);
         const py = g.Y(e.place.y);
         const v = e.place.orient === 'v';
-        if (e.kind === 'switch') box(e.name, px, py, e.type === '6pos' ? 30 : 17, e.type === '6pos' ? 30 : 17);
+        if (e.kind === 'switch') box(e.name, px, py, switchGlyphHalf(e).rx, switchGlyphHalf(e).ry);
         else if (e.kind === 'pot') box(e.name, px, py, 15, 15);
         else if (e.kind === 'slider') {
             const len = (v ? g.bodyHeight : BW) * (e.place.len || 0.1);
@@ -219,27 +304,33 @@ export function glyphBoxes(model, face) {
     return out;
 }
 
-function dots(e, px, py) {
+// Centres of the position dots: { x, y, r } per position.
+export function dotCentres(e, px, py) {
     const count = e.positions.length;
-    let s = '';
     if (e.type === '6pos') {
-        for (let p = 0; p < count; p++) {
+        return e.positions.map((_, p) => {
             const a = ((-150 + p * (300 / (count - 1))) * Math.PI) / 180;
-            s += `<circle class="radio-avatar-dot" data-sw="${escapeSvg(e.name)}" data-pos="${p}" cx="${n(px + 27 * Math.cos(a))}" cy="${n(py + 27 * Math.sin(a))}" r="3"/>`;
-        }
-        return s;
+            return { x: px + SIX_RING * Math.cos(a), y: py + SIX_RING * Math.sin(a), r: SIX_DOT_R };
+        });
     }
     // Owner (1.12.): the dots lie in the direction the lever travels. Toggle switches and buttons
     // on both faces travel along the face's y axis (shoulder: front/rear, front face: up/down), so
     // the dots form a column right of the name, position 0 ("Up") at the top of the drawing.
-    for (let p = 0; p < count; p++) {
-        s += `<circle class="radio-avatar-dot" data-sw="${escapeSvg(e.name)}" data-pos="${p}" cx="${n(px + 10)}" cy="${n(py + (p - (count - 1) / 2) * 7)}" r="2.4"/>`;
-    }
-    return s;
+    return e.positions.map((_, p) => ({ x: px + DOT_X, y: py + (p - (count - 1) / 2) * DOT_STEP, r: DOT_R }));
 }
 
+// A dot is a click target like its callout row: editable unless it is a locked core cell.
+function dots(e, px, py, texts) {
+    return dotCentres(e, px, py).map((d, p) => {
+        const cell = e.positions[p];
+        return `<circle class="radio-avatar-dot ${cellClass(cell)}" data-sw="${escapeSvg(e.name)}" data-pos="${p}" cx="${n(d.x)}" cy="${n(d.y)}" r="${d.r}"><title>${escapeSvg(cellTitle(e, cell, texts))}</title></circle>`;
+    }).join('');
+}
+
+// locked: fixed core (lock icon); editable: click target; fixed: only shown (preset model).
 function cellClass(cell) {
-    return cell.locked ? 'locked' : 'editable';
+    if (cell.locked) return 'locked';
+    return cell.editable === false ? 'fixed' : 'editable';
 }
 
 function cellTitle(e, cell, texts) {
@@ -247,7 +338,7 @@ function cellTitle(e, cell, texts) {
     return `${e.name} ${cell.label}: ${what}${cell.locked ? ` (${texts.locked})` : ''}`;
 }
 
-function switchGlyph(e, g) {
+function switchGlyph(e, g, texts) {
     const name = escapeSvg(e.name);
     const state = e.used ? 'used' : 'free';
     const px = g.X(e.place.x);
@@ -265,17 +356,19 @@ function switchGlyph(e, g) {
         });
         s += `<text class="radio-avatar-label" x="${n(px)}" y="${n(g.Y(e.place.y) + 26)}" text-anchor="middle" font-size="11">${name}</text>`;
     } else if (e.type === 'momentary') {
-        s += `<rect class="radio-avatar-body-sw" x="${n(px - 16)}" y="${n(py - 16)}" width="32" height="32" rx="8"/>`;
-        s += `<text class="radio-avatar-name" x="${n(px - 4)}" y="${n(py + 4)}" text-anchor="middle" font-size="11">${name}</text>`;
-        s += dots(e, px, py);
+        s += `<rect class="radio-avatar-body-sw" x="${n(px - BUTTON_HALF)}" y="${n(py - BUTTON_HALF)}" width="${2 * BUTTON_HALF}" height="${2 * BUTTON_HALF}" rx="8"/>`;
+        s += `<text class="radio-avatar-name" x="${n(px + NAME_X)}" y="${n(py + 4)}" text-anchor="middle" font-size="11">${name}</text>`;
+        s += dots(e, px, py, texts);
     } else {
-        s += `<circle class="radio-avatar-body-sw" cx="${n(px)}" cy="${n(py)}" r="${e.type === '6pos' ? 19 : 17}"/>`;
-        s += `<text class="radio-avatar-name" x="${n(e.type === '6pos' ? px : px - 4)}" y="${n(e.type === '6pos' ? py - 1 : py + 4)}" text-anchor="middle" font-size="${e.name.length > 3 ? 9 : 11}">${name}</text>`;
-        s += dots(e, px, py);
+        const six = e.type === '6pos';
+        s += `<circle class="radio-avatar-body-sw" cx="${n(px)}" cy="${n(py)}" r="${six ? SIX_BODY_R : SWITCH_R}"/>`;
+        s += `<text class="radio-avatar-name" x="${n(six ? px : px + NAME_X)}" y="${n(py + (six ? 3 : 4))}" text-anchor="middle" font-size="${e.name.length > 2 ? 9 : 11}">${name}</text>`;
+        s += dots(e, px, py, texts);
     }
     if (e.unverified) {
-        s += `<circle class="radio-avatar-unverified-ring" cx="${n(px)}" cy="${n(py)}" r="${e.type === '6pos' ? 34 : 24}"/>`;
-        s += `<text class="radio-avatar-unverified-mark" x="${n(px + 24)}" y="${n(py - 18)}" font-size="14">?</text>`;
+        const ring = unverifiedRingR(e);
+        s += `<circle class="radio-avatar-unverified-ring" cx="${n(px)}" cy="${n(py)}" r="${ring}"/>`;
+        s += `<text class="radio-avatar-unverified-mark" x="${n(px + ring)}" y="${n(py - 0.75 * ring)}" font-size="14">?</text>`;
         s += `<title>${escapeSvg(e.verifyNote)}</title>`;
     }
     return `${s}</g>`;
@@ -319,7 +412,8 @@ function lockIcon(x, y) {
 function callout(e, b, texts) {
     const name = escapeSvg(e.name);
     const symbols = positionSymbols(e);
-    const head = e.channel ? `${e.name} → CH${e.channel}` : e.name;
+    const channels = e.channels && e.channels.length ? e.channels : (e.channel ? [e.channel] : []);
+    const head = channels.length ? `${e.name} → ${channels.map((c) => `CH${c}`).join(', ')}` : e.name;
     let s = `<g class="radio-avatar-callout ${e.used ? 'used' : 'free'}${e.unverified ? ' unverified' : ''}" data-sw="${name}">`;
     s += `<rect class="radio-avatar-box" x="${n(b.x)}" y="${n(b.y)}" width="${CW}" height="${b.h}" rx="6"/>`;
     s += `<path class="radio-avatar-head" d="M${n(b.x)},${n(b.y + HH)} V${n(b.y + 6)} Q${n(b.x)},${n(b.y)} ${n(b.x + 6)},${n(b.y)} H${n(b.x + CW - 6)} Q${n(b.x + CW)},${n(b.y)} ${n(b.x + CW)},${n(b.y + 6)} V${n(b.y + HH)} Z"/>`;
@@ -399,7 +493,7 @@ export function renderAvatarSvg(model, face, texts) {
     });
     model.elements.forEach((e) => {
         if (!e.place || e.place.face !== face) return;
-        s += e.kind === 'switch' ? switchGlyph(e, g) : analogGlyph(e, g);
+        s += e.kind === 'switch' ? switchGlyph(e, g, texts) : analogGlyph(e, g);
     });
     g.boxes.forEach((b) => { s += callout(byName.get(b.sw), b, texts); });
     if (g.noteY !== null) {

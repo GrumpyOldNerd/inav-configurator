@@ -10,7 +10,8 @@
 import {
     TEMPLATES, PROFILES, STAGES, MODES, ACRO, BOX, modeById, isSwitch,
     buildModeRanges, toFcModeRanges, validateStage, validateProfile, generateEdgetxModel,
-    MAX_MODE_ACTIVATION_CONDITION_COUNT, FIRST_AUX_CHANNEL, DEFAULT_RCMAP,
+    MAX_MODE_ACTIVATION_CONDITION_COUNT, FIRST_AUX_CHANNEL, DEFAULT_RCMAP, DEFAULT_MODEL_NAME,
+    generatePresetModel, PRESET_STAGE,
 } from './radioSetup/index.js';
 
 // Stage and cell changes, separate from RADIO_WIZARD_STORE_KEY (js/radioWizard.js) so that
@@ -244,10 +245,12 @@ export function rcMapToString(rcMap) {
 
 // EdgeTX model for the current setup. ok = the file may be written: a path exists and neither the
 // generator nor the wizard (view) lists an error. fileName = last part of path, for the dialog.
-export function edgetxExport({ view, overrides = {}, rcMap = null, existingFiles = [] }) {
+// modelName: the craft name of the FC (MSP_NAME); empty or missing falls back to the default name.
+export function edgetxExport({ view, overrides = {}, rcMap = null, existingFiles = [], modelName = '' }) {
     const rcmap = rcMapToString(rcMap);
     const result = generateEdgetxModel({
         template: TEMPLATES[view.transmitter], stage: view.stage, overrides, rcmap: rcmap || DEFAULT_RCMAP, existingFiles,
+        modelName: String(modelName || '').trim() || DEFAULT_MODEL_NAME,
     });
     const findings = result.findings.slice();
     if (!rcmap) {
@@ -264,6 +267,50 @@ export function edgetxExport({ view, overrides = {}, rcMap = null, existingFiles
         fileName: path ? path.slice(path.lastIndexOf('/') + 1) : null,
         rcmap: rcmap || DEFAULT_RCMAP,
         yaml: result.yaml,
+        modelName: result.name,
+        findings,
+    };
+}
+
+// Channel-saving preset model ('maidenTuning' | 'flightNav') for a transmitter: EdgeTX text plus the
+// mode ranges that belong to it. The result has the view fields planApply() reads (fcRanges,
+// hasErrors), so "Apply to Modes" works on it unchanged. ok = the file may be written.
+//   reservedChannels: RC channels of the Servo Wizard (radioPlan().rcChannels), never used.
+//   voice:            announce the flight modes (EdgeTX standard sound pack, English).
+export function presetExport({
+    transmitter, preset, reservedChannels = [], voice = false, rcMap = null, existingFiles = [], modelName = '',
+}) {
+    const rcmap = rcMapToString(rcMap);
+    const result = generatePresetModel({
+        template: TEMPLATES[transmitter], preset, reservedChannels, voice, rcmap: rcmap || DEFAULT_RCMAP, existingFiles,
+        modelName: String(modelName || '').trim() || DEFAULT_MODEL_NAME,
+    });
+    const findings = result.findings.slice();
+    if (!rcmap) {
+        findings.push({
+            level: 'info', code: 'RCMAP_DEFAULT',
+            text: `Stick order of the flight controller unknown; the model uses ${DEFAULT_RCMAP}`,
+            i18n: { key: 'auxiliaryRadioWizardRcMapDefault', params: [DEFAULT_RCMAP] },
+        });
+    }
+    const hasErrors = hasError(findings);
+    const path = result.path;
+    return {
+        transmitter,
+        preset,
+        stage: PRESET_STAGE[preset] || null,
+        ok: Boolean(path) && Boolean(result.yaml) && !hasErrors,
+        hasErrors,
+        path,
+        fileName: path ? path.slice(path.lastIndexOf('/') + 1) : null,
+        rcmap: rcmap || DEFAULT_RCMAP,
+        yaml: result.yaml,
+        modelName: result.name,
+        channels: result.channels,
+        ranges: result.modeRanges.map((r) => ({
+            id: r.id, name: modeName(r.id), channel: r.channel, sw: r.sw, start: r.range.start, end: r.range.end,
+        })),
+        fcRanges: toFcModeRanges(result.modeRanges),
         findings,
     };
 }

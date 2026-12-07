@@ -292,6 +292,46 @@ export function camberZone(value, thermal, speed) {
     return value > speed ? 'speed' : 'neutral';
 }
 
+/*
+ * Camber as three mode boxes on one channel (Modes tab, category "Camber"): Speed [y .. 2100],
+ * Neutral [x .. y], Thermal [900 .. x]. The ends 900 / 2100 are fixed; the two inner limits are
+ * shared, so moving one box's limit moves its neighbour's.
+ */
+export const CAMBER_BOXES = Object.freeze(['speed', 'neutral', 'thermal']);
+// Which camber limit each slider handle of a box moves, by handle index
+export const CAMBER_BOX_HANDLES = Object.freeze({ speed: ['speed'], neutral: ['thermal', 'speed'], thermal: ['thermal'] });
+
+export function camberBoxRanges(thermal, speed) {
+    return {
+        speed: { start: speed, end: TRIGGER_MAX },
+        neutral: { start: thermal, end: speed },
+        thermal: { start: TRIGGER_MIN, end: thermal },
+    };
+}
+
+// Moves one limit ('thermal' = x, 'speed' = y) to value, kept on the scale and at least
+// CAMBER_MIN_GAP from the other limit (the neighbour stops, as a mode slider's margin does).
+// Returns the new { thermal, speed }; the other limit keeps its exact value.
+export function moveCamberLimit(camber, limit, value) {
+    const v = Math.round(Number(value));
+    if (limit === 'thermal') {
+        return { thermal: Math.min(Math.max(v, TRIGGER_MIN), camber.speed - CAMBER_MIN_GAP), speed: camber.speed };
+    }
+    if (limit === 'speed') {
+        return { thermal: camber.thermal, speed: Math.max(Math.min(v, TRIGGER_MAX), camber.thermal + CAMBER_MIN_GAP) };
+    }
+    return { ...camber };
+}
+
+// Live state of a box as the tab shows a mode's (update_ui): 'on' when the FC reports it true,
+// else 'inRange' when the channel is inside the box's range, else 'off'
+export function liveState(fcActive, inRange) {
+    if (fcActive === true) {
+        return 'on';
+    }
+    return inRange === true ? 'inRange' : 'off';
+}
+
 export function butterflyActive(value, low, high) {
     if (!Number.isFinite(value) || value <= 0) {
         return null;

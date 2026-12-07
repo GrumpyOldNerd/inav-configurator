@@ -80,8 +80,11 @@ function derivedSticks(elements) {
 // Avatar of the transmitter of a wizard view (buildWizardView). Per element:
 //   name, type, kind ('switch' | 'pot' | 'slider' | 'trim'), place (null = place unknown),
 //   unverified (+ verifyNote), and for switches: channel (null = not mixed), used (has a channel),
-//   edges, positions [{ pos, label, value, text, modes, src, locked }]; modes are box ids or ACRO.
-export function buildAvatarModel(view) {
+//   edges, positions [{ pos, label, value, text, modes, src, locked, editable }]; modes are box ids
+//   or ACRO; channels: every channel the switch feeds (a preset model shares switches between
+//   channels; a row may carry them as row.channels), else [channel].
+// readOnly: the cells are only shown (a preset model is selected), no position is editable.
+export function buildAvatarModel(view, { readOnly = false } = {}) {
     const template = view && TEMPLATES[view.transmitter];
     if (!template) {
         throw new Error(`Unknown transmitter "${view && view.transmitter}"`);
@@ -102,6 +105,7 @@ export function buildAvatarModel(view) {
         }
         const row = rows.get(element.name);
         out.channel = row && row.channel ? row.channel : null;
+        out.channels = row && Array.isArray(row.channels) ? row.channels.slice() : (out.channel ? [out.channel] : []);
         out.used = out.channel !== null;
         out.edges = positionEdges(element);
         out.positions = element.positions.map((label, pos) => {
@@ -116,6 +120,7 @@ export function buildAvatarModel(view) {
                 modes: decoded === ACRO ? [ACRO] : cellModes(decoded),
                 src: cell ? cell.src : null,
                 locked: Boolean(cell && cell.locked),
+                editable: !readOnly && !(cell && cell.locked),
             };
         });
         return out;
@@ -123,6 +128,7 @@ export function buildAvatarModel(view) {
     return {
         transmitter: template.id,
         name: template.name,
+        readOnly: Boolean(readOnly),
         aspect: template.layout ? template.layout.aspect : 1,
         elements,
         sticks: derivedSticks(elements),
@@ -144,7 +150,7 @@ export function avatarPickTarget(model, sw, pos) {
         return null;
     }
     const cell = element.positions[p];
-    if (cell.locked) {
+    if (cell.locked || !cell.editable) {
         return null;
     }
     return { sw, pos: p, label: cell.label, value: cell.value, text: cell.text };

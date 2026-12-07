@@ -8,3 +8,6 @@ export * from './ranges.js';
 export * from './radioSetup.js';
 export * from './validate.js';
 export * from './edgetxModel.js';
+export * from './radios.js';
+export * from './elrs.js';
+export * from './presets.js';

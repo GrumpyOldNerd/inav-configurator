@@ -267,264 +267,123 @@
     margin-top: 8px;
 } 
 
-.tab-auxiliary .toolbox.radio-wizard {
-    padding-top: 0;
-}
 
+/* Radio wizard. Only building blocks of the original Configurator: .toolbox, .gui_box grey,
+   .note, .btn default_btn narrow, .clear-both and the modal__* classes in the markup; the values
+   below come from the original stylesheets (source in each comment). Spacing between blocks is
+   the margin of .note (main.css:1308-1309). */
 .tab-auxiliary .radio-wizard-options {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.5em 2em;
-    margin-top: 0.8em;
+    align-items: center;
+    gap: 10px;                 /* .content_toolbar, main.css:1345 */
+}
+
+/* Fold-out toggle: the API reference toggle of the JavaScript Programming tab
+   (javascript_programming.html, inline "color: inherit; text-decoration: none"), arrow ▶/▼ set
+   by tabs/auxiliary.js. */
+.tab-auxiliary .radio-wizard-expand {
+    display: block;
+    width: fit-content;
+    color: inherit;
+    text-decoration: none;
 }
 
 .tab-auxiliary .radio-wizard-options label {
     display: flex;
     align-items: center;
-    gap: 0.5em;
+    gap: 8px;                  /* .content_toolbar > div, main.css:1351 */
+}
+
+.tab-auxiliary .radio-wizard-panel .spacer_box > *,
+.tab-auxiliary .radio-wizard-expandable > * {
+    margin-top: 3px;           /* .note, main.css:1309 */
+    margin-bottom: 7px;        /* .note, main.css:1308 */
+}
+
+.tab-auxiliary .radio-wizard-panel p:empty,
+.tab-auxiliary .radio-wizard-panel ul:empty {
+    display: none;
 }
 
 .tab-auxiliary .radio-wizard-ports-hint,
 .tab-auxiliary .radio-wizard-video-status,
-.tab-auxiliary .radio-wizard-video-locks {
-    margin-top: 0.4em;
-    font-weight: normal;
-    max-width: 60ch;
-}
-
-.tab-auxiliary .radio-wizard-video-status.radio-wizard-video-differs {
-    color: #b9770e;
-}
-
-.tab-auxiliary .radio-wizard-panel {
-    margin-top: 0.8em;
-    font-weight: normal;
-}
-
-.tab-auxiliary .radio-wizard-note {
+.tab-auxiliary .radio-wizard-video-locks,
+.tab-auxiliary .radio-wizard-edgetx-path,
+.tab-auxiliary .radio-wizard-sd-path,
+.tab-auxiliary .radio-wizard-sd-status {
     max-width: 80ch;
-    margin-bottom: 0.5em;
+    overflow-wrap: anywhere;
 }
 
-.tab-auxiliary .radio-wizard-heading {
-    font-weight: bold;
-    margin-top: 0.8em;
-}
-
+/* Tables as the mixer tables in their gui_box grey (mixer.css:13-52) */
 .tab-auxiliary .radio-wizard-assignment,
 .tab-auxiliary .radio-wizard-preview {
-    width: auto;
-    border-collapse: collapse;
+    width: 100%;
+    text-align: center;
 }
 
-.tab-auxiliary .radio-wizard-assignment th,
+.tab-auxiliary .radio-wizard-assignment thead tr,
+.tab-auxiliary .radio-wizard-preview thead tr {
+    border-left: 1px solid #e4e4e4;
+    border-right: 1px solid #e4e4e4;
+    background-color: #828885;
+    color: #fff;
+}
+
 .tab-auxiliary .radio-wizard-assignment td,
-.tab-auxiliary .radio-wizard-preview th,
-.tab-auxiliary .radio-wizard-preview td {
-    padding: 0.2em 0.6em;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.3);
-    text-align: left;
-    vertical-align: top;
+.tab-auxiliary .radio-wizard-assignment th,
+.tab-auxiliary .radio-wizard-preview td,
+.tab-auxiliary .radio-wizard-preview th {
+    padding: 2px;
+    height: 2.5em;
+}
+
+.tab-auxiliary .radio-wizard-assignment tr:nth-child(even) td,
+.tab-auxiliary .radio-wizard-preview tr:nth-child(even) td {
+    background-color: #ebe7e7;
 }
 
 .tab-auxiliary .radio-wizard-unused {
-    opacity: 0.7;
+    color: #999;               /* a.disabled, main.css:36 */
 }
 
 .tab-auxiliary .radio-wizard-position {
     display: block;
-    font-size: 0.85em;
-    opacity: 0.8;
+    color: grey;               /* .mode .info, auxiliary.css:84 */
 }
 
 .tab-auxiliary .radio-wizard-locked .radio-wizard-core {
-    font-weight: bold;
+    font-weight: bold;         /* .mode .info .name, auxiliary.css:91 */
 }
 
 .tab-auxiliary .radio-wizard-user select {
-    font-style: italic;
+    font-style: italic;        /* gps.css:183 */
 }
 
-.tab-auxiliary .radio-wizard-findings {
-    margin: 0.3em 0 0 1.2em;
-    list-style: disc;
-}
-
+/* Errors in the error colour of the Setup tab's arming flags and the CLI (setup.css:274-277,
+   cli.css:73-75); warnings and notes get .note note_spacer from tabs/auxiliary.js. */
 .tab-auxiliary .radio-wizard-finding-error {
-    color: #c0392b;
+    color: red;
     font-weight: bold;
-}
-
-.tab-auxiliary .radio-wizard-finding-warn {
-    color: #b9770e;
-}
-
-/* Camber / Butterfly rows (Servo Wizard triggers): look of a mode row, without the .mode class
-   so the tab's mode handling never picks them up. Column widths come from the mode rows. */
-.tab-auxiliary .glider-row > td {
-    background-color: #f9f9f9;
-}
-
-.tab-auxiliary .glider-notes {
-    padding: 0.4em 0.5em;
-}
-
-.tab-auxiliary .glider-notes p {
-    max-width: 80ch;
-}
-
-.tab-auxiliary .glider-message {
-    color: #b9770e;
-}
-
-.tab-auxiliary .glider-trigger {
-    vertical-align: top;
-}
-
-.tab-auxiliary .glider-trigger .info {
-    text-align: center;
-    position: relative;
-    background-color: #e4e4e4;
-    border-bottom: 5px solid white;
-    color: grey;
-    padding: 0 0.4em;
-}
-
-.tab-auxiliary .glider-trigger .info .name {
-    font-weight: bold;
-    padding: 0.8em 0 0.3em;
-}
-
-.tab-auxiliary .glider-trigger.active .info {
-    background: #104156;
-    color: white;
-}
-
-/* Flex instead of the mode rows' floats and fixed height: the wider camber labels would push the
-   slider onto a new line and its scale under the next row. */
-.tab-auxiliary .glider-trigger .range {
-    display: flex;
-    align-items: flex-start;
-    height: auto;
-    min-height: 70px;
-    padding-bottom: 2.5em;
-}
-
-.tab-auxiliary .glider-trigger .range .channelInfo {
-    flex: none;
-    text-align: center;
-}
-
-.tab-auxiliary .glider-trigger .range .channel-slider {
-    float: none;
-    flex: 1;
-    width: auto;
-    margin-right: 1.5em;
-}
-
-.tab-auxiliary .glider-trigger .range .channelInfo .limits {
-    padding: 0.6em 0;
-}
-
-.tab-auxiliary .glider-zones {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.3em;
-}
-
-.tab-auxiliary .glider-zones span {
-    padding: 0 0.3em;
-    border-bottom: 3px solid transparent;
-}
-
-/* the three zones of the camber slider, same colours under the zone names */
-.tab-auxiliary .glider-zone-thermal,
-.tab-auxiliary .glider-camber .noUi-connects .noUi-connect:nth-child(1) {
-    border-color: #e67e22;
-    background: #e67e22;
-}
-
-.tab-auxiliary .glider-zone-neutral,
-.tab-auxiliary .glider-camber .noUi-connects .noUi-connect:nth-child(2) {
-    border-color: #9aa0a6;
-    background: #9aa0a6;
-}
-
-.tab-auxiliary .glider-zone-speed,
-.tab-auxiliary .glider-camber .noUi-connects .noUi-connect:nth-child(3) {
-    border-color: #37a8db;
-    background: #37a8db;
-}
-
-.tab-auxiliary .glider-zones span.glider-zone-thermal,
-.tab-auxiliary .glider-zones span.glider-zone-neutral,
-.tab-auxiliary .glider-zones span.glider-zone-speed {
-    background: transparent;
-}
-
-/* live zone of the switch; after the rules above so it wins at equal specificity */
-.tab-auxiliary .glider-zones span.active {
-    color: white;
-    background: #104156;
-}
-
-.tab-auxiliary .glider-findings-row ul {
-    padding-bottom: 0.4em;
-}
-
-.tab-auxiliary .radio-wizard-sd-candidates {
-    margin: 0.3em 0 0 1.2em;
-    list-style: disc;
-}
-
-.tab-auxiliary .radio-wizard-sd-path,
-.tab-auxiliary .radio-wizard-sd-status {
-    max-width: 80ch;
-    margin-top: 0.3em;
-    overflow-wrap: anywhere;
 }
 
 .tab-auxiliary .radio-wizard-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5em 1em;
-    margin-top: 0.5em;
-}
-
-.tab-auxiliary .radio-wizard-panel .regular-button,
-.tab-auxiliary .radio-wizard-video .regular-button {
-    background-color: #37a8db;
-    border-radius: 3px;
-    border: 1px solid #3599bc;
-    color: #fff;
-    display: inline-block;
-    cursor: pointer;
-    padding: 0.3em 0.8em;
-}
-
-.tab-auxiliary .radio-wizard-panel .regular-button:hover,
-.tab-auxiliary .radio-wizard-video .regular-button:hover {
-    background-color: #3599bc;
-}
-
-.tab-auxiliary .radio-wizard-panel .regular-button.disabled,
-.tab-auxiliary .radio-wizard-video .regular-button.disabled {
-    cursor: default;
-    background-color: #afafaf;
-    border-color: #afafaf;
-    pointer-events: none;
-    opacity: 0.5;
+    gap: 10px;                 /* .content_toolbar, main.css:1345 */
 }
 
 /* Transmitter avatar of the wizard (js/radioAvatarSvg.js). The SVG scales with the panel via its
-   viewBox; colours: on #37a8db / inRange #104156 / off #828885 as the mode rows above. */
+   viewBox. Mode colours on #37a8db / inRange #104156 / off #828885 as the mode rows
+   (auxiliary.css:13-41); warning and error badges as the DroneCAN health badges
+   (dronecan.css:57-58); live position in the yellow of this tab (auxiliary.css:8). Body, sticks and
+   switch bodies are part of the drawing. */
 .tab-auxiliary .radio-wizard-avatar {
     display: flex;
     flex-direction: column;
-    gap: 0.4em;
+    gap: 10px;                 /* .content_toolbar, main.css:1345 */
 }
 
 .tab-auxiliary .radio-avatar-view {
@@ -534,7 +393,6 @@
 
 .tab-auxiliary .radio-avatar-face {
     font-weight: bold;
-    margin: 0.4em 0 0.2em;
 }
 
 .tab-auxiliary .radio-avatar-svg {
@@ -577,7 +435,7 @@
 }
 
 .tab-auxiliary .radio-avatar-label {
-    fill: #555;
+    fill: #555;                /* .input-unit, main.css:2493 */
 }
 
 .tab-auxiliary .radio-avatar-body-sw,
@@ -593,14 +451,22 @@
     font-weight: bold;
 }
 
+/* The dots reach over the edge of the switch body (js/radioAvatarSvg.js), so they carry the outline
+   of the body: free #828885, used #3599bc. */
 .tab-auxiliary .radio-avatar-dot {
     fill: #828885;
+    stroke: #828885;
+    stroke-width: 1.5;
+}
+
+.tab-auxiliary .radio-avatar-switch.used .radio-avatar-dot {
+    stroke: #3599bc;           /* onboard_logging.css:275 */
 }
 
 .tab-auxiliary .radio-avatar-switch.used .radio-avatar-body-sw,
 .tab-auxiliary .radio-avatar-switch.used .radio-avatar-btn rect {
     fill: #37a8db;
-    stroke: #3599bc;
+    stroke: #3599bc;           /* onboard_logging.css:275 */
 }
 
 .tab-auxiliary .radio-avatar-switch.used .radio-avatar-name,
@@ -610,32 +476,32 @@
 }
 
 .tab-auxiliary .radio-avatar-switch .radio-avatar-dot.active {
-    fill: #ffd54a;
-    r: 4;
+    fill: #ffcb18;
 }
 
 .tab-auxiliary .radio-avatar-switch .radio-avatar-btn.active rect {
-    fill: #ffd54a;
+    fill: #ffcb18;
 }
 
 .tab-auxiliary .radio-avatar-switch .radio-avatar-btn.active text {
-    fill: #333;
+    fill: #303030;             /* body, main.css:16 */
 }
 
 .tab-auxiliary .radio-avatar-btn.editable,
+.tab-auxiliary .radio-avatar-dot.editable,
 .tab-auxiliary .radio-avatar-row.editable {
     cursor: pointer;
 }
 
 .tab-auxiliary .radio-avatar-unverified-ring {
     fill: none;
-    stroke: #b9770e;
+    stroke: #f57f17;
     stroke-width: 2;
     stroke-dasharray: 4 3;
 }
 
 .tab-auxiliary .radio-avatar-unverified-mark {
-    fill: #b9770e;
+    fill: #f57f17;
     font-weight: bold;
 }
 
@@ -669,16 +535,16 @@
 }
 
 .tab-auxiliary .radio-avatar-callout.unverified .radio-avatar-box {
-    stroke: #b9770e;
+    stroke: #f57f17;
     stroke-dasharray: 6 3;
 }
 
 .tab-auxiliary .radio-avatar-callout.outofrange .radio-avatar-head {
-    fill: #b9770e;
+    fill: #f57f17;
 }
 
 .tab-auxiliary .radio-avatar-callout.nosignal .radio-avatar-head {
-    fill: #c0392b;
+    fill: #cc0000;
 }
 
 .tab-auxiliary .radio-avatar-head-text,
@@ -714,15 +580,15 @@
 }
 
 .tab-auxiliary .radio-avatar-symbol {
-    fill: #444;
+    fill: #555;                /* .input-unit, main.css:2493 */
 }
 
 .tab-auxiliary .radio-avatar-mode {
-    fill: #222;
+    fill: #303030;             /* body, main.css:16 */
 }
 
 .tab-auxiliary .radio-avatar-mode-free {
-    fill: #aaa;
+    fill: #aaa;                /* .lc_disabled, main.css:2239 */
     font-style: italic;
 }
 
@@ -759,21 +625,23 @@
 }
 
 .tab-auxiliary .radio-avatar-note {
-    fill: #555;
+    fill: #555;                /* .input-unit, main.css:2493 */
     font-style: italic;
 }
 
+/* Cell picker on the avatar: frame of .gui_box (main.css:1504-1506), padding of .note_spacer
+   (main.css:1321), outer shadow of main.css:229 */
 .tab-auxiliary .radio-avatar-picker {
     position: absolute;
     z-index: 10;
     display: flex;
     align-items: center;
-    gap: 0.5em;
-    padding: 0.3em 0.5em;
-    background: #fff;
-    border: 1px solid #37a8db;
-    border-radius: 3px;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    gap: 8px;                  /* .content_toolbar > div, main.css:1351 */
+    padding: 5px 7px;
+    background-color: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
 }
 
 /* Tilted shoulder view: visible strip of the stick face and its orientation marks. */
@@ -795,7 +663,7 @@
 
 .tab-auxiliary .radio-avatar-ghost.used ellipse {
     fill: #37a8db;
-    stroke: #3599bc;
+    stroke: #3599bc;           /* onboard_logging.css:275 */
 }
 
 .tab-auxiliary .radio-avatar-ghost.free ellipse {
@@ -803,7 +671,7 @@
 }
 
 .tab-auxiliary .radio-avatar-ghost text {
-    fill: #555;
+    fill: #555;                /* .input-unit, main.css:2493 */
 }
 
 .tab-auxiliary .radio-avatar-stick ellipse {
@@ -818,48 +686,45 @@
     stroke-linecap: round;
 }
 
-/* Radio wizard confirmation dialog (jBox modal, js/radioWizardDialog.js) */
-.radio-wizard-dialog .modal__text {
-    margin: 0.6em 0;
+/* Radio wizard confirmation dialog (jBox modal, js/radioWizardDialog.js): modal__title,
+   modal__text, modal__button(--main) and .note from main.css; spacing of the mixer wizard dialog
+   (mixer.css:145, mixer.css:267). */
+.radio-wizard-dialog .modal__text,
+.radio-wizard-dialog__rows {
+    margin: 10px 0;            /* .wizard-checklist, mixer.css:145 */
 }
 
 .radio-wizard-dialog__rows {
-    margin: 0.6em 0;
-    font-size: 1.3em;
+    font-size: 1.3em;          /* .modal__text, main.css:2355 */
     border-collapse: collapse;
 }
 
 .radio-wizard-dialog__rows th,
 .radio-wizard-dialog__rows td {
-    padding: 0.25em 1em 0.25em 0;
+    padding: 2px 10px 5px 0;   /* .cf_table td main.css:1741-1742, .spacer_box main.css:1557 */
     text-align: left;
 }
 
 .radio-wizard-dialog__rows th {
     font-weight: normal;
-    color: #828885;
+    color: grey;               /* .mode .info, auxiliary.css:84 */
 }
 
 .radio-wizard-dialog__rows td {
     white-space: nowrap;
-    font-family: 'open_sanssemibold', Arial, serif;
+    font-family: 'open_sanssemibold', Arial, serif;   /* main.css:26 */
 }
 
 .radio-wizard-dialog__rows td.radio-wizard-dialog__path {
     white-space: normal;
     overflow-wrap: anywhere;
-    font-size: 0.8em;
-}
-
-.radio-wizard-dialog__warning {
-    color: #e74c3c;
 }
 
 .radio-wizard-dialog__buttons {
     display: flex;
     justify-content: flex-end;
-    gap: 0.6em;
-    margin-top: 1.2em;
+    gap: 10px;                 /* .content_toolbar, main.css:1345 */
+    margin-top: 1em;           /* .wizard-buttons, mixer.css:267 */
 }
 
 .radio-wizard-dialog__buttons .modal__button {

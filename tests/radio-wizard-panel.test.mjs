@@ -357,3 +357,24 @@ describe('EdgeTX export', () => {
         assert.equal(out.fileName, 'model00.yml');
     });
 });
+
+// Model name on the radio = craft name of the FC (MSP_NAME, set in the Servo Wizard's start dialog).
+describe('model name from the craft name', () => {
+    test('craft name goes into the header', () => {
+        const view = buildWizardView({ transmitter: 'horus', stage: 'none' });
+        const out = edgetxExport({ view, rcMap: null, modelName: 'RANGER 2400' });
+        assert.equal(out.modelName, 'RANGER 2400');
+        assert.match(out.yaml, /^ +name: "RANGER 2400"\r?$/m);
+    });
+    test('empty or missing craft name falls back to INAV', () => {
+        const view = buildWizardView({ transmitter: 'horus', stage: 'none' });
+        assert.equal(edgetxExport({ view, rcMap: null, modelName: '  ' }).modelName, 'INAV');
+        assert.equal(edgetxExport({ view, rcMap: null }).modelName, 'INAV');
+    });
+    test('GX12 keeps 10 characters and says so', () => {
+        const view = buildWizardView({ transmitter: 'gx12', stage: 'none' });
+        const out = edgetxExport({ view, rcMap: null, modelName: 'RANGER 2400' });
+        assert.equal(out.modelName, 'RANGER 240');
+        assert.ok(out.findings.some((f) => f.code === 'NAME_ADJUSTED'));
+    });
+});

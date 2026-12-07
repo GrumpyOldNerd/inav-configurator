@@ -11,100 +11,173 @@
                 <input type="checkbox" id="switch-toggle-unused" name="switch-toggle-unused" class="toggle" />
                 <span i18n="auxiliaryToggleUnused"></span>
             </form>
-        </div>
-        <div class="toolbox radio-wizard">
             <form>
                 <input type="checkbox" id="radio-wizard-enabled" class="toggle" />
                 <span i18n="auxiliaryRadioWizard"></span>
             </form>
-            <div class="radio-wizard-options" style="display: none">
-                <label>
-                    <span i18n="auxiliaryRadioWizardTransmitter"></span>
-                    <select id="radio-wizard-transmitter"></select>
-                </label>
-                <div class="radio-wizard-video">
+        </div>
+        <div class="radio-wizard-panel" style="display: none">
+            <div class="gui_box grey">
+                <div class="gui_box_titlebar">
+                    <div class="spacer_box_title" i18n="auxiliaryRadioWizardAvatar"></div>
+                </div>
+                <div class="spacer_box">
+                    <div class="radio-wizard-options">
+                        <label>
+                            <span i18n="auxiliaryRadioWizardTransmitter"></span>
+                            <select id="radio-wizard-transmitter"></select>
+                        </label>
+                        <label class="radio-wizard-template-only">
+                            <span i18n="auxiliaryRadioWizardModel"></span>
+                            <select id="radio-wizard-model"></select>
+                        </label>
+                        <label>
+                            <span i18n="auxiliaryRadioWizardStage"></span>
+                            <select id="radio-wizard-stage"></select>
+                        </label>
+                        <label>
+                            <input type="checkbox" id="radio-wizard-voice" class="togglemedium" />
+                            <span i18n="auxiliaryRadioWizardVoice"></span>
+                        </label>
+                    </div>
+                    <div class="note radio-wizard-no-template" style="display: none">
+                        <div class="note_spacer">
+                            <p i18n="auxiliaryRadioWizardNoTemplate"></p>
+                        </div>
+                    </div>
+                    <div class="note radio-wizard-template-only">
+                        <div class="note_spacer">
+                            <p i18n="auxiliaryRadioWizardAvatarHint"></p>
+                        </div>
+                    </div>
+                    <div class="radio-wizard-avatar"></div>
+                    <div class="radio-wizard-actions radio-wizard-template-only">
+                        <div class="btn default_btn narrow">
+                            <a href="#" class="radio-wizard-reset" i18n="auxiliaryRadioWizardReset"></a>
+                        </div>
+                    </div>
+                    <a href="#" class="radio-wizard-expand radio-wizard-template-only" data-expand="assignment"><span class="radio-wizard-expand-arrow">▶ </span><span i18n="auxiliaryRadioWizardAssignmentTable"></span></a>
+                    <div class="radio-wizard-expandable radio-wizard-template-only" data-expand="assignment" style="display: none">
+                        <table class="radio-wizard-assignment">
+                            <thead>
+                                <tr>
+                                    <th i18n="auxiliaryRadioWizardChannel"></th>
+                                    <th i18n="auxiliaryRadioWizardSwitch"></th>
+                                    <th i18n="auxiliaryRadioWizardType"></th>
+                                    <th class="radio-wizard-positions" i18n="auxiliaryRadioWizardPositions"></th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="gui_box grey">
+                <div class="gui_box_titlebar">
+                    <div class="spacer_box_title" i18n="auxiliaryRadioWizardPreview"></div>
+                </div>
+                <div class="spacer_box">
+                    <ul class="radio-wizard-findings radio-wizard-main-errors"></ul>
+                    <div class="radio-wizard-actions">
+                        <div class="btn default_btn narrow">
+                            <a href="#" class="radio-wizard-apply" i18n="auxiliaryRadioWizardApply"></a>
+                        </div>
+                    </div>
+                    <a href="#" class="radio-wizard-expand" data-expand="findings"><span class="radio-wizard-expand-arrow">▶ </span><span class="radio-wizard-findings-label"></span></a>
+                    <div class="radio-wizard-expandable" data-expand="findings" style="display: none">
+                        <ul class="radio-wizard-findings radio-wizard-main-findings"></ul>
+                    </div>
+                    <a href="#" class="radio-wizard-expand radio-wizard-template-only" data-expand="ranges"><span class="radio-wizard-expand-arrow">▶ </span><span i18n="auxiliaryRadioWizardRangesTable"></span></a>
+                    <div class="radio-wizard-expandable radio-wizard-template-only" data-expand="ranges" style="display: none">
+                        <table class="radio-wizard-preview">
+                            <thead>
+                                <tr>
+                                    <th i18n="auxiliaryRadioWizardPreviewMode"></th>
+                                    <th i18n="auxiliaryRadioWizardChannel"></th>
+                                    <th i18n="auxiliaryRadioWizardSwitch"></th>
+                                    <th i18n="auxiliaryRadioWizardPreviewRange"></th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="gui_box grey radio-wizard-video">
+                <div class="gui_box_titlebar">
+                    <div class="spacer_box_title" i18n="auxiliaryRadioWizardVideoSystem"></div>
+                </div>
+                <div class="spacer_box">
                     <label>
-                        <span i18n="auxiliaryRadioWizardVideoSystem"></span>
                         <select id="radio-wizard-video-system"></select>
                     </label>
-                    <p class="radio-wizard-ports-hint" i18n="auxiliaryRadioWizardPortsHint" style="display: none"></p>
+                    <p class="radio-wizard-ports-hint note note_spacer" i18n="auxiliaryRadioWizardPortsHint" style="display: none"></p>
                     <p class="radio-wizard-video-status"></p>
                     <div class="radio-wizard-actions">
-                        <a href="#" class="radio-wizard-video-write regular-button" i18n="auxiliaryRadioWizardVideoWrite" style="display: none"></a>
+                        <div class="btn default_btn narrow">
+                            <a href="#" class="radio-wizard-video-write" i18n="auxiliaryRadioWizardVideoWrite" style="display: none"></a>
+                        </div>
                     </div>
                     <ul class="radio-wizard-video-locks"></ul>
                 </div>
-                <label>
-                    <input type="checkbox" id="radio-wizard-voice" class="togglemedium" />
-                    <span i18n="auxiliaryRadioWizardVoice"></span>
-                </label>
-                <label>
-                    <span i18n="auxiliaryRadioWizardStage"></span>
-                    <select id="radio-wizard-stage"></select>
-                </label>
             </div>
-            <div class="radio-wizard-panel" style="display: none">
-                <p class="radio-wizard-note" i18n="auxiliaryRadioWizardOverridesNote"></p>
-                <p class="radio-wizard-heading" i18n="auxiliaryRadioWizardAvatar"></p>
-                <p class="radio-wizard-note" i18n="auxiliaryRadioWizardAvatarHint"></p>
-                <div class="radio-wizard-avatar"></div>
-                <table class="radio-wizard-assignment">
-                    <thead>
-                        <tr>
-                            <th i18n="auxiliaryRadioWizardChannel"></th>
-                            <th i18n="auxiliaryRadioWizardSwitch"></th>
-                            <th i18n="auxiliaryRadioWizardType"></th>
-                            <th class="radio-wizard-positions" i18n="auxiliaryRadioWizardPositions"></th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-                <div class="radio-wizard-actions">
-                    <a href="#" class="radio-wizard-reset regular-button" i18n="auxiliaryRadioWizardReset"></a>
+            <div class="gui_box grey">
+                <div class="gui_box_titlebar">
+                    <div class="spacer_box_title" i18n="auxiliaryRadioWizardEdgetx"></div>
                 </div>
-                <p class="radio-wizard-heading" i18n="auxiliaryRadioWizardFindings"></p>
-                <ul class="radio-wizard-findings radio-wizard-main-findings"></ul>
-                <p class="radio-wizard-heading" i18n="auxiliaryRadioWizardPreview"></p>
-                <table class="radio-wizard-preview">
-                    <thead>
-                        <tr>
-                            <th i18n="auxiliaryRadioWizardPreviewMode"></th>
-                            <th i18n="auxiliaryRadioWizardChannel"></th>
-                            <th i18n="auxiliaryRadioWizardSwitch"></th>
-                            <th i18n="auxiliaryRadioWizardPreviewRange"></th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-                <div class="radio-wizard-actions">
-                    <a href="#" class="radio-wizard-apply regular-button" i18n="auxiliaryRadioWizardApply"></a>
-                    <span class="radio-wizard-apply-locked" i18n="auxiliaryRadioWizardApplyLocked"></span>
-                </div>
-                <p class="radio-wizard-heading" i18n="auxiliaryRadioWizardEdgetx"></p>
-                <div class="radio-wizard-actions">
-                    <a href="#" class="radio-wizard-edgetx regular-button" i18n="auxiliaryRadioWizardSaveEdgetx"></a>
-                    <span class="radio-wizard-edgetx-locked" i18n="auxiliaryRadioWizardEdgetxLocked"></span>
-                </div>
-                <p class="radio-wizard-edgetx-path"></p>
-                <ul class="radio-wizard-findings radio-wizard-edgetx-findings"></ul>
-                <div class="radio-wizard-sd">
-                    <p class="radio-wizard-heading" i18n="auxiliaryRadioWizardSd"></p>
-                    <p class="radio-wizard-note" i18n="auxiliaryRadioWizardSdNote"></p>
+                <div class="spacer_box">
+                    <ul class="radio-wizard-findings radio-wizard-edgetx-errors"></ul>
                     <div class="radio-wizard-actions">
-                        <a href="#" class="radio-wizard-sd-select regular-button" i18n="auxiliaryRadioWizardSdSelect"></a>
-                        <a href="#" class="radio-wizard-sd-search regular-button" i18n="auxiliaryRadioWizardSdSearch"></a>
-                        <a href="#" class="radio-wizard-sd-eject regular-button" i18n="auxiliaryRadioWizardSdEject" style="display: none"></a>
+                        <div class="btn default_btn narrow">
+                            <a href="#" class="radio-wizard-edgetx" i18n="auxiliaryRadioWizardSaveEdgetx"></a>
+                        </div>
+                        <span class="radio-wizard-edgetx-locked" i18n="auxiliaryRadioWizardEdgetxLocked"></span>
                     </div>
-                    <ul class="radio-wizard-sd-candidates"></ul>
+                    <a href="#" class="radio-wizard-expand radio-wizard-template-only" data-expand="edgetx"><span class="radio-wizard-expand-arrow">▶ </span><span i18n="auxiliaryRadioWizardDetails"></span></a>
+                    <div class="radio-wizard-expandable radio-wizard-template-only" data-expand="edgetx" style="display: none">
+                        <p class="radio-wizard-edgetx-path"></p>
+                        <ul class="radio-wizard-findings radio-wizard-edgetx-findings"></ul>
+                    </div>
+                </div>
+            </div>
+            <div class="gui_box grey radio-wizard-sd">
+                <div class="gui_box_titlebar">
+                    <div class="spacer_box_title" i18n="auxiliaryRadioWizardSd"></div>
+                </div>
+                <div class="spacer_box">
+                    <div class="radio-wizard-actions">
+                        <div class="btn default_btn narrow">
+                            <a href="#" class="radio-wizard-sd-select" i18n="auxiliaryRadioWizardSdSelect"></a>
+                        </div>
+                        <div class="btn default_btn narrow">
+                            <a href="#" class="radio-wizard-sd-search" i18n="auxiliaryRadioWizardSdSearch"></a>
+                        </div>
+                        <div class="btn default_btn narrow">
+                            <a href="#" class="radio-wizard-sd-eject" i18n="auxiliaryRadioWizardSdEject" style="display: none"></a>
+                        </div>
+                    </div>
+                    <ul class="radio-wizard-actions radio-wizard-sd-candidates"></ul>
                     <p class="radio-wizard-sd-path"></p>
                     <p class="radio-wizard-sd-status"></p>
-                    <ul class="radio-wizard-findings radio-wizard-sd-findings"></ul>
+                    <ul class="radio-wizard-findings radio-wizard-sd-errors"></ul>
                     <div class="radio-wizard-actions">
-                        <a href="#" class="radio-wizard-sd-write regular-button disabled" i18n="auxiliaryRadioWizardSdWrite"></a>
+                        <div class="btn default_btn narrow">
+                            <a href="#" class="radio-wizard-sd-write disabled" i18n="auxiliaryRadioWizardSdWrite"></a>
+                        </div>
                         <span class="radio-wizard-sd-locked"></span>
+                    </div>
+                    <a href="#" class="radio-wizard-expand" data-expand="sd"><span class="radio-wizard-expand-arrow">▶ </span><span i18n="auxiliaryRadioWizardDetails"></span></a>
+                    <div class="radio-wizard-expandable" data-expand="sd" style="display: none">
+                        <div class="note">
+                            <div class="note_spacer">
+                                <p i18n="auxiliaryRadioWizardSdNote"></p>
+                            </div>
+                        </div>
+                        <ul class="radio-wizard-findings radio-wizard-sd-findings"></ul>
                     </div>
                 </div>
             </div>
+            <div class="clear-both"></div>
         </div>
         <table class="modes">
             <tbody>

@@ -2334,20 +2334,35 @@
     "auxiliaryEepromSaved": {
         "message": "EEPROM <span style=\"color: #37a8db\">saved</span>"
     },
-    "auxiliaryGliderSection": {
-        "message": "Glider (Servo Wizard)"
+    "auxiliaryGliderCategory_camber": {
+        "message": "Camber"
+    },
+    "auxiliaryGliderCategory_airBrakes": {
+        "message": "Air Brakes"
+    },
+    "auxiliaryGliderMode_speed": {
+        "message": "SPEED"
+    },
+    "auxiliaryGliderMode_neutral": {
+        "message": "NEUTRAL"
+    },
+    "auxiliaryGliderMode_thermal": {
+        "message": "THERMAL"
+    },
+    "auxiliaryGliderMode_butterfly": {
+        "message": "BUTTERFLY"
+    },
+    "auxiliaryGliderMode_spoilers": {
+        "message": "SPOILERS"
+    },
+    "auxiliaryGliderMode_landAssist": {
+        "message": "LAND ASSIST"
     },
     "auxiliaryGliderCamber": {
         "message": "Camber"
     },
     "auxiliaryGliderButterfly": {
         "message": "Butterfly"
-    },
-    "auxiliaryGliderNote": {
-        "message": "Triggers of the logic conditions the Servo Wizard built for this flight controller. The radio sends one fixed value per switch position, and each value must fall into its zone; the flap positions themselves are set in the Deflection Wizard. Save writes the logic conditions, reads them back and compares them before the EEPROM is written."
-    },
-    "auxiliaryGliderReading": {
-        "message": "Reading the logic conditions from the flight controller…"
     },
     "auxiliaryGliderReadFailed": {
         "message": "Camber / Butterfly: the logic conditions could not be read from the flight controller. Nothing is shown and nothing is written; open the tab again."
@@ -2370,50 +2385,14 @@
     "auxiliaryGliderMismatch_THRESHOLDS": {
         "message": "the thresholds on the flight controller are outside 900 to 2100 or in the wrong order."
     },
-    "auxiliaryGliderZone_thermal": {
-        "message": "Thermal"
-    },
-    "auxiliaryGliderZone_neutral": {
-        "message": "Neutral"
-    },
-    "auxiliaryGliderZone_speed": {
-        "message": "Speed"
-    },
-    "auxiliaryGliderThermalBelow": {
-        "message": "Thermal below"
-    },
-    "auxiliaryGliderSpeedAbove": {
-        "message": "Speed above"
-    },
-    "auxiliaryGliderOn": {
-        "message": "on"
-    },
-    "auxiliaryGliderOff": {
-        "message": "off"
-    },
     "auxiliaryGliderFinding_CHANNEL_MISSING": {
         "message": "choose a channel (auto detect has not found one yet)."
     },
     "auxiliaryGliderFinding_ARM_CHANNEL": {
         "message": "CH$1 also carries ARM. A flap or butterfly switch must never arm or disarm; choose another channel."
     },
-    "auxiliaryGliderFinding_MODE_CHANNEL": {
-        "message": "CH$1 also switches $2."
-    },
-    "auxiliaryGliderFinding_CORE_CHANNEL": {
-        "message": "CH$1 is reserved for the core switches (CH5 ARM, CH6 stabilisation, CH7 RTH); better use CH8 or above."
-    },
-    "auxiliaryGliderFinding_NOT_RECEIVED": {
-        "message": "the receiver does not deliver CH$1 at the moment."
-    },
     "auxiliaryGliderFinding_CAMBER_GAP": {
         "message": "the Neutral zone must be at least $1 µs wide."
-    },
-    "auxiliaryGliderFinding_ZONE_EMPTY_THERMAL": {
-        "message": "the Thermal zone is empty (limit at 900)."
-    },
-    "auxiliaryGliderFinding_ZONE_EMPTY_SPEED": {
-        "message": "the Speed zone is empty (limit at 2100)."
     },
     "auxiliaryGliderFinding_BUTTERFLY_ALL": {
         "message": "the range covers the whole scale, Butterfly would always be on."
@@ -2426,18 +2405,6 @@
     },
     "auxiliaryGliderProblem_NO_FREE_SLOTS": {
         "message": "Camber / Butterfly need $1 free logic condition(s) (the failsafe gate, and two for a Butterfly range in the middle of the scale); the flight controller has $2."
-    },
-    "auxiliaryGliderFailsafeAdd": {
-        "message": "Save adds: Butterfly off in failsafe"
-    },
-    "auxiliaryGliderFailsafeOff": {
-        "message": "Off in failsafe"
-    },
-    "auxiliaryGliderFailsafeAddNeutral": {
-        "message": "Save adds: neutral in failsafe"
-    },
-    "auxiliaryGliderFailsafeNeutral": {
-        "message": "Neutral in failsafe"
     },
     "auxiliaryGliderProblem_BUTTERFLY_ALL": {
         "message": "The Butterfly range covers the whole scale."
@@ -2643,9 +2610,6 @@
     "auxiliaryRadioWizardStage_mission": {
         "message": "Mission"
     },
-    "auxiliaryRadioWizardOverridesNote": {
-        "message": "The core (ARM, RTH, stabilisation switch) is fixed. Your changes to the other cells apply to every stage, so the radio file and the channels stay the same when you change the stage."
-    },
     "auxiliaryRadioWizardChannel": {
         "message": "CH"
     },
@@ -2665,10 +2629,31 @@
         "message": "Reset changes"
     },
     "auxiliaryRadioWizardFindings": {
-        "message": "Findings"
+        "message": "Findings ($1)"
     },
-    "auxiliaryRadioWizardNoFindings": {
-        "message": "No findings."
+    "auxiliaryRadioWizardAssignmentTable": {
+        "message": "Switch table"
+    },
+    "auxiliaryRadioWizardRangesTable": {
+        "message": "Range table"
+    },
+    "auxiliaryRadioWizardDetails": {
+        "message": "Details"
+    },
+    "auxiliaryRadioWizardNoTemplate": {
+        "message": "No template for this transmitter yet."
+    },
+    "auxiliaryRadioWizardModel": {
+        "message": "Model"
+    },
+    "auxiliaryRadioWizardModel_assignment": {
+        "message": "Your assignment"
+    },
+    "auxiliaryRadioWizardModel_maidenTuning": {
+        "message": "Maiden & Tuning preset"
+    },
+    "auxiliaryRadioWizardModel_flightNav": {
+        "message": "Flight & Navigation preset"
     },
     "auxiliaryRadioWizardLevel_error": {
         "message": "Error"
@@ -2703,9 +2688,6 @@
     "auxiliaryRadioWizardApply": {
         "message": "Apply to Modes"
     },
-    "auxiliaryRadioWizardApplyLocked": {
-        "message": "Locked while an error is listed."
-    },
     "auxiliaryRadioWizardApplyConfirm": {
         "message": "Replace all $1 mode ranges shown in this tab with the $2 ranges of the wizard? Nothing is sent to the flight controller until you press Save."
     },
@@ -2723,6 +2705,12 @@
     },
     "auxiliaryRadioWizardEdgetxPath": {
         "message": "Copy the file to $1 on the radio's SD card (stick order $2). A file of that name on the card would be replaced, so check that it is free."
+    },
+    "auxiliaryRadioWizardServoChannel": {
+        "message": "CH$1 also moves a servo: the mode switch would move that surface."
+    },
+    "auxiliaryRadioWizardServoRulesUnread": {
+        "message": "The servo mixer rules could not be read, so the preset cannot keep their channels free."
     },
     "auxiliaryRadioWizardRcMapDefault": {
         "message": "Stick order of the flight controller unknown; the model uses $1."
@@ -3001,7 +2989,7 @@
         "message": "Transmitter"
     },
     "auxiliaryRadioWizardAvatarHint": {
-        "message": "Live from the flight controller: the highlighted row is the position of each switch, its mode is light blue when active and dark blue when only in range. Click a position to change its mode; positions with a lock are the fixed core. Switch positions are estimates, check them against your radio."
+        "message": "Click a position to choose its mode. Positions with a lock are the fixed core: ARM, RTH and the stabilisation switch."
     },
     "auxiliaryRadioWizardAvatarFront": {
         "message": "Front"

@@ -155,7 +155,7 @@ export function nextModelPath(board, existingFiles = []) {
     }
 }
 
-function parseRcmap(rcmap) {
+export function parseRcmap(rcmap) {
     const map = String(rcmap).toUpperCase();
     if (map.length !== 4 || [...'AETR'].some((c) => !map.includes(c))) {
         throw new Error(`rcmap "${rcmap}" must be a permutation of AETR`);
@@ -163,7 +163,7 @@ function parseRcmap(rcmap) {
     return [...map];
 }
 
-function cleanName(raw, max, what, findings) {
+export function cleanName(raw, max, what, findings) {
     const text = String(raw);
     let name = text.replace(NAME_CHARS, '_');
     if (name.length > max) name = name.slice(0, max);
@@ -171,6 +171,25 @@ function cleanName(raw, max, what, findings) {
         findings.push({ level: 'warn', code: 'NAME_ADJUSTED', text: `${what} "${text}" stored as "${name}" (max ${max} characters, letters/digits/space/_.+#-)` });
     }
     return name;
+}
+
+// customSwitches / cfsGroupOn block of a board with custom function switches (GX12), [] otherwise.
+// Keys and enums: struct_customSwitch gx12:824-836 (key = default switch name via
+// cfs_idx_write, yaml_datastructs_funcs.cpp:2734-2741; written as "<name>:" by
+// yaml_tree_walker.cpp:606-620), enum_SwitchConfig gx12:92-100, enum_fsStartPositionType
+// gx12:104-108, struct_RGBLedColor gx12:289-294, struct_cfsGroupOn funcs.cpp:2743-2747.
+// offColor (0,0,0), state 0 and the Lua overrides 0 are the zero default and left out.
+export function customSwitchesLines(def) {
+    if (!def.customSwitches) return [];
+    const I2 = INDENT + INDENT;
+    const lines = ['customSwitches:'];
+    def.customSwitches.forEach((c) => {
+        lines.push(`${INDENT}${c.sw}:`, `${I2}type: ${c.type}`, `${I2}group: ${c.group}`, `${I2}start: ${c.start}`,
+            `${I2}onColor:`, `${I2}${INDENT}r: ${c.onColor[0]}`, `${I2}${INDENT}g: ${c.onColor[1]}`, `${I2}${INDENT}b: ${c.onColor[2]}`);
+    });
+    lines.push('cfsGroupOn:');
+    def.cfsGroupsAlwaysOn.forEach((g) => lines.push(`${INDENT}${g}:`, `${I2}v: 1`));
+    return lines;
 }
 
 // Readable channel names: the core roles by name, every other switch by its own name.
@@ -254,21 +273,7 @@ export function generateEdgetxModel({
         const chName = cleanName(c.name, def.channelNameMax, `CH${c.channel} name`, findings);
         lines.push(`${INDENT}${c.channel - 1}:`, `${INDENT}${INDENT}name: "${chName}"`);
     });
-    // Keys and enums: struct_customSwitch gx12:824-836 (key = default switch name via
-    // cfs_idx_write, yaml_datastructs_funcs.cpp:2734-2741; written as "<name>:" by
-    // yaml_tree_walker.cpp:606-620), enum_SwitchConfig gx12:92-100, enum_fsStartPositionType
-    // gx12:104-108, struct_RGBLedColor gx12:289-294, struct_cfsGroupOn funcs.cpp:2743-2747.
-    // offColor (0,0,0), state 0 and the Lua overrides 0 are the zero default and left out.
-    if (def.customSwitches) {
-        const I2 = INDENT + INDENT;
-        lines.push('customSwitches:');
-        def.customSwitches.forEach((c) => {
-            lines.push(`${INDENT}${c.sw}:`, `${I2}type: ${c.type}`, `${I2}group: ${c.group}`, `${I2}start: ${c.start}`,
-                `${I2}onColor:`, `${I2}${INDENT}r: ${c.onColor[0]}`, `${I2}${INDENT}g: ${c.onColor[1]}`, `${I2}${INDENT}b: ${c.onColor[2]}`);
-        });
-        lines.push('cfsGroupOn:');
-        def.cfsGroupsAlwaysOn.forEach((g) => lines.push(`${INDENT}${g}:`, `${I2}v: 1`));
-    }
+    lines.push(...customSwitchesLines(def));
 
     findings.push({ level: 'warn', code: 'MODULE_NOT_SET', text: 'No RF module settings in the file: the model transmits nothing until the module is set up (copy it from an existing model or set it on the radio)' });
 
@@ -279,5 +284,5 @@ export function generateEdgetxModel({
         findings.push({ level: 'error', code: 'NO_FREE_SLOT', text: e.message });
     }
 
-    return { path, yaml: lines.join(EOL) + EOL, findings };
+    return { path, yaml: lines.join(EOL) + EOL, findings, name };
 }

@@ -15,17 +15,21 @@ import interval from './../js/intervals';
 import store from './../js/store';
 import CONFIGURATOR from './../js/data_storage';
 import { videoSystemChoices, needsMspDisplayPort, hasMspDisplayPort, hasLegacyDjiPort } from './../js/osdVideoSystems';
-import { RADIO_WIZARD_STORE_KEY, RADIO_WIZARD_TRANSMITTERS, normalizeWizardState, pickVideoSystem } from './../js/radioWizard';
+import {
+    RADIO_WIZARD_STORE_KEY, RADIO_WIZARD_EXPANDED_STORE_KEY, normalizeWizardState, normalizeWizardExpanded, pickVideoSystem,
+    RADIO_WIZARD_MODEL_STORE_KEY, RADIO_WIZARD_MODELS, normalizeWizardModel, wizardModelPreset,
+} from './../js/radioWizard';
 import {
     VIDEO_SYSTEM_SETTING, VIDEO_SYSTEM_NEEDS_REBOOT, isArmed, compareVideoSystem, encodeVideoSystem,
     videoSystemLocks, modeRangesChanged, createVideoSystemWriter,
 } from './../js/radioWizardVideo';
-import { STAGES, TEMPLATES, PROFILES, EDGETX_BOARDS, DEFAULT_MODEL_NAME } from './../js/radioSetup/index.js';
+import { STAGES, TEMPLATES, PROFILES, EDGETX_BOARDS, RADIOS, radioTemplateId, PRESET_STAGE } from './../js/radioSetup/index.js';
 import { parseRadioYaml, compareRadioWithTemplate, sdWritePlan, modelPlacement } from './../js/radioSetup/radioSd.js';
 import {
     RADIO_WIZARD_SETUP_STORE_KEY, normalizeWizardSetup, setCellOverride, cellChoices,
-    buildWizardView, planApply, edgetxExport,
+    buildWizardView, planApply, edgetxExport, presetExport,
 } from './../js/radioWizardPanel';
+import { presetAvatarView, presetUsedSwitches, servoRuleRcChannels, servoChannelConflicts } from './../js/radioWizardPreset';
 import { buildAvatarModel, avatarPickTarget, createAvatarLive, AVATAR_FACES, LIVE_NO_SIGNAL, LIVE_OUT_OF_RANGE } from './../js/radioAvatar';
 import { renderAvatarSvg } from './../js/radioAvatarSvg';
 import dialog from './../js/dialog';
@@ -34,6 +38,7 @@ import {
     SERVO_WIZARD_BUILDS_KEY, MAX_LOGIC_CONDITIONS, TRIGGER_MIN, TRIGGER_MAX, TRIGGER_STEP, CAMBER_MIN_GAP,
     BUTTERFLY_MIN_WIDTH, FIRST_AUX_CHANNEL, fcStoreKey, rolesFromStore, readTriggers, camberZone, butterflyActive,
     validateTriggers, planTriggerWrites, sameReading, encodeLogicConditionWrite, runTriggerSave, withTimeout,
+    CAMBER_BOXES, CAMBER_BOX_HANDLES, camberBoxRanges, moveCamberLimit, liveState,
 } from './../js/gliderTriggers';
 
 
@@ -347,7 +352,8 @@ auxiliaryTab.initialize = function (callback) {
 
             var uniqueModes = [];
 
-            $('.tab-auxiliary .modes .mode').each(function () {
+            // .glider-mode: Camber / Air Brakes boxes (logic conditions, saved by runGliderSave), no modes
+            $('.tab-auxiliary .modes .mode:not(.glider-mode)').each(function () {
                 var modeElement = $(this);
                 var modeId = modeElement.data('id');
                 $(modeElement).find('.range').each(function() {
@@ -465,8 +471,10 @@ auxiliaryTab.initialize = function (callback) {
                 const modeActive = FC.isModeBitSet(modeElement.data('origId'));
 
                 // Before the unused-mode skip: the FC forces MANUAL on a fixed wing while sensors calibrate, range or not
+                // modeElement directly: a lookup by position among all '.mode .name' would be shifted
+                // by the Camber / Air Brakes boxes placed between the sections
                 if (modeActive) {
-                    $('.mode .name').eq(modeElement.data('index')).data('modeElement').addClass('on').removeClass('inRange').removeClass('off');
+                    modeElement.addClass('on').removeClass('inRange').removeClass('off');
 
                     if (acroFail.has(modeElement.data('modeName'))) {
                         acroEnabled = false;
@@ -487,14 +495,14 @@ auxiliaryTab.initialize = function (callback) {
                 }
 
                 if (isRangeSelected(modeElement, auxChannelCount)) {
-                    $('.mode .name').eq(modeElement.data('index')).data('modeElement').removeClass('on').addClass('inRange').removeClass('off');
+                    modeElement.removeClass('on').addClass('inRange').removeClass('off');
 
                     if (acroFail.has(modeElement.data('modeName'))) {
                         acroEnabled = false;
                     }
                 } else {
                     // If not, it is shown as disabled.
-                    $('.mode .name').eq(modeElement.data('index')).data('modeElement').removeClass('on').removeClass('inRange').addClass('off');
+                    modeElement.removeClass('on').removeClass('inRange').addClass('off');
                 }
             }
 
@@ -593,6 +601,9 @@ auxiliaryTab.initialize = function (callback) {
 // js/radioWizardVideo.js.
 let radioWizardState = null;
 let radioWizardSetup = null;
+let radioWizardExpanded = null;
+// 'assignment' or a preset key (js/radioWizard.js RADIO_WIZARD_MODELS).
+let radioWizardModel = null;
 let radioWizardTab = null;
 // Live state of the avatar; bound to the drawn model, detached while the panel is hidden or the
 // tab is left, so the 50 ms MSP_RC tick of the tab then touches nothing.
@@ -641,17 +652,82 @@ function saveRadioWizardSetup() {
     store.set(RADIO_WIZARD_SETUP_STORE_KEY, radioWizardSetup);
 }
 
+// TEMPLATES key of the chosen transmitter; null = a row of the dropdown without a template yet
+// (no avatar, nothing to apply, save or write). Overrides are kept per template, so rows sharing
+// one (X10 and TX16S) share them.
+function radioWizardTemplateId() {
+    return radioWizardState ? radioTemplateId(radioWizardState.transmitter) : null;
+}
+
+// Fold-out parts (js/radioWizard.js RADIO_WIZARD_EXPANDABLE): toggle arrow as in the API reference
+// of the JavaScript Programming tab (tabs/javascript_programming.html, .js "API Reference toggle"),
+// parts of a template hidden while the transmitter has none. animate: slide as that toggle does.
+function showRadioWizardExpanded(animate) {
+    const hasTemplate = radioWizardTemplateId() !== null;
+    $('.tab-auxiliary .radio-wizard-template-only').not('.radio-wizard-expandable').toggle(hasTemplate);
+    $('.tab-auxiliary .radio-wizard-expand').each(function () {
+        const open = radioWizardExpanded[$(this).data('expand')] === true;
+        $(this).find('.radio-wizard-expand-arrow').text(open ? '▼ ' : '▶ ');
+    });
+    $('.tab-auxiliary .radio-wizard-expandable').each(function () {
+        const $part = $(this);
+        const show = radioWizardExpanded[$part.data('expand')] === true
+            && (hasTemplate || !$part.hasClass('radio-wizard-template-only'));
+        // Own display, not :visible, so a part keeps its state while the whole panel is hidden.
+        if (show === ($part.css('display') !== 'none')) {
+            return;
+        }
+        if (animate) {
+            $part.stop(true, true)[show ? 'slideDown' : 'slideUp']();
+        } else {
+            $part.toggle(show);
+        }
+    });
+}
+
 // tab: { addRangeToMode, knownIds (box ids with a row), auxChannelCount } from process_html().
+// RC channels of the FC's servo mixer rules, null until they are read (a preset then stays locked)
+let radioWizardServoChannels = null;
+
+function loadRadioWizardServoChannels() {
+    radioWizardServoChannels = null;
+    mspHelper.loadServoMixRules(function () {
+        radioWizardServoChannels = servoRuleRcChannels(FC.SERVO_RULES.get().map(function (rule) {
+            return { used: rule.isUsed(), input: Number(rule.getInput()) };
+        }));
+        renderRadioWizard();
+    });
+}
+
+// Servo rule channels plus the Camber / Butterfly trigger channels (logic conditions, no servo rule)
+function radioWizardReservedChannels() {
+    const triggers = glider.channel ? [glider.channel.camber, glider.channel.butterfly]
+        .filter(function (aux) { return aux >= 0; })
+        .map(function (aux) { return aux + FIRST_AUX_CHANNEL; }) : [];
+    return (radioWizardServoChannels || []).concat(triggers);
+}
+
+function radioWizardServoConflictFindings(ranges) {
+    return servoChannelConflicts(ranges, radioWizardReservedChannels()).map(function (ch) {
+        return {
+            level: 'warn', code: 'SERVO_CHANNEL', text: 'CH' + ch + ' also moves a servo',
+            i18n: { key: 'auxiliaryRadioWizardServoChannel', params: [String(ch)] },
+        };
+    });
+}
+
 function initRadioWizard(tab) {
     radioWizardTab = tab;
     radioWizardShown = true;
     radioWizardState = normalizeWizardState(store.get(RADIO_WIZARD_STORE_KEY, null));
     radioWizardSetup = normalizeWizardSetup(store.get(RADIO_WIZARD_SETUP_STORE_KEY, null));
+    radioWizardExpanded = normalizeWizardExpanded(store.get(RADIO_WIZARD_EXPANDED_STORE_KEY, null));
+    radioWizardModel = normalizeWizardModel(store.get(RADIO_WIZARD_MODEL_STORE_KEY, null));
     radioWizardVideo = null;
     let fcDataLoaded = false;
 
     const $transmitter = $('#radio-wizard-transmitter');
-    RADIO_WIZARD_TRANSMITTERS.forEach(function (tx) {
+    RADIOS.forEach(function (tx) {
         $transmitter.append($('<option>').val(tx.id).text(tx.label));
     });
     $transmitter.val(radioWizardState.transmitter).on('change', function () {
@@ -670,6 +746,16 @@ function initRadioWizard(tab) {
         renderRadioWizard();
     });
 
+    const $model = $('#radio-wizard-model');
+    RADIO_WIZARD_MODELS.forEach(function (model) {
+        $model.append($('<option>').val(model).text(i18n.getMessage('auxiliaryRadioWizardModel_' + model)));
+    });
+    $model.val(radioWizardModel).on('change', function () {
+        radioWizardModel = normalizeWizardModel($(this).val());
+        store.set(RADIO_WIZARD_MODEL_STORE_KEY, radioWizardModel);
+        renderRadioWizard();
+    });
+
     $('.tab-auxiliary .radio-wizard-assignment').on('change', 'select', function () {
         setRadioWizardCell($(this).data('sw'), $(this).data('pos'), $(this).val());
     });
@@ -677,7 +763,7 @@ function initRadioWizard(tab) {
     // A click on a position of the avatar opens the same choice as the table cell; locked core
     // cells have no .editable class and avatarPickTarget refuses them as well.
     $('.tab-auxiliary .radio-wizard-avatar')
-        .on('click', '.radio-avatar-row.editable, .radio-avatar-btn.editable', function (e) {
+        .on('click', '.radio-avatar-row.editable, .radio-avatar-btn.editable, .radio-avatar-dot.editable', function (e) {
             openRadioWizardAvatarPicker($(this), e);
         })
         .on('change', '.radio-avatar-picker select', function () {
@@ -694,10 +780,23 @@ function initRadioWizard(tab) {
 
     $('.tab-auxiliary .radio-wizard-reset').on('click', function (e) {
         e.preventDefault();
-        radioWizardSetup.overrides[radioWizardState.transmitter] = {};
+        const templateId = radioWizardTemplateId();
+        if (!templateId) {
+            return;
+        }
+        radioWizardSetup.overrides[templateId] = {};
         saveRadioWizardSetup();
         renderRadioWizard();
     });
+
+    $('.tab-auxiliary .radio-wizard-expand').on('click', function (e) {
+        e.preventDefault();
+        const key = $(this).data('expand');
+        radioWizardExpanded[key] = !radioWizardExpanded[key];
+        store.set(RADIO_WIZARD_EXPANDED_STORE_KEY, radioWizardExpanded);
+        showRadioWizardExpanded(true);
+    });
+    showRadioWizardExpanded(false);
 
     $('.tab-auxiliary .radio-wizard-apply').on('click', function (e) {
         e.preventDefault();
@@ -739,6 +838,7 @@ function initRadioWizard(tab) {
     $('#radio-wizard-voice').prop('checked', radioWizardState.voice).on('change', function () {
         radioWizardState.voice = $(this).prop('checked');
         saveRadioWizardState();
+        renderRadioWizard(); // the preset models announce the flight modes when it is on
     });
 
     $('#radio-wizard-video-system').on('change', function () {
@@ -755,7 +855,7 @@ function initRadioWizard(tab) {
     $('.tab-auxiliary .radio-wizard-video').on('mouseenter', renderRadioWizardVideo);
 
     const showOptions = function () {
-        $('.tab-auxiliary .radio-wizard-options, .tab-auxiliary .radio-wizard-panel').toggle(radioWizardState.enabled);
+        $('.tab-auxiliary .radio-wizard-panel').toggle(radioWizardState.enabled);
         if (radioWizardState.enabled) {
             renderRadioWizard();
         } else {
@@ -766,6 +866,8 @@ function initRadioWizard(tab) {
             fcDataLoaded = true;
             // The stick order is only read, for the channel order of the EdgeTX model.
             mspHelper.loadRcMap(renderRadioWizard);
+            // Read only: their RC channels are not for mode switches.
+            loadRadioWizardServoChannels();
             loadRadioWizardVideoSystems();
             // The remembered card is checked again on every opening; without one, look for cards.
             // The browser build (js/browser/platform.js) has no SD card access: section hidden.
@@ -827,7 +929,7 @@ function showRadioWizardNoVideo(reasonKey) {
     $('.tab-auxiliary .radio-wizard-video label, .tab-auxiliary .radio-wizard-ports-hint').hide();
     $('.tab-auxiliary .radio-wizard-video-write').hide();
     $('.tab-auxiliary .radio-wizard-video-locks').empty();
-    $('.tab-auxiliary .radio-wizard-video-status').removeClass('radio-wizard-video-differs').text(radioWizardPlainMessage(reasonKey));
+    $('.tab-auxiliary .radio-wizard-video-status').removeClass('radio-wizard-video-differs note note_spacer').text(radioWizardPlainMessage(reasonKey));
 }
 
 function fillRadioWizardVideoSystems(choices, fcType) {
@@ -850,7 +952,7 @@ function fillRadioWizardVideoSystems(choices, fcType) {
 // Mode ranges as the sliders show them, read the same way as the tab's Save does.
 function radioWizardSliderRanges() {
     const ranges = [];
-    $('.tab-auxiliary .modes .mode').each(function () {
+    $('.tab-auxiliary .modes .mode:not(.glider-mode)').each(function () {
         const modeId = $(this).data('id');
         $(this).find('.range').each(function () {
             const values = $(this).find('.channel-slider')[0].noUiSlider.get(true);
@@ -903,9 +1005,9 @@ function renderRadioWizardVideo() {
     const fcLabel = radioWizardFcVideoLabel(comparison);
     const $status = $('.tab-auxiliary .radio-wizard-video-status');
     if (comparison.inSync) {
-        $status.removeClass('radio-wizard-video-differs').text(radioWizardPlainMessage('auxiliaryRadioWizardVideoInSync', [fcLabel]));
+        $status.removeClass('radio-wizard-video-differs note note_spacer').text(radioWizardPlainMessage('auxiliaryRadioWizardVideoInSync', [fcLabel]));
     } else {
-        $status.addClass('radio-wizard-video-differs').text(radioWizardPlainMessage('auxiliaryRadioWizardVideoDiffers',
+        $status.addClass('radio-wizard-video-differs note note_spacer').text(radioWizardPlainMessage('auxiliaryRadioWizardVideoDiffers',
             [fcLabel, comparison.wizardName || '-']));
     }
     $('.tab-auxiliary .radio-wizard-video-write').toggle(!comparison.inSync).toggleClass('disabled', locks.length > 0);
@@ -1010,43 +1112,119 @@ function radioWizardFindingText(finding) {
     return i18n.getMessage('auxiliaryRadioWizardLevel_' + finding.level) + ': ' + (text || finding.text);
 }
 
+// Look of the Configurator's own notices: warnings and notes in the .note box, errors in the error
+// colour of the Setup tab (src/css/tabs/auxiliary.css).
+function radioWizardLevelClass(level) {
+    return 'radio-wizard-finding-' + level + (level === 'error' ? '' : ' note note_spacer');
+}
+
 function fillRadioWizardFindings($list, findings) {
     $list.empty();
     findings.forEach(function (finding) {
-        $list.append($('<li>').addClass('radio-wizard-finding-' + finding.level).text(radioWizardFindingText(finding)));
+        $list.append($('<li>').addClass(radioWizardLevelClass(finding.level)).text(radioWizardFindingText(finding)));
     });
 }
 
-// Current view, apply plan and EdgeTX export; recomputed on every change, sends nothing.
+// Errors (they lock a button) always in sight, warnings and notes in the fold-out list.
+// Returns the number of folded findings.
+function fillRadioWizardFindingsSplit($errors, $rest, findings) {
+    const rest = findings.filter(function (finding) { return finding.level !== 'error'; });
+    fillRadioWizardFindings($errors, findings.filter(function (finding) { return finding.level === 'error'; }));
+    fillRadioWizardFindings($rest, rest);
+    return rest.length;
+}
+
+// Everything the panel shows and writes, for the chosen model; recomputed on every change, sends
+// nothing. null for a transmitter without a template.
+//   view:          rows/cells for the avatar and the switch table (a preset: its stage without your
+//                  changes, with the channels the preset feeds; shown only)
+//   plan:          planApply() of the model's ranges (what "Apply to Modes" puts into the sliders)
+//   ranges:        preview of those ranges
+//   edgetx:        the radio file of the SAME model (save and SD card write)
+//   findings:      findings of the model and the plan; usedSwitches: switches the model uses
+// One source for the FC ranges and the radio file, so the two can never come from different models.
 function radioWizardCompute() {
-    const tx = radioWizardState.transmitter;
-    const overrides = radioWizardSetup.overrides[tx] || {};
-    const view = buildWizardView({ transmitter: tx, stage: radioWizardSetup.stage, overrides: overrides });
-    const plan = planApply({
-        view: view,
+    const tx = radioWizardTemplateId();
+    if (!tx) {
+        return null;
+    }
+    const applyInput = {
         knownIds: radioWizardTab.knownIds,
         currentModeRanges: FC.MODE_RANGES,
         auxChannelCount: radioWizardTab.auxChannelCount,
         slotCount: FC.MODE_RANGES.length,
-    });
+    };
     // With a radio SD card the file name/slot comes from the card's real MODELS/ listing.
     const existingFiles = radioWizardSd.info && radioWizardSd.info.ok ? radioWizardSd.info.modelFiles : [];
-    const edgetx = edgetxExport({ view: view, overrides: overrides, rcMap: FC.RC_MAP, existingFiles: existingFiles });
-    return { view: view, plan: plan, edgetx: edgetx };
+    // Model name on the radio = craft name of the FC (MSP_NAME), like the Servo Wizard's start dialog sets it.
+    const modelName = FC.CONFIG && FC.CONFIG.name;
+    const preset = wizardModelPreset(radioWizardModel);
+    if (preset) {
+        const exported = presetExport({
+            transmitter: tx, preset: preset, reservedChannels: radioWizardReservedChannels(), voice: radioWizardState.voice,
+            rcMap: FC.RC_MAP, existingFiles: existingFiles, modelName: modelName,
+        });
+        if (radioWizardServoChannels === null) {
+            // Servo rules not read: a preset could take a servo channel, so nothing may be written yet.
+            exported.ok = false;
+            exported.hasErrors = true;
+            exported.findings = exported.findings.concat({
+                level: 'error', code: 'SERVO_RULES_UNREAD', text: 'Servo mixer rules not read',
+                i18n: { key: 'auxiliaryRadioWizardServoRulesUnread' },
+            });
+        }
+        const servoFindings = radioWizardServoConflictFindings(exported.ranges);
+        const plan = planApply(Object.assign({ view: exported }, applyInput));
+        const view = presetAvatarView(buildWizardView({ transmitter: tx, stage: PRESET_STAGE[preset] }), exported.channels);
+        return {
+            view: view,
+            plan: plan,
+            ranges: exported.ranges,
+            edgetx: exported,
+            findings: exported.findings.concat(servoFindings, plan.findings),
+            usedSwitches: presetUsedSwitches(tx, exported.channels),
+            preset: preset,
+        };
+    }
+    const overrides = radioWizardSetup.overrides[tx] || {};
+    const view = buildWizardView({ transmitter: tx, stage: radioWizardSetup.stage, overrides: overrides });
+    const plan = planApply(Object.assign({ view: view }, applyInput));
+    const edgetx = edgetxExport({ view: view, overrides: overrides, rcMap: FC.RC_MAP, existingFiles: existingFiles, modelName: modelName });
+    return {
+        view: view,
+        plan: plan,
+        ranges: view.ranges,
+        edgetx: edgetx,
+        findings: view.findings.concat(radioWizardServoConflictFindings(view.ranges), plan.findings),
+        usedSwitches: view.rows.filter(function (row) { return row.channel; }).map(function (row) { return row.sw; }),
+        preset: null,
+    };
 }
 
 function renderRadioWizard() {
     if (!radioWizardState || !radioWizardState.enabled || !radioWizardTab || !radioWizardShown) {
         return;
     }
-    const { view, plan, edgetx } = radioWizardCompute();
+    const computed = radioWizardCompute();
+    $('.tab-auxiliary .radio-wizard-no-template').toggle(!computed);
+    showRadioWizardExpanded(false);
+    if (!computed) {
+        renderRadioWizardWithoutTemplate();
+        return;
+    }
+    const { view, plan, edgetx, preset } = computed;
+
+    // A preset fixes the stage (PRESET_STAGE); the select shows it, the stored stage stays.
+    $('#radio-wizard-stage').prop('disabled', Boolean(preset)).val(preset ? PRESET_STAGE[preset] : radioWizardSetup.stage);
+    $('#radio-wizard-model').val(radioWizardModel);
 
     const maxPositions = Math.max(1, ...view.rows.map(function (row) { return row.cells.length; }));
     $('.tab-auxiliary .radio-wizard-positions').attr('colspan', maxPositions);
     const $body = $('.tab-auxiliary .radio-wizard-assignment tbody').empty();
     view.rows.forEach(function (row) {
+        const channels = row.channels || (row.channel ? [row.channel] : []);
         const $tr = $('<tr>').toggleClass('radio-wizard-unused', !row.channel);
-        $tr.append($('<td>').text(row.channel ? 'CH' + row.channel : '-'));
+        $tr.append($('<td>').text(channels.length ? channels.map(function (c) { return 'CH' + c; }).join(', ') : '-'));
         $tr.append($('<td>').text(row.sw));
         $tr.append($('<td>').text(row.type));
         row.cells.forEach(function (cell) {
@@ -1054,6 +1232,8 @@ function renderRadioWizard() {
             $td.append($('<span>').addClass('radio-wizard-position').text(cell.label));
             if (cell.locked) {
                 $td.addClass('radio-wizard-locked').append($('<span>').addClass('radio-wizard-core').text(cell.text));
+            } else if (preset) {
+                $td.append($('<span>').text(cell.text || i18n.getMessage('auxiliaryRadioWizardCellFree')));
             } else {
                 $td.append(radioWizardCellSelect(row.sw, cell.pos, cell.value, cell.text));
             }
@@ -1065,15 +1245,10 @@ function renderRadioWizard() {
         $body.append($tr);
     });
 
-    const findings = view.findings.concat(plan.findings);
-    const $findings = $('.tab-auxiliary .radio-wizard-main-findings');
-    fillRadioWizardFindings($findings, findings);
-    if (findings.length === 0) {
-        $findings.append($('<li>').text(i18n.getMessage('auxiliaryRadioWizardNoFindings')));
-    }
+    showRadioWizardMainFindings(computed.findings);
 
     const $preview = $('.tab-auxiliary .radio-wizard-preview tbody').empty();
-    view.ranges.forEach(function (range) {
+    computed.ranges.forEach(function (range) {
         $preview.append($('<tr>')
             .append($('<td>').text(range.name))
             .append($('<td>').text('CH' + range.channel))
@@ -1082,16 +1257,44 @@ function renderRadioWizard() {
     });
 
     $('.tab-auxiliary .radio-wizard-apply').toggleClass('disabled', !plan.ok);
-    $('.tab-auxiliary .radio-wizard-apply-locked').toggle(!plan.ok);
+    $('.tab-auxiliary .radio-wizard-reset').toggleClass('disabled', Boolean(preset));
 
     $('.tab-auxiliary .radio-wizard-edgetx').toggleClass('disabled', !edgetx.ok);
     $('.tab-auxiliary .radio-wizard-edgetx-locked').toggle(!edgetx.ok);
     $('.tab-auxiliary .radio-wizard-edgetx-path').text(edgetx.path
         ? radioWizardPlainMessage('auxiliaryRadioWizardEdgetxPath', [edgetx.path, edgetx.rcmap]) : '');
-    fillRadioWizardFindings($('.tab-auxiliary .radio-wizard-edgetx-findings'), edgetx.findings);
+    // A preset's findings concern FC and radio alike; they are listed once, above "Apply to Modes".
+    fillRadioWizardFindingsSplit($('.tab-auxiliary .radio-wizard-edgetx-errors'),
+        $('.tab-auxiliary .radio-wizard-edgetx-findings'), preset ? [] : edgetx.findings);
 
-    renderRadioWizardSd(view, edgetx);
-    renderRadioWizardAvatar(view);
+    renderRadioWizardSd(computed.usedSwitches, edgetx);
+    renderRadioWizardAvatar(view, Boolean(preset));
+}
+
+// Errors above "Apply to Modes", the rest behind the findings toggle, which names their number
+// and disappears when there are none.
+function showRadioWizardMainFindings(findings) {
+    const folded = fillRadioWizardFindingsSplit($('.tab-auxiliary .radio-wizard-main-errors'),
+        $('.tab-auxiliary .radio-wizard-main-findings'), findings);
+    $('.tab-auxiliary .radio-wizard-findings-label').text(radioWizardPlainMessage('auxiliaryRadioWizardFindings', [folded]));
+    $('.tab-auxiliary .radio-wizard-expand[data-expand="findings"]').toggle(folded > 0);
+}
+
+// A transmitter of the dropdown without a template: one note, no avatar, nothing to apply, save
+// or write. The video system and the choice of the SD card stay usable.
+function renderRadioWizardWithoutTemplate() {
+    $('#radio-wizard-stage').prop('disabled', false).val(radioWizardSetup.stage);
+    radioWizardAvatarLive.detach();
+    closeRadioWizardAvatarPicker();
+    $('.tab-auxiliary .radio-wizard-avatar').empty();
+    $('.tab-auxiliary .radio-wizard-assignment tbody, .tab-auxiliary .radio-wizard-preview tbody').empty();
+    showRadioWizardMainFindings([]);
+    $('.tab-auxiliary .radio-wizard-apply, .tab-auxiliary .radio-wizard-edgetx').addClass('disabled');
+    $('.tab-auxiliary .radio-wizard-edgetx-locked').hide();
+    $('.tab-auxiliary .radio-wizard-edgetx-path').text('');
+    fillRadioWizardFindings($('.tab-auxiliary .radio-wizard-edgetx-errors'), []);
+    fillRadioWizardFindings($('.tab-auxiliary .radio-wizard-edgetx-findings'), []);
+    renderRadioWizardSd(null, null);
 }
 
 // Choice of one cell, for the table and the avatar alike: free, every mode but ARM, and the
@@ -1110,16 +1313,23 @@ function radioWizardCellSelect(sw, pos, value, text) {
 }
 
 function setRadioWizardCell(sw, pos, encoded) {
-    const tx = radioWizardState.transmitter;
+    const tx = radioWizardTemplateId();
+    if (!tx || wizardModelPreset(radioWizardModel)) {
+        return;
+    }
     radioWizardSetup.overrides[tx] = setCellOverride(TEMPLATES[tx], PROFILES[tx], radioWizardSetup.overrides[tx], sw, pos, encoded);
     saveRadioWizardSetup();
     renderRadioWizard();
 }
 
 // Draws the avatar of the current view anew (front and shoulder) and binds the live state to it;
-// nothing of a previous transmitter or stage survives.
-function renderRadioWizardAvatar(view) {
-    const model = buildAvatarModel(view);
+// nothing of a previous transmitter or stage survives. presetShown: a preset model is selected;
+// its positions are only shown (a click must not change a model that goes to FC and radio), and
+// there is no live state, because a preset channel carries several switches, so its value tells
+// no single switch position.
+function renderRadioWizardAvatar(view, presetShown) {
+    closeRadioWizardAvatarPicker();
+    const model = buildAvatarModel(view, { readOnly: presetShown });
     const texts = {
         title: i18n.getMessage('auxiliaryRadioWizardAvatar'),
         free: i18n.getMessage('auxiliaryRadioWizardCellFree'),
@@ -1139,6 +1349,10 @@ function renderRadioWizardAvatar(view) {
             .append(renderAvatarSvg(model, face, texts))
             .appendTo($avatar);
     });
+    if (presetShown) {
+        radioWizardAvatarLive.detach();
+        return;
+    }
     radioWizardAvatarLive.attach(model);
     updateRadioWizardAvatar();
 }
@@ -1220,11 +1434,12 @@ function showRadioWizardAvatarLive($avatar, sw, state) {
 // Replaces every range in the sliders by the wizard's, after a confirmation. Nothing goes to the
 // FC here; the tab's Save sends the sliders as before (ranges of modes without a row stay kept).
 function applyRadioWizardToModes() {
-    const { plan } = radioWizardCompute();
-    if (!plan.ok) {
+    const computed = radioWizardCompute();
+    if (!computed || !computed.plan.ok) {
         return;
     }
-    const $modes = $('.tab-auxiliary .modes .mode');
+    const plan = computed.plan;
+    const $modes = $('.tab-auxiliary .modes .mode:not(.glider-mode)');
     const shown = $modes.find('.range').length;
     radioWizardConfirm({
         title: radioWizardPlainMessage('auxiliaryRadioWizardApply'),
@@ -1236,10 +1451,12 @@ function applyRadioWizardToModes() {
             return;
         }
         // Recheck: the setup may have changed while the dialog was open.
-        const current = radioWizardCompute().plan;
-        if (!current.ok) {
+        const now = radioWizardCompute();
+        // Another model chosen meanwhile: the pilot confirmed the ranges of the other one.
+        if (!now || !now.plan.ok || now.preset !== computed.preset) {
             return;
         }
+        const current = now.plan;
         $modes.each(function () {
             $(this).find('.range').remove();
             $(this).removeClass('inRange');
@@ -1253,10 +1470,11 @@ function applyRadioWizardToModes() {
 }
 
 function saveRadioWizardEdgetxModel() {
-    const { edgetx } = radioWizardCompute();
-    if (!edgetx.ok) {
+    const computed = radioWizardCompute();
+    if (!computed || !computed.edgetx.ok) {
         return;
     }
+    const edgetx = computed.edgetx;
     const options = {
         defaultPath: edgetx.fileName,
         filters: [{ name: 'EdgeTX model', extensions: ['yml'] }],
@@ -1364,11 +1582,13 @@ function useRadioWizardSd(root) {
     refreshRadioWizardSd();
 }
 
-function radioWizardSdContext(view, edgetx) {
-    const template = TEMPLATES[radioWizardState.transmitter];
+// usedSwitches (radioWizardCompute) and edgetx are null for a transmitter without a template: no
+// comparison, no model, so the gate stays shut (MODEL_NOT_READY).
+function radioWizardSdContext(usedSwitches, edgetx) {
+    const templateId = radioWizardTemplateId();
+    const template = templateId ? TEMPLATES[templateId] : null;
     const info = radioWizardSd.info;
-    const usedSwitches = view.rows.filter(function (row) { return row.channel; }).map(function (row) { return row.sw; });
-    const compare = info && info.ok ? compareRadioWithTemplate(template, radioWizardSd.radio, { usedSwitches: usedSwitches }) : null;
+    const compare = template && info && info.ok ? compareRadioWithTemplate(template, radioWizardSd.radio, { usedSwitches: usedSwitches || [] }) : null;
     const plan = sdWritePlan({ sd: radioWizardSd.root ? info : null, compare: compare, edgetx: edgetx });
     return { template: template, info: info, compare: compare, plan: plan };
 }
@@ -1396,8 +1616,8 @@ function radioWizardSdStatus(info, plan) {
     return { level: 'info', text: text };
 }
 
-function renderRadioWizardSd(view, edgetx) {
-    const { info, compare, plan } = radioWizardSdContext(view, edgetx);
+function renderRadioWizardSd(usedSwitches, edgetx) {
+    const { info, compare, plan } = radioWizardSdContext(usedSwitches, edgetx);
     const cardOk = Boolean(info && info.ok);
 
     const $candidates = $('.tab-auxiliary .radio-wizard-sd-candidates').empty();
@@ -1405,7 +1625,7 @@ function renderRadioWizardSd(view, edgetx) {
         if (cardOk && c.root === info.root) {
             return;
         }
-        $candidates.append($('<li>').append($('<a href="#">').data('root', c.root)
+        $candidates.append($('<li class="btn default_btn narrow">').append($('<a href="#">').data('root', c.root)
             .text(radioWizardPlainMessage('auxiliaryRadioWizardSdUse', [c.root, c.board || '?']))));
     });
     if (radioWizardSd.searched && radioWizardSd.candidates.length === 0 && !cardOk) {
@@ -1417,14 +1637,16 @@ function renderRadioWizardSd(view, edgetx) {
         : radioWizardPlainMessage('auxiliaryRadioWizardSdNoPath'));
     const status = radioWizardSdStatus(info, plan);
     $('.tab-auxiliary .radio-wizard-sd-status')
-        .removeClass('radio-wizard-finding-error radio-wizard-finding-warn')
-        .addClass(status.level === 'info' ? '' : 'radio-wizard-finding-' + status.level)
+        .removeClass('radio-wizard-finding-error radio-wizard-finding-warn note note_spacer')
+        .addClass(status.level === 'info' ? '' : radioWizardLevelClass(status.level))
         .text(status.text);
-    fillRadioWizardFindings($('.tab-auxiliary .radio-wizard-sd-findings'), compare ? compare.findings : []);
+    fillRadioWizardFindingsSplit($('.tab-auxiliary .radio-wizard-sd-errors'), $('.tab-auxiliary .radio-wizard-sd-findings'),
+        compare ? compare.findings : []);
 
     const canWrite = plan.canWrite && !radioWizardSd.busy;
     $('.tab-auxiliary .radio-wizard-sd-write').toggleClass('disabled', !canWrite);
-    $('.tab-auxiliary .radio-wizard-sd-locked').text(plan.canWrite ? '' : plan.reasons.map(function (reason) {
+    // Without a template the note at the transmitter says why; no second reason here.
+    $('.tab-auxiliary .radio-wizard-sd-locked').text(plan.canWrite || !edgetx ? '' : plan.reasons.map(function (reason) {
         return radioWizardSdText(reason);
     }).join(' '));
     $('.tab-auxiliary .radio-wizard-sd-eject').toggle(cardOk && info.ejectable).toggleClass('disabled', radioWizardSd.busy);
@@ -1464,7 +1686,10 @@ async function writeRadioWizardSd() {
     try {
         await inspectRadioWizardSd();
         let compute = radioWizardCompute();
-        let ctx = radioWizardSdContext(compute.view, compute.edgetx);
+        if (!compute) {
+            return;
+        }
+        let ctx = radioWizardSdContext(compute.usedSwitches, compute.edgetx);
         if (!ctx.plan.canWrite) {
             return;
         }
@@ -1500,9 +1725,9 @@ async function writeRadioWizardSd() {
         // Recheck: card, target and model must still be what the pilot confirmed.
         await inspectRadioWizardSd();
         compute = radioWizardCompute();
-        ctx = radioWizardSdContext(compute.view, compute.edgetx);
+        ctx = compute ? radioWizardSdContext(compute.usedSwitches, compute.edgetx) : null;
         const info = radioWizardSd.info;
-        if (!ctx.plan.canWrite || info.radioHash !== radioHash || ctx.plan.target !== target
+        if (!ctx || !ctx.plan.canWrite || info.radioHash !== radioHash || ctx.plan.target !== target
             || compute.edgetx.yaml !== yaml || (ctx.compare.needsConfirm && !needsConfirm)) {
             radioWizardSd.message = { level: 'warn', text: radioWizardPlainMessage('auxiliaryRadioWizardSdChanged') };
             GUI.log(radioWizardSd.message.text);
@@ -1531,8 +1756,8 @@ async function writeRadioWizardSd() {
             return;
         }
         const select = placement.storage === 'slots'
-            ? radioWizardPlainMessage('auxiliaryRadioWizardSdSelectSlot', [placement.position, placement.file, DEFAULT_MODEL_NAME])
-            : radioWizardPlainMessage('auxiliaryRadioWizardSdSelectList', [placement.file, DEFAULT_MODEL_NAME]);
+            ? radioWizardPlainMessage('auxiliaryRadioWizardSdSelectSlot', [placement.position, placement.file, compute.edgetx.modelName])
+            : radioWizardPlainMessage('auxiliaryRadioWizardSdSelectList', [placement.file, compute.edgetx.modelName]);
         radioWizardSd.message = { level: 'info', text: radioWizardPlainMessage('auxiliaryRadioWizardSdWritten', [write.rel]) + ' ' + select };
         GUI.log(radioWizardPlainMessage('auxiliaryRadioWizardSdWrittenLog', [write.path, backup.dir]));
         radioWizardSdNotice(radioWizardPlainMessage('auxiliaryRadioWizardSdWrittenTitle'), null, [
@@ -1577,24 +1802,34 @@ async function ejectRadioWizardSd() {
     await refreshRadioWizardSd();
 }
 
-// ---- Camber and Butterfly: the Servo Wizard's trigger logic conditions as mode rows ---------------
-// Logic without DOM: js/gliderTriggers.js. Rows only where the store has lcRoles for this FC and
-// the FC holds exactly the expected form; written only with the tab's Save. The slider positions
-// snap to the 25 us grid, the model keeps the FC's exact values (e.g. 1333) until a handle is
-// moved, so opening and saving never rewrites an untouched threshold.
+// ---- Camber and Butterfly: the Servo Wizard's trigger logic conditions as mode boxes ---------------
+// Logic without DOM: js/gliderTriggers.js. Two categories right after "Fixed Wing", cloned from the
+// tab's own templates (same markup and classes as the modes): "Camber" with Speed, Neutral and
+// Thermal on one channel, and "Air Brakes" with Butterfly (Spoilers and Land Assist have no
+// function yet). They appear only where the store has lcRoles for this FC and the FC holds the
+// expected form, and are written only with the tab's Save. The boxes carry the class glider-mode,
+// which the tab's own mode handling skips (Save, the radio wizard's apply, the slider read-out),
+// so they are never taken for real modes. Each box has exactly the one range of its role
+// condition: Add Range stays disabled and there is no delete, because a role condition is never
+// emptied (the Servo Wizard's mixer hangs on it); removing camber or butterfly is the Servo
+// Wizard's job. The slider positions snap to the 25 us grid, the model keeps the FC's exact values
+// (e.g. 1333) until a handle is moved, so opening and saving never rewrites an untouched threshold.
 const GLIDER_READ_TIMEOUT_MS = 15000;
 const GLIDER_WRITE_TIMEOUT_MS = 5000;
+// The FC's own state of the role conditions, for the boxes' "active" look as with real modes
+const GLIDER_STATUS_INTERVAL_MS = 250;
 const glider = {
-    shown: false,      // rows belong to the DOM of the open tab
+    shown: false,      // boxes belong to the DOM of the open tab
     busy: false,       // a save with logic conditions is running (module-wide, survives a tab change)
     loading: false,
     seq: 0,            // drops a read overtaken by a newer one or by leaving the tab
-    roles: null,       // lcRoles from the store, null = no rows at all
+    roles: null,       // lcRoles from the store, null = no boxes at all
     conditions: null,  // the 64 slots as last read, null = not read
     read: null,        // readTriggers() of those
     model: null,       // { camber: { thermal, speed } | null, butterfly: { low, high } | null }
+    channel: { camber: -1, butterfly: -1 },  // AUX index as in the mode rows' channel select
+    sliders: {},       // noUiSlider elements by box (speed, neutral, thermal, butterfly)
     auxChannelCount: 0,
-    lastChannels: '',
 };
 const GLIDER_PIPS = { mode: 'values', values: [900, 1000, 1200, 1400, 1500, 1600, 1800, 2000, 2100], density: 4, stepped: true };
 
@@ -1604,16 +1839,14 @@ function initGliderTriggers(auxChannelCount) {
     glider.conditions = null;
     glider.read = null;
     glider.model = null;
+    glider.sliders = {};
     glider.roles = rolesFromStore(store.get(SERVO_WIZARD_BUILDS_KEY, {}), fcStoreKey(FC.CONFIG.boardIdentifier, FC.CONFIG.uid));
-    // Mode channels count for the checks (ARM or another mode on a trigger channel)
-    $('.tab-auxiliary table.modes').on('change', 'select.channel', renderGliderFindings);
     if (!glider.roles) {
         return;
     }
     if (glider.busy) {
-        // a save from an earlier opening still runs; it reloads the rows when it is done
+        // a save from an earlier opening still runs; it reloads the boxes when it is done
         glider.loading = true;
-        renderGliderTriggers();
         return;
     }
     loadGliderTriggers();
@@ -1643,6 +1876,8 @@ function readGliderConditions() {
     });
 }
 
+// Reads the FC and draws the boxes. Why a category is missing (not readable, role changed in the
+// Programming tab) goes to the log line only, not into the tab.
 function loadGliderTriggers() {
     const seq = ++glider.seq;
     glider.loading = true;
@@ -1657,13 +1892,29 @@ function loadGliderTriggers() {
         glider.loading = false;
         glider.conditions = conditions;
         glider.read = conditions ? readTriggers(conditions, glider.roles) : null;
+        if (!glider.read) {
+            GUI.log(gliderText('auxiliaryGliderReadFailed'));
+        } else {
+            ['camber', 'butterfly'].forEach(function (trigger) {
+                const r = glider.read[trigger];
+                if (r && !r.ok) {
+                    GUI.log(gliderText('auxiliaryGliderMismatch', [gliderLabel(trigger),
+                        gliderText('auxiliaryGliderMismatch_' + r.code, [r.index === undefined ? '' : r.index])]));
+                }
+            });
+        }
         const camber = glider.read && glider.read.camber && glider.read.camber.ok ? glider.read.camber : null;
         const butterfly = glider.read && glider.read.butterfly && glider.read.butterfly.ok ? glider.read.butterfly : null;
         glider.model = camber || butterfly ? {
             camber: camber ? { thermal: camber.thermal, speed: camber.speed } : null,
             butterfly: butterfly ? { low: butterfly.low, high: butterfly.high } : null,
         } : null;
+        glider.channel = {
+            camber: camber ? camber.channel - FIRST_AUX_CHANNEL : -1,
+            butterfly: butterfly ? butterfly.channel - FIRST_AUX_CHANNEL : -1,
+        };
         renderGliderTriggers();
+        renderRadioWizard();
     });
 }
 
@@ -1671,62 +1922,96 @@ function gliderText(key, params) {
     return radioWizardPlainMessage(key, (params || []).map(String));
 }
 
+// Name of a trigger in the save dialog and the log
 function gliderLabel(trigger) {
     return gliderText(trigger === 'camber' ? 'auxiliaryGliderCamber' : 'auxiliaryGliderButterfly');
 }
 
-function gliderFullRow(className, $content) {
-    return $('<tr>').addClass('glider-row ' + className).append($('<td colspan="2">').append($content));
+// Where the categories go: right after the Fixed Wing section, i.e. before the next section that
+// follows it; without Fixed Wing before the first section that comes after it in the tab's order;
+// else at the end.
+function gliderInsertAnchor($body) {
+    const $fixedWing = $body.children('[id="section-Fixed Wing"]').first();
+    if ($fixedWing.length) {
+        return $fixedWing.nextAll('.modeSection').first();
+    }
+    const after = ['Multi-rotor', 'OSD Modes', 'FPV Camera Modes', 'VTOL', 'Beeper', 'Gimbal', 'Misc Modes'];
+    for (const name of after) {
+        const $section = $body.children('[id="section-' + name + '"]').first();
+        if ($section.length) {
+            return $section;
+        }
+    }
+    return $();
 }
 
-// Rows anew from the model; placed before the Fixed Wing section, else at the end of the table.
+function gliderSection(key) {
+    const $section = $('#tab-auxiliary-templates .modeSection').clone();
+    $section.attr('id', 'section-glider-' + key).addClass('glider-row');
+    $section.find('.modeSectionName').text(gliderText('auxiliaryGliderCategory_' + key));
+    return $section;
+}
+
+// A mode box from the tab's template; Add Range shown disabled (see the block comment)
+function gliderBox(key) {
+    const $mode = $('#tab-auxiliary-templates .mode').clone();
+    $mode.attr('id', 'glider-mode-' + key).addClass('glider-row glider-mode').attr('data-glider', key);
+    $mode.find('.name').text(gliderText('auxiliaryGliderMode_' + key));
+    $mode.find('a.addRange').addClass('disabled').attr('aria-disabled', 'true').on('click', function (e) {
+        e.preventDefault();
+    });
+    return $mode;
+}
+
+// The range line from the tab's template (channel select, Min/Max, slider with scale and marker),
+// without the delete link
+function gliderRange($mode, auxIndex) {
+    const $range = $('#tab-auxiliary-templates .range').clone();
+    $range.find('.delete').remove();
+    const $channel = $range.find('.channel');
+    if (auxIndex >= 0 && $channel.find('option[value="' + auxIndex + '"]').length === 0) {
+        $channel.append($('<option>').val(auxIndex).text('CH ' + (auxIndex + FIRST_AUX_CHANNEL)));
+    }
+    $channel.val(auxIndex);
+    $mode.find('.ranges').append($range);
+    return $range;
+}
+
+function gliderSlider($range, options) {
+    const slider = $range.find('.channel-slider')[0];
+    noUiSlider.create(slider, Object.assign({
+        step: TRIGGER_STEP,
+        range: { min: TRIGGER_MIN, max: TRIGGER_MAX },
+        format: wNumb({ decimals: 0 }),
+        pips: GLIDER_PIPS,
+    }, options));
+    return slider;
+}
+
 function renderGliderTriggers() {
     if (!glider.shown) {
         return;
     }
     const $body = $('.tab-auxiliary table.modes > tbody').first();
     $body.children('.glider-row').remove();
-    if (!glider.roles) {
+    glider.sliders = {};
+    if (!glider.model) {
+        interval.remove('glider_lc_status');
         return;
     }
     const rows = [];
-    rows.push(gliderFullRow('glider-section', $('<div class="modeSectionArea">')
-        .append($('<p class="modeSectionName">').text(gliderText('auxiliaryGliderSection')))));
-    const messages = [];
-    if (glider.loading) {
-        messages.push(gliderText('auxiliaryGliderReading'));
-    } else if (!glider.read) {
-        messages.push(gliderText('auxiliaryGliderReadFailed'));
-    } else {
-        ['camber', 'butterfly'].forEach(function (trigger) {
-            const r = glider.read[trigger];
-            if (r && !r.ok) {
-                messages.push(gliderText('auxiliaryGliderMismatch', [gliderLabel(trigger),
-                    gliderText('auxiliaryGliderMismatch_' + r.code, [r.index === undefined ? '' : r.index])]));
-            }
+    if (glider.model.camber) {
+        rows.push(gliderSection('camber'));
+        CAMBER_BOXES.forEach(function (box) {
+            rows.push(buildGliderCamberBox(box));
         });
     }
-    if (!glider.model && messages.length === 0) {
-        return; // the store names no camber or butterfly role
-    }
-    const $notes = $('<div class="glider-notes">');
-    if (glider.model) {
-        $notes.append($('<p>').text(gliderText('auxiliaryGliderNote')));
-    }
-    messages.forEach(function (text) {
-        $notes.append($('<p class="glider-message">').text(text));
-    });
-    rows.push(gliderFullRow('glider-info', $notes));
-    if (glider.model && glider.model.camber) {
-        rows.push(buildGliderCamberRow(glider.read.camber.channel, !glider.read.camber.ungated));
-    }
-    if (glider.model && glider.model.butterfly) {
-        rows.push(buildGliderButterflyRow(glider.read.butterfly.channel, glider.read.butterfly.gate !== null));
-    }
-    if (glider.model) {
-        rows.push(gliderFullRow('glider-findings-row', $('<ul class="radio-wizard-findings glider-findings">')));
-    }
-    const $anchor = $body.children('[id="section-Fixed Wing"]').first();
+    // Air Brakes comes with any basis; without a butterfly role its box stays empty like Spoilers
+    rows.push(gliderSection('airBrakes'));
+    rows.push(buildGliderButterflyBox());
+    rows.push(gliderBox('spoilers'));
+    rows.push(gliderBox('landAssist'));
+    const $anchor = gliderInsertAnchor($body);
     rows.forEach(function ($row) {
         if ($anchor.length) {
             $row.insertBefore($anchor);
@@ -1734,142 +2019,139 @@ function renderGliderTriggers() {
             $body.append($row);
         }
     });
-    if (glider.model) {
-        updateGliderLimits();
-        renderGliderFindings();
+    updateGliderLimits();
+    interval.add('glider_lc_status', pollGliderStatus, GLIDER_STATUS_INTERVAL_MS);
+}
+
+function buildGliderCamberBox(box) {
+    const $mode = gliderBox(box);
+    const $range = gliderRange($mode, glider.channel.camber);
+    const ranges = camberBoxRanges(glider.model.camber.thermal, glider.model.camber.speed);
+    // Speed and Thermal end at the fixed 2100 / 900: one handle, the bar runs to that end
+    const options = {
+        speed: { start: [ranges.speed.start], connect: [false, true], behaviour: 'snap' },
+        neutral: { start: [ranges.neutral.start, ranges.neutral.end], connect: true, margin: CAMBER_MIN_GAP, behaviour: 'snap' },
+        thermal: { start: [ranges.thermal.end], connect: [true, false], behaviour: 'snap' },
+    }[box];
+    const slider = gliderSlider($range, options);
+    glider.sliders[box] = slider;
+    // Moves of the user only ('slide', 'change'; never fired by create or set)
+    slider.noUiSlider.on('slide', function (values, handle) {
+        moveGliderCamber(box, handle, values[handle], false);
+    });
+    slider.noUiSlider.on('change', function (values, handle) {
+        moveGliderCamber(box, handle, values[handle], true);
+    });
+    // The three boxes share one channel
+    $range.find('.channel').on('change', function () {
+        setGliderCamberChannel(Number.parseInt($(this).val(), 10));
+    });
+    return $mode;
+}
+
+// A handle moved: the shared limit changes, the neighbour box follows. The box being dragged is
+// set only on release (clamped), the others at once.
+function moveGliderCamber(box, handle, value, released) {
+    const limit = CAMBER_BOX_HANDLES[box][handle];
+    glider.model.camber = moveCamberLimit(glider.model.camber, limit, value);
+    const ranges = camberBoxRanges(glider.model.camber.thermal, glider.model.camber.speed);
+    CAMBER_BOXES.forEach(function (b) {
+        const slider = glider.sliders[b];
+        if (!slider || (b === box && !released)) {
+            return;
+        }
+        slider.noUiSlider.set({ speed: [ranges.speed.start], neutral: [ranges.neutral.start, ranges.neutral.end], thermal: [ranges.thermal.end] }[b]);
+    });
+    updateGliderLimits();
+}
+
+function setGliderCamberChannel(auxIndex) {
+    glider.channel.camber = Number.isInteger(auxIndex) ? auxIndex : -1;
+    $('.tab-auxiliary .glider-mode').each(function () {
+        if (CAMBER_BOXES.includes($(this).attr('data-glider'))) {
+            $(this).find('.channel').val(glider.channel.camber);
+        }
+    });
+}
+
+function buildGliderButterflyBox() {
+    const $mode = gliderBox('butterfly');
+    if (!glider.model.butterfly) {
+        return $mode;
     }
-}
-
-// AUX channels as in the mode rows (value = AUX index, so the tab's update_marker() and auto
-// detect work on these rows too); a channel beyond the receiver's stays selectable.
-function gliderChannelSelect(channel) {
-    const $select = $('<select class="channel">');
-    $select.append($('<option>').val(-1).text(i18n.getMessage('auxiliaryAutoChannelSelect')));
-    const last = Math.max(FIRST_AUX_CHANNEL - 1 + glider.auxChannelCount, channel || 0);
-    for (let ch = FIRST_AUX_CHANNEL; ch <= last; ch++) {
-        $select.append($('<option>').val(ch - FIRST_AUX_CHANNEL).text('CH ' + ch));
-    }
-    $select.val(channel - FIRST_AUX_CHANNEL);
-    // a change refreshes the checks through the table's delegated handler (initGliderTriggers)
-    return $select;
-}
-
-function gliderChannel(trigger) {
-    const value = Number.parseInt($('.tab-auxiliary .glider-' + trigger + ' select.channel').val(), 10);
-    return Number.isInteger(value) && value >= 0 ? value + FIRST_AUX_CHANNEL : null;
-}
-
-// One mode-like row: name and live state left, channel, limits and slider right.
-function buildGliderRow(trigger, channel, $limits, $infoExtra) {
-    const $tr = $('<tr>').addClass('glider-row glider-trigger glider-' + trigger);
-    const $info = $('<td class="info">').appendTo($tr);
-    $('<p class="name">').text(gliderLabel(trigger)).appendTo($info);
-    $info.append($infoExtra);
-    $('<p class="glider-live">').appendTo($info);
-    const $range = $('<div class="range">').appendTo($('<td class="ranges">').appendTo($tr));
-    $('<div class="channelInfo">').append(gliderChannelSelect(channel)).append($limits).appendTo($range);
-    const $slider = $('<div class="channel-slider">').append($('<div class="marker">')).appendTo($range);
-    $tr.on('mouseenter', renderGliderFindings);
-    return { $tr: $tr, slider: $slider[0] };
-}
-
-// Moves of the user only ('slide', 'change'; never fired by create or set): a handle whose slider
-// value changed takes that value, the other keeps its exact one.
-function bindGliderSlider(slider, keys, model) {
+    const model = glider.model.butterfly;
+    const $range = gliderRange($mode, glider.channel.butterfly);
+    const slider = gliderSlider($range, {
+        start: [model.low, model.high],
+        behaviour: 'snap-drag',
+        margin: BUTTERFLY_MIN_WIDTH,
+        connect: true,
+    });
+    glider.sliders.butterfly = slider;
+    // A handle whose slider value changed takes that value, the other keeps its exact one
+    // (dragging the bar moves both)
     let last = slider.noUiSlider.get(true).map(Math.round);
     const onMove = function (values) {
         const now = values.map(function (v) { return Math.round(Number(v)); });
         now.forEach(function (v, i) {
             if (v !== last[i]) {
-                model[keys[i]] = v;
+                model[i === 0 ? 'low' : 'high'] = v;
             }
         });
         last = now;
         updateGliderLimits();
-        renderGliderFindings();
     };
     slider.noUiSlider.on('slide', onMove);
     slider.noUiSlider.on('change', onMove);
+    $range.find('.channel').on('change', function () {
+        const v = Number.parseInt($(this).val(), 10);
+        glider.channel.butterfly = Number.isInteger(v) ? v : -1;
+    });
+    return $mode;
 }
 
-// hasGate: both comparisons already have the failsafe gate as activator; otherwise Save adds it
-function buildGliderCamberRow(channel, hasGate) {
-    const model = glider.model.camber;
-    const $zones = $('<p class="glider-zones">');
-    ['thermal', 'neutral', 'speed'].forEach(function (zone) {
-        $('<span>').attr('data-zone', zone).addClass('glider-zone-' + zone)
-            .text(gliderText('auxiliaryGliderZone_' + zone)).appendTo($zones);
-    });
-    const $infoExtra = $zones.add($('<p class="glider-failsafe">')
-        .text(gliderText(hasGate ? 'auxiliaryGliderFailsafeNeutral' : 'auxiliaryGliderFailsafeAddNeutral')));
-    const $limits = $('<div class="limits">')
-        .append($('<p>').append($('<span>').text(gliderText('auxiliaryGliderThermalBelow') + ': ')).append($('<span class="glider-thermal">')))
-        .append($('<p>').append($('<span>').text(gliderText('auxiliaryGliderSpeedAbove') + ': ')).append($('<span class="glider-speed">')));
-    const row = buildGliderRow('camber', channel, $limits, $infoExtra);
-    noUiSlider.create(row.slider, {
-        start: [model.thermal, model.speed],
-        behaviour: 'snap',
-        margin: CAMBER_MIN_GAP,
-        step: TRIGGER_STEP,
-        connect: [true, true, true],
-        range: { min: TRIGGER_MIN, max: TRIGGER_MAX },
-        format: wNumb({ decimals: 0 }),
-        pips: GLIDER_PIPS,
-    });
-    bindGliderSlider(row.slider, ['thermal', 'speed'], model);
-    return row.$tr;
-}
-
-// hasGate: the role already has the failsafe gate as activator; otherwise Save adds it
-function buildGliderButterflyRow(channel, hasGate) {
-    const model = glider.model.butterfly;
-    const $limits = $('<div class="limits">')
-        .append($('<p>').append($('<span>').text(i18n.getMessage('auxiliaryMin') + ': ')).append($('<span class="glider-low">')))
-        .append($('<p>').append($('<span>').text(i18n.getMessage('auxiliaryMax') + ': ')).append($('<span class="glider-high">')));
-    const $failsafe = $('<p class="glider-failsafe">')
-        .text(gliderText(hasGate ? 'auxiliaryGliderFailsafeOff' : 'auxiliaryGliderFailsafeAdd'));
-    const row = buildGliderRow('butterfly', channel, $limits, $failsafe);
-    noUiSlider.create(row.slider, {
-        start: [model.low, model.high],
-        behaviour: 'snap-drag',
-        margin: BUTTERFLY_MIN_WIDTH,
-        step: TRIGGER_STEP,
-        connect: true,
-        range: { min: TRIGGER_MIN, max: TRIGGER_MAX },
-        format: wNumb({ decimals: 0 }),
-        pips: GLIDER_PIPS,
-    });
-    bindGliderSlider(row.slider, ['low', 'high'], model);
-    return row.$tr;
-}
-
-// Exact values of the model, not the snapped slider positions
+// Min / Max of every box from the exact model values, not the snapped slider positions
 function updateGliderLimits() {
     if (!glider.model) {
         return;
     }
+    const limits = {};
     if (glider.model.camber) {
-        $('.tab-auxiliary .glider-camber .glider-thermal').text(glider.model.camber.thermal);
-        $('.tab-auxiliary .glider-camber .glider-speed').text(glider.model.camber.speed);
+        Object.assign(limits, camberBoxRanges(glider.model.camber.thermal, glider.model.camber.speed));
     }
     if (glider.model.butterfly) {
-        $('.tab-auxiliary .glider-butterfly .glider-low').text(glider.model.butterfly.low);
-        $('.tab-auxiliary .glider-butterfly .glider-high').text(glider.model.butterfly.high);
+        limits.butterfly = { start: glider.model.butterfly.low, end: glider.model.butterfly.high };
     }
+    Object.entries(limits).forEach(function ([box, range]) {
+        const $box = $('#glider-mode-' + box);
+        $box.find('.lowerLimitValue').text(range.start);
+        $box.find('.upperLimitValue').text(range.end);
+    });
+}
+
+function pollGliderStatus() {
+    if (!glider.shown || !glider.model || glider.busy || !CONFIGURATOR.connectionValid) {
+        return;
+    }
+    mspHelper.loadLogicConditionsStatus();
+}
+
+function gliderChannelNumber(auxIndex) {
+    return Number.isInteger(auxIndex) && auxIndex >= 0 ? auxIndex + FIRST_AUX_CHANNEL : null;
 }
 
 function gliderWanted() {
     const m = glider.model;
     return {
-        camber: m && m.camber ? { channel: gliderChannel('camber'), thermal: m.camber.thermal, speed: m.camber.speed } : null,
-        butterfly: m && m.butterfly ? { channel: gliderChannel('butterfly'), low: m.butterfly.low, high: m.butterfly.high } : null,
+        camber: m && m.camber ? { channel: gliderChannelNumber(glider.channel.camber), thermal: m.camber.thermal, speed: m.camber.speed } : null,
+        butterfly: m && m.butterfly ? { channel: gliderChannelNumber(glider.channel.butterfly), low: m.butterfly.low, high: m.butterfly.high } : null,
     };
 }
 
-// Channels of the mode ranges in the sliders, with the mode's name
+// Channels of the real mode ranges in the sliders, with the mode's name (for the save checks)
 function gliderModeChannels() {
     const modes = [];
-    $('.tab-auxiliary .modes .mode').each(function () {
+    $('.tab-auxiliary .modes .mode:not(.glider-mode)').each(function () {
         const name = $(this).data('modeName');
         $(this).find('.range').each(function () {
             const aux = Number.parseInt($(this).find('.channel').val(), 10);
@@ -1890,50 +2172,67 @@ function gliderFindingText(finding) {
     return finding.trigger ? gliderLabel(finding.trigger) + ': ' + text : text;
 }
 
-function renderGliderFindings() {
-    if (!glider.shown || !glider.model) {
-        return;
+// FC state of a role condition: true / false, null when not known (not read yet)
+function gliderRoleActive(role) {
+    const index = glider.roles ? glider.roles[role] : undefined;
+    if (index === undefined) {
+        return null;
     }
-    const $list = $('.tab-auxiliary .glider-findings').empty();
-    gliderFindings().forEach(function (finding) {
-        $list.append($('<li>').addClass('radio-wizard-finding-' + finding.level).text(gliderFindingText(finding)));
-    });
+    const value = FC.LOGIC_CONDITIONS_STATUS.get(index);
+    return value === null ? null : value !== 0;
 }
 
-// From the tab's 50 ms MSP_RC cycle: zone of the camber switch, butterfly on/off. The marker on the
-// slider is moved by the tab's own update_marker(). A channel changed by auto detect (no change
-// event) refreshes the checks.
+// From the tab's 50 ms MSP_RC cycle, after its own update_ui(): the boxes take the classes of a mode
+// (on: the FC's role condition is true; inRange: the channel is in the box's range; off), boxes
+// without a range none, and are hidden like unused modes. The marker on the slider is moved by
+// the tab's own update_marker(). A camber box switched by auto detect takes the other two along.
 function updateGliderLive() {
     if (!glider.shown || !glider.model) {
         return;
     }
-    const wanted = gliderWanted();
-    const channels = JSON.stringify([wanted.camber && wanted.camber.channel, wanted.butterfly && wanted.butterfly.channel]);
-    if (channels !== glider.lastChannels) {
-        glider.lastChannels = channels;
-        renderGliderFindings();
+    const $boxes = $('.tab-auxiliary .glider-mode');
+    if (glider.model.camber) {
+        $boxes.each(function () {
+            if (!CAMBER_BOXES.includes($(this).attr('data-glider'))) {
+                return;
+            }
+            const v = Number.parseInt($(this).find('.channel').val(), 10);
+            if (Number.isInteger(v) && v !== glider.channel.camber) {
+                setGliderCamberChannel(v);
+            }
+        });
     }
     const value = function (ch) {
         const v = ch ? FC.RC.channels[ch - 1] : undefined;
         return Number.isFinite(v) ? v : null;
     };
+    const wanted = gliderWanted();
+    const state = {};
     if (wanted.camber) {
-        const v = value(wanted.camber.channel);
-        const zone = camberZone(v, wanted.camber.thermal, wanted.camber.speed);
-        const $row = $('.tab-auxiliary .glider-camber');
-        $row.find('.glider-zones span').each(function () {
-            $(this).toggleClass('active', $(this).attr('data-zone') === zone);
-        });
-        $row.find('.glider-live').text(v === null ? '–' : v + ' µs');
+        const zone = camberZone(value(wanted.camber.channel), wanted.camber.thermal, wanted.camber.speed);
+        const speed = gliderRoleActive('camberSpeed');
+        const thermal = gliderRoleActive('camberThermal');
+        let neutral = gliderRoleActive('camberMid');
+        if (neutral === null && speed !== null && thermal !== null) {
+            neutral = !speed && !thermal;
+        }
+        state.speed = liveState(speed, zone === 'speed');
+        state.neutral = liveState(neutral, zone === 'neutral');
+        state.thermal = liveState(thermal, zone === 'thermal');
     }
     if (wanted.butterfly) {
-        const v = value(wanted.butterfly.channel);
-        const on = butterflyActive(v, wanted.butterfly.low, wanted.butterfly.high);
-        const $row = $('.tab-auxiliary .glider-butterfly');
-        $row.toggleClass('active', on === true);
-        $row.find('.glider-live').text(v === null ? '–'
-            : v + ' µs · ' + gliderText(on ? 'auxiliaryGliderOn' : 'auxiliaryGliderOff'));
+        const b = wanted.butterfly;
+        state.butterfly = liveState(gliderRoleActive('butterfly'), butterflyActive(value(b.channel), b.low, b.high));
     }
+    const hideUnused = $('#switch-toggle-unused').prop('checked');
+    $boxes.each(function () {
+        const s = state[$(this).attr('data-glider')];
+        $(this).removeClass('on inRange off');
+        if (s) {
+            $(this).addClass(s);
+        }
+        $(this).toggle(!(hideUnused && !s));
+    });
 }
 
 function gliderNotice(title, lines) {
