@@ -665,6 +665,8 @@ function radioWizardTemplateId() {
 function showRadioWizardExpanded(animate) {
     const hasTemplate = radioWizardTemplateId() !== null;
     $('.tab-auxiliary .radio-wizard-template-only').not('.radio-wizard-expandable').toggle(hasTemplate);
+    // A preset's positions cannot be clicked
+    $('.tab-auxiliary .radio-wizard-avatar-hint').toggle(hasTemplate && !wizardModelPreset(radioWizardModel));
     $('.tab-auxiliary .radio-wizard-expand').each(function () {
         const open = radioWizardExpanded[$(this).data('expand')] === true;
         $(this).find('.radio-wizard-expand-arrow').text(open ? '▼ ' : '▶ ');
@@ -2066,12 +2068,16 @@ function moveGliderCamber(box, handle, value, released) {
 }
 
 function setGliderCamberChannel(auxIndex) {
+    const before = glider.channel.camber;
     glider.channel.camber = Number.isInteger(auxIndex) ? auxIndex : -1;
     $('.tab-auxiliary .glider-mode').each(function () {
         if (CAMBER_BOXES.includes($(this).attr('data-glider'))) {
             $(this).find('.channel').val(glider.channel.camber);
         }
     });
+    if (glider.channel.camber !== before) {
+        renderRadioWizard();   // reserved channels changed
+    }
 }
 
 function buildGliderButterflyBox() {
@@ -2106,6 +2112,7 @@ function buildGliderButterflyBox() {
     $range.find('.channel').on('change', function () {
         const v = Number.parseInt($(this).val(), 10);
         glider.channel.butterfly = Number.isInteger(v) ? v : -1;
+        renderRadioWizard();   // reserved channels changed
     });
     return $mode;
 }
