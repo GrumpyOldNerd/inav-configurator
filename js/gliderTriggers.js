@@ -60,15 +60,10 @@ export const EMPTY_LOGIC_CONDITION = Object.freeze({
 
 const ROLE_NAMES = ['camberSpeed', 'camberThermal', 'camberMid', 'butterfly'];
 
-// Same key as the Servo Wizard's fcKey() (feature/servo-wizard tabs/servoWizard.js:142)
-export function fcStoreKey(boardIdentifier, uid) {
-    return `${boardIdentifier || 'fc'}-${Array.isArray(uid) ? uid.join('-') : 'unknown'}`;
-}
-
-// lcRoles of the connected FC from the store's servoWizardBuilds, or null. Values are kept as
-// they are; readTriggers() judges them.
-export function rolesFromStore(builds, key) {
-    const roles = builds && builds[key] && builds[key].result ? builds[key].result.lcRoles : null;
+// lcRoles of the connected FC, or null. build: its servoWizardBuilds entry (readPerFc() in
+// js/fcIdentity.js; null without a unique ID). Values are kept as they are; readTriggers() judges them.
+export function rolesFromBuild(build) {
+    const roles = build && build.result ? build.result.lcRoles : null;
     if (!roles || typeof roles !== 'object') {
         return null;
     }
@@ -248,7 +243,7 @@ function readButterfly(conditions, roles) {
 /*
  * What the FC's conditions say about the roles.
  * conditions: all 64 slots by index ({ enabled, activatorId, operation, operandAType,
- * operandAValue, operandBType, operandBValue, flags }), roles from rolesFromStore().
+ * operandAValue, operandBType, operandBValue, flags }), roles from rolesFromBuild().
  * Returns { camber, butterfly }, each null (no such role), { ok: false, code, index? } (the
  * FC does not hold the expected form: show nothing, write nothing) or
  *   camber:    { ok: true, channel, thermal: x, speed: y, gate: index | null, ungated }

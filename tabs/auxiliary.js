@@ -32,11 +32,12 @@ import {
 import { presetAvatarView, presetUsedSwitches, servoRuleRcChannels, servoChannelConflicts } from './../js/radioWizardPreset';
 import { buildAvatarModel, avatarPickTarget, createAvatarLive, AVATAR_FACES, LIVE_NO_SIGNAL, LIVE_OUT_OF_RANGE } from './../js/radioAvatar';
 import { renderAvatarSvg } from './../js/radioAvatarSvg';
+import { readPerFc } from './../js/fcIdentity';
 import dialog from './../js/dialog';
 import { radioWizardConfirm } from './../js/radioWizardDialog';
 import {
     SERVO_WIZARD_BUILDS_KEY, MAX_LOGIC_CONDITIONS, TRIGGER_MIN, TRIGGER_MAX, TRIGGER_STEP, CAMBER_MIN_GAP,
-    BUTTERFLY_MIN_WIDTH, FIRST_AUX_CHANNEL, fcStoreKey, rolesFromStore, readTriggers, camberZone, butterflyActive,
+    BUTTERFLY_MIN_WIDTH, FIRST_AUX_CHANNEL, rolesFromBuild, readTriggers, camberZone, butterflyActive,
     validateTriggers, planTriggerWrites, sameReading, encodeLogicConditionWrite, runTriggerSave, withTimeout,
     CAMBER_BOXES, CAMBER_BOX_HANDLES, camberBoxRanges, moveCamberLimit, liveState,
 } from './../js/gliderTriggers';
@@ -1842,7 +1843,7 @@ function initGliderTriggers(auxChannelCount) {
     glider.read = null;
     glider.model = null;
     glider.sliders = {};
-    glider.roles = rolesFromStore(store.get(SERVO_WIZARD_BUILDS_KEY, {}), fcStoreKey(FC.CONFIG.boardIdentifier, FC.CONFIG.uid));
+    glider.roles = rolesFromBuild(readPerFc(store, SERVO_WIZARD_BUILDS_KEY, FC));
     if (!glider.roles) {
         return;
     }

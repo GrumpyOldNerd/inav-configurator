@@ -15,10 +15,11 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    LC_OP, LC_OPERAND, fcStoreKey, rolesFromStore, readTriggers, butterflyForm, camberZone, butterflyActive,
+    LC_OP, LC_OPERAND, rolesFromBuild, SERVO_WIZARD_BUILDS_KEY, readTriggers, butterflyForm, camberZone, butterflyActive,
     validateTriggers, planTriggerWrites, findFreeSlots, encodeLogicConditionWrite, verifyWrites, runTriggerSave,
     withTimeout, sameReading, CAMBER_MIN_GAP, CAMBER_BOXES, CAMBER_BOX_HANDLES, camberBoxRanges, moveCamberLimit, liveState,
 } from '../js/gliderTriggers.js';
+import { readPerFc } from '../js/fcIdentity.js';
 
 const EMPTY = { enabled: 0, activatorId: -1, operation: 0, operandAType: 0, operandAValue: 0, operandBType: 0, operandBValue: 0, flags: 0 };
 // "RC channel ch > v" / "< v", as the Servo Wizard writes them (js/servoWizardGenerator.js:863 ff.)
@@ -76,18 +77,21 @@ describe('firmware numbers', () => {
 });
 
 describe('store', () => {
-    test('key as the Servo Wizard builds it', () => {
-        assert.equal(fcStoreKey('MATEKF405', [1, 2, 3]), 'MATEKF405-1-2-3');
-        assert.equal(fcStoreKey('', null), 'fc-unknown');
+    const fc = (uid) => ({ CONFIG: { boardIdentifier: 'MATEKF405', uid } });
+    const builds = { 'MATEKF405-1-2-3': { build: {}, result: { lcRoles: ROLES } } };
+    const store = { get: (name, fallback) => (name === SERVO_WIZARD_BUILDS_KEY ? builds : fallback) };
+    const roles = (uid) => rolesFromBuild(readPerFc(store, SERVO_WIZARD_BUILDS_KEY, fc(uid)));
+    test('roles of this FC only, none without a unique ID', () => {
+        assert.deepEqual(roles([1, 2, 3]), ROLES);
+        assert.equal(roles([9, 9, 9]), null);       // another FC
+        assert.equal(roles([0, 0, 0]), null);       // unique ID not read
+        assert.equal(roles(undefined), null);
     });
-    test('roles of this FC only', () => {
-        const builds = { 'MATEKF405-1-2-3': { build: {}, result: { lcRoles: ROLES } } };
-        assert.deepEqual(rolesFromStore(builds, 'MATEKF405-1-2-3'), ROLES);
-        assert.equal(rolesFromStore(builds, 'MATEKF405-9-9-9'), null);              // another FC
-        assert.equal(rolesFromStore({ k: { result: {} } }, 'k'), null);              // build without roles
-        assert.equal(rolesFromStore({ k: { result: null } }, 'k'), null);
-        assert.equal(rolesFromStore(null, 'k'), null);
-        assert.deepEqual(rolesFromStore({ k: { result: { lcRoles: { butterfly: 3 } } } }, 'k'), { butterfly: 3 });
+    test('build without roles', () => {
+        assert.equal(rolesFromBuild(null), null);
+        assert.equal(rolesFromBuild({ result: null }), null);
+        assert.equal(rolesFromBuild({ result: {} }), null);
+        assert.deepEqual(rolesFromBuild({ result: { lcRoles: { butterfly: 3 } } }), { butterfly: 3 });
     });
 });
 
