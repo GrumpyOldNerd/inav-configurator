@@ -46,6 +46,7 @@ const SW_INPUT = {
     STABILIZED_YAW_PLUS: 27,
     STABILIZED_YAW_MINUS: 28,
     MAX: 29,                 // constant 500 (servos.c:694): a fixed position, with a condition
+    MIXER_TRANSITION: 38,
     HEADTRACKER_PAN: 39,
     HEADTRACKER_TILT: 40,
     HEADTRACKER_ROLL: 41,
@@ -243,12 +244,33 @@ function assignChannels(b) {
 // platform_type, mixer.h:37-41; js/model.js has the same for the tabs
 const PLATFORM = { MULTIROTOR: 0, AIRPLANE: 1, TRICOPTER: 3 };
 
+// VTOL part of a build: { layout (js/vtolMixer.js LAYOUTS), motors: changes per motor id,
+// dropped: control surfaces a tail sitter does without }. Any other build has none.
+// A VTOL has its motors in the layout, so no drive. The elevons of an X-wing replace the wing's.
+// Tail sitter: the same surfaces steer another axis in hover, so no aileron differential and no
+// single aileron servo.
+function normalizeVtol(b) {
+    const { layout, motors, dropped } = b.vtol ?? {};
+    if (!VTOL_PRESET[layout]) {
+        delete b.vtol;
+        return;
+    }
+    b.vtol = { layout, motors: { ...motors }, dropped: Array.isArray(dropped) ? [...dropped] : [] };
+    b.drive = DRIVE.NONE;
+    if (layout === 'xwing') b.tail = TAIL.NONE;
+    if (isTailsitter(b)) Object.assign(b, { differential: DIFFERENTIAL.NONE, singleAileron: false });
+}
+
+const isTiltLayout = (layout) => layout.startsWith('tilt');
+const isTailsitter = (build) => !!build.vtol && !isTiltLayout(build.vtol.layout);
+
 // Fill defaults, clamp ranges, hand out RC channels. Never throws.
 function normalizeBuild(input) {
     const d = defaultBuild();
     const b = { ...d, ...input };
 
     b.tail = oneOf(b.tail, TAIL, d.tail);
+    normalizeVtol(b);
     normalizeWing(b, d);
     delete b.camberAilerons; // former option (camber on the ailerons), replaced by full span ailerons
     b.spoilers = oneOf(b.spoilers, SPOILER, d.spoilers);
@@ -550,13 +572,16 @@ function outputBudget(servoCount, servoOutputs, sbus) {
  * opts.sbus:         SBUS servo output allowed (servo_protocol SBUS_PWM)
  * opts.modeRanges:   used mode ranges [{ channel (RC channel 5..), permanentId, name }]
  * opts.throttleIdle: setting throttle_idle in percent, undefined = not known
+ * opts.surfaces, ruleCount: surfaces to use instead of the build's own, and the rules of the
+ *                    mixer profile that has most (VTOL, js/vtolBuild.js)
  * Returns { build, surfaces, servoCount, ruleCount, outputs, problems, ok }.
  * problems: [{ code, severity: 'error'|'warning', ...details }]
  */
 function generate(build, opts = {}) {
-    const { build: b, surfaces } = buildSurfaces(build);
+    const { build: b, surfaces: own } = buildSurfaces(build);
+    const surfaces = opts.surfaces ?? own;
     const servoCount = surfaces.length;
-    const ruleCount = surfaces.reduce((n, s) => n + s.rules.length, 0);
+    const ruleCount = opts.ruleCount ?? surfaces.reduce((n, s) => n + s.rules.length, 0);
     const problems = channelProblems(b, opts.modeRanges || []);
 
     if (servoCount > SW_LIMITS.MAX_SERVOS) {
@@ -623,9 +648,12 @@ const PRESET = {
     AIRPLANE: 14, AIRPLANE_TWIN: 26, VTAIL: 28, VTAIL_TWIN: 34, VTAIL_SINGLE_AILERON: 29,
     NO_RUDDER: 30, NO_RUDDER_TWIN: 37,
 };
+// VTOL layouts (js/vtolMixer.js)
+const VTOL_PRESET = { tiltY3: 38, tiltQuad: 39, tail2: 40, tail3Top: 41, tail3Bottom: 42, tail4: 43, xwing: 44 };
 
 function presetFor(build) {
     const b = normalizeBuild(build);
+    if (b.vtol) return VTOL_PRESET[b.vtol.layout];
     const twin = isTwin(b.drive);
     switch (b.tail) {
         case TAIL.NONE: return twin ? PRESET.FLYING_WING_TWIN : PRESET.FLYING_WING;
@@ -655,6 +683,9 @@ const PRESET_AIRFRAME = {
     [PRESET.VTAIL_SINGLE_AILERON]: { tail: TAIL.VTAIL, drive: DRIVE.NOSE, singleAileron: true },
     [PRESET.NO_RUDDER]: { tail: TAIL.NO_RUDDER, drive: DRIVE.NOSE },
     [PRESET.NO_RUDDER_TWIN]: { tail: TAIL.NO_RUDDER, drive: DRIVE.TWIN },
+    // the tail is the usual one, the wizard asks for it
+    ...Object.fromEntries(Object.entries(VTOL_PRESET).map(([layout, id]) =>
+        [id, { tail: isTiltLayout(layout) ? TAIL.CONVENTIONAL : TAIL.NONE, drive: DRIVE.NONE, vtol: { layout } }])),
 };
 
 function presetAirframe(presetId) {
@@ -678,7 +709,7 @@ function startBuild(build, presetId, saved) {
     if (build && presetFor(build) === Number(presetId)) return normalizeBuild(build);
     if (saved && presetFor(saved) === Number(presetId)) return normalizeBuild(saved);
     const b = normalizeBuild(build);
-    const driveFits = drivesFor(airframe).includes(b.drive);
+    const driveFits = !b.vtol && drivesFor(airframe).includes(b.drive);
     return normalizeBuild({
         ...airframe,
         drive: driveFits ? b.drive : airframe.drive,
@@ -697,6 +728,7 @@ function startBuild(build, presetId, saved) {
  */
 function drivesFor(build) {
     const b = normalizeBuild(build);
+    if (b.vtol) return [DRIVE.NONE];
     if (isTwin(b.drive)) return [DRIVE.TWIN, DRIVE.TWIN_TRACTOR];
     if (isFlyingWing(b.tail)) return [DRIVE.NONE, DRIVE.PUSHER];
     return [DRIVE.NONE, DRIVE.NOSE, DRIVE.PUSHER, DRIVE.MAST, DRIVE.EDF];
@@ -1366,6 +1398,8 @@ export {
     isTwin,
     isMast,
     PLATFORM,
+    isTiltLayout,
+    isTailsitter,
     drivesFor,
     presetFor,
     presetAirframe,

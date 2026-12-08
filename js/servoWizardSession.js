@@ -274,7 +274,8 @@ class ServoWizardSession {
  * with the inputs at +1 / -1 for full stick (500 us in the firmware). The wizard scales full
  * stick to the distance of the safety page (100 / 175 / 250 us), so only the direction and
  * the share of each surface are the mixer's; never beyond min / max.
- *   mixer: { rules: [{ target, input, rate }], servos: [{ index, min, max, middle, rate }] }
+ * A servo with tilt (it turns a motor, js/vtolBuild.js) goes to its real position instead.
+ *   mixer: { rules: [{ target, input, rate }], servos: [{ index, min, max, middle, rate, tilt? }] }
  */
 function poseTargets(mixer, inputs, offset = DRIVE_OFFSET_US) {
     return mixer.servos.map((s) => {
@@ -283,7 +284,8 @@ function poseTargets(mixer, inputs, offset = DRIVE_OFFSET_US) {
         const sum = mixer.rules.filter((r) => r.target === s.index && ruleActive(r, inputs))
             .reduce((v, r) => v + inputValue(r.input, inputs) * r.rate / 100, 0);
         const u = Math.max(-1, Math.min(1, sum * s.rate / 100));
-        const us = Math.round(s.middle + u * offset);
+        const tilt = u > 0 ? s.max - s.middle : s.middle - s.min;
+        const us = Math.round(s.middle + u * (s.tilt ? tilt : offset));
         return { index: s.index, us: Math.max(s.min, Math.min(s.max, us)) };
     });
 }
@@ -479,18 +481,19 @@ function isProvisionalMixer(rules) {
  *   fcKey:        key of the connected FC
  *   rules:        saved servo mixer rules [{ target, input, rate }]
  *   servoConfig:  current servo config of the FC [{ min, max, middle, rate }]
+ *   provisional:  the FC has the run's provisional mixer (a build without servos has no rule)
  * Returns { page: null | 'safety' | 'interrupted', restoreServoConfig, restoreLogicConditions, motorSlots, warnProvisional }.
  * motorSlots: motor rule slots the run wrote (run.motorSlots); restoring writes the backup's back.
  * restoreLogicConditions: slots the motor lock wrote in RAM (run.lcTouched); written back
  * from the backup in any case, so neither "abort" (which may save) nor "continue" keeps them.
  */
-function resumePlan({ run, fcKey, rules, servoConfig }) {
+function resumePlan({ run, fcKey, rules, servoConfig, provisional = isProvisionalMixer(rules) }) {
     if (!run || run.fc !== fcKey) {
         return { page: null, restoreServoConfig: false, restoreLogicConditions: [], motorSlots: 0, warnProvisional: isProvisionalMixer(rules) };
     }
     const baseline = run.backup && run.backup.servoConfig;
     const restoreServoConfig = !!baseline && !sameConfig(servoConfig, baseline);
-    const page = run.phase === 'safety' && isProvisionalMixer(rules) && !restoreServoConfig ? 'safety' : 'interrupted';
+    const page = run.phase === 'safety' && provisional && !restoreServoConfig ? 'safety' : 'interrupted';
     const restoreLogicConditions = Array.isArray(run.lcTouched) ? run.lcTouched.slice() : [];
     // Runs stored before the wizard wrote motor rules have no motorSlots: nothing to restore there
     const motorSlots = Number.isInteger(run.motorSlots) && run.motorSlots > 0 ? run.motorSlots : 0;
@@ -507,9 +510,10 @@ function sameLogicCondition(a, b) {
     return sameLogicConditionFields(a, b) && (a.flags || 0) === (b.flags || 0);
 }
 
-// Motor rules as the configurator reads them back (MotorMixRule.fromMsp: 3 decimals)
-function sameMotorRule(a, b) {
-    const eq = (x, y) => Math.round((+x || 0) * 1000) === Math.round((+y || 0) * 1000);
+// Motor rules as the configurator reads them back (MotorMixRule.fromMsp: 3 decimals).
+// tolerance in thousandths
+function sameMotorRule(a, b, tolerance = 0) {
+    const eq = (x, y) => Math.abs(Math.round((+x || 0) * 1000) - Math.round((+y || 0) * 1000)) <= tolerance;
     return eq(a.throttle, b.throttle) && eq(a.roll, b.roll) && eq(a.pitch, b.pitch) && eq(a.yaw, b.yaw);
 }
 
@@ -691,6 +695,6 @@ export {
     driveTarget, servoRange, preflight, restoreMismatches, mspResult, closePlan, safetyNote, DRIVE_OFFSET_US, DRIVE_OFFSETS_US,
     oscillateTarget, OSCILLATE_PERIOD_MS, poseTargets, ControlPose,
     bootedSince, continuePage, BOOT_TOLERANCE_S, motorRestoreWrites, provisionalNeeded, motorRulePayload,
-    holdRecoveryPlan, usedRules, readArmed, sameLogicCondition,
+    holdRecoveryPlan, usedRules, readArmed, sameConfig, sameRule, sameMotorRule, sameLogicCondition,
     logicBeforeRun, logicRestoreWrites, finalServoConfigs, nextOpenPosition, reopenEmpty,
 };

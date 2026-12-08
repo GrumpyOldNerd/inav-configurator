@@ -17,6 +17,8 @@ import { getServoTargetWarning } from './../js/servoMixerTargetWarning';
 import MotorMixRule from './../js/motorMixRule';
 import BitHelper from './../js/bitHelper';
 import servoWizard from './servoWizard';
+import { hasVtolSwitch } from './servoWizardVtol.js';
+import { hasHoverProfile } from './vtolSwitch.js';
 import servoDeflections from './servoDeflections';
 import { applyWizardLcOwners } from './../js/servoWizardLcOwners';
 import mixerPreview3d from './../js/mixerPreview3d';
@@ -82,7 +84,8 @@ mixerTab.initialize = function (callback, scrollPosition) {
     // hit a MANUAL slot or a servo hold; while armed only the active profile is touched.
     function saveFixedWingTuning(onComplete) {
         const airframe = FC.MIXER_CONFIG.platformType == PLATFORM.AIRPLANE ? presetAirframe(FC.MIXER_CONFIG.appliedMixerPreset) : null;
-        const kind = fixedWingKind(airframe && airframe.tail);
+        // a VTOL has them in the control profile of the airplane only, set by the servo wizard
+        const kind = airframe?.vtol ? null : fixedWingKind(airframe && airframe.tail);
         if (!kind) {
             onComplete();
             return;
@@ -695,7 +698,9 @@ mixerTab.initialize = function (callback, scrollPosition) {
             for (let i in mixers) {
                 if (mixers.hasOwnProperty(i)) {
                     let m = mixers[i];
-                    $mixerPreset.append('<option value="' + m.id + '">' + m.name + '</option>');
+                    const unavailable = m.vtol && !hasHoverProfile();
+                    $('<option>').val(m.id).prop('disabled', unavailable).appendTo($mixerPreset)
+                        .text(unavailable ? `${m.name}: ${i18n.getMessage('mixerVtolOneProfile')}` : m.name);
                 }
             }
         }
@@ -1033,11 +1038,17 @@ mixerTab.initialize = function (callback, scrollPosition) {
             const wizardSupported = Object.prototype.hasOwnProperty.call(WIZARD_MOTOR_POSITIONS, currentMixerPreset.image);
             $("#mixer-wizard-gui_box").toggleClass("is-hidden", !wizardSupported);
 
-            if (FC.MIXER_CONFIG.platformType == PLATFORM.AIRPLANE && currentMixerPreset.id != loadedMixerPresetID) {
-                $("#needToUpdateMixerMessage").removeClass("is-hidden");
-            } else {
-                $("#needToUpdateMixerMessage").addClass("is-hidden");
-            }
+            // a VTOL preset has rules in both mixer profiles: only the servo wizard writes them
+            const vtol = !!currentMixerPreset.vtol;
+            const loaded = vtol ? !!servoWizard.previewBuild() : currentMixerPreset.id == loadedMixerPresetID;
+            // its hover profile is active as long as the switch asks for it, also without a radio
+            const airplane = FC.MIXER_CONFIG.platformType == PLATFORM.AIRPLANE;
+            const hover = !airplane && hasVtolSwitch();
+            const message = hover ? 'mixerVtolHover' : vtol ? 'mixerVtolUseWizard' : 'mixerNotLoaded';
+            // the key as well: i18n.localize() runs after this and on a change of language
+            $("#needToUpdateMixerMessage").data('i18n', message).html(i18n.getMessage(message))
+                .toggleClass("is-hidden", !hover && (!airplane || loaded));
+            $('#load-and-apply-mixer-button').parent().toggleClass("is-hidden", vtol);
 
             if (FC.MIXER_CONFIG.platformType == PLATFORM.MULTIROTOR || FC.MIXER_CONFIG.platformType == PLATFORM.TRICOPTER) {
                 $('#motor_direction_container').removeClass("is-hidden");

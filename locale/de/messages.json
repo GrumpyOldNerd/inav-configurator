@@ -7115,6 +7115,9 @@
     "fixedWingKind_wing": {
         "message": "einen Nurflügel"
     },
+    "fixedWingKind_hover": {
+        "message": "den Schwebeflug"
+    },
     "servoWizardCentredNeutral": {
         "message": "Physische Servoposition ist neutral"
     },
@@ -7844,13 +7847,289 @@
     "servoWizardStepInfo_apply": {
         "message": "Speichern und neu starten."
     },
+    "mixerVtolOneProfile": {
+        "message": "braucht zwei Mixer-Profile, dieses Board hat eines"
+    },
+    "mixerVtolHover": {
+        "message": "Schwebeprofil eines VTOLs. Servo-Wizard und Throws-Wizard gibt es im Flugzeugprofil:<br />Sender an, VTOL-Schalter auf <b>FIXED WING</b>."
+    },
+    "mixerVtolUseWizard": {
+        "message": "Ein VTOL braucht beide Mixer-Profile.<br />Klicke auf <b>Servo-Wizard öffnen</b>: Er richtet Motoren, Servos, beide Profile und den VTOL-Schalter ein."
+    },
+    "servoWizardPage_tilt": {
+        "message": "Kippstellungen"
+    },
+    "servoWizardStepInfo_tilt": {
+        "message": "Waagerecht, 45 Grad und senkrecht für jeden Tilt-Servo."
+    },
+    "servoWizardSummaryTilt": {
+        "message": "Alle Kippstellungen bestätigt."
+    },
+    "servoWizardVtolStepInfo_control": {
+        "message": "Die Bewegungen beider Mixer-Profile, an den Servos gezeigt."
+    },
     "servoWizardPart_modes": {
         "message": "Modi"
     },
     "servoWizardPart_profile": {
         "message": "aktives Profil"
     },
+    "servoWizardRole_motorTilt": {
+        "message": "Tilt-Servo $1"
+    },
+    "servoWizardDirThrustForward": {
+        "message": "Schub Richtung Nase"
+    },
+    "servoWizardDirThrustUp": {
+        "message": "Schub nach oben"
+    },
+    "servoWizardVtolMotorName": {
+        "message": "Motor $1 ($2)"
+    },
+    "servoWizardVtolMotorHelp": {
+        "message": "Wähle einen Motor und stelle ihn darunter ein. Die Nummer ist sein Motorausgang. Positionen in Fluglage von hinten gesehen, beim Tilt-Rotor von oben mit der Nase voraus."
+    },
+    "servoWizardVtolPos_frontL": {
+        "message": "vorn links"
+    },
+    "servoWizardVtolPos_frontR": {
+        "message": "vorn rechts"
+    },
+    "servoWizardVtolPos_rear": {
+        "message": "hinten"
+    },
+    "servoWizardVtolPos_rearL": {
+        "message": "hinten links"
+    },
+    "servoWizardVtolPos_rearR": {
+        "message": "hinten rechts"
+    },
+    "servoWizardVtolPos_left": {
+        "message": "links"
+    },
+    "servoWizardVtolPos_right": {
+        "message": "rechts"
+    },
+    "servoWizardVtolPos_top": {
+        "message": "oben"
+    },
+    "servoWizardVtolPos_bottom": {
+        "message": "unten"
+    },
+    "servoWizardVtolPos_topL": {
+        "message": "oben links"
+    },
+    "servoWizardVtolPos_topR": {
+        "message": "oben rechts"
+    },
+    "servoWizardVtolPos_bottomL": {
+        "message": "unten links"
+    },
+    "servoWizardVtolPos_bottomR": {
+        "message": "unten rechts"
+    },
+    "servoWizardVtolProp": {
+        "message": "Propeller"
+    },
+    "servoWizardVtolPropHelp": {
+        "message": "Zugpropeller: sitzt vor dem Motor und zieht. Druckpropeller: sitzt dahinter und schiebt. Im Schwebeflug ist ein Zugpropeller über seinem Motor, ein Druckpropeller darunter."
+    },
+    "servoWizardVtolTractor": {
+        "message": "Zugpropeller"
+    },
+    "servoWizardVtolPusher": {
+        "message": "Druckpropeller"
+    },
+    "servoWizardVtolSpin": {
+        "message": "Drehrichtung im Schwebeflug"
+    },
+    "servoWizardVtolSpinHelp": {
+        "message": "Von oben gesehen, während das Modell schwebt. Der Wizard dreht keinen Motor um: Stelle die Drehrichtung am Regler so ein wie hier und nimm den passenden Propeller."
+    },
+    "servoWizardVtolCw": {
+        "message": "im Uhrzeigersinn"
+    },
+    "servoWizardVtolCcw": {
+        "message": "gegen den Uhrzeigersinn"
+    },
+    "servoWizardVtolTilt": {
+        "message": "Kippen zum Flugzeug"
+    },
+    "servoWizardVtolTiltHelp": {
+        "message": "Weg des Propellers vom Schwebeflug in den Flugzeugflug. Ein Zugpropeller muss nach vorn kippen, ein Druckpropeller nach hinten, damit der Schub zur Nase zeigt. Ein Motor, der nicht kippt, steht im Flugzeugflug."
+    },
+    "servoWizardVtolTiltNone": {
+        "message": "kippt nicht"
+    },
+    "servoWizardVtolTiltForward": {
+        "message": "nach vorn"
+    },
+    "servoWizardVtolTiltBackward": {
+        "message": "nach hinten"
+    },
+    "servoWizardVtolTail": {
+        "message": "Leitwerk"
+    },
+    "servoWizardVtolTail_conventional": {
+        "message": "Höhen- und Seitenruder"
+    },
+    "servoWizardVtolTail_noRudder": {
+        "message": "Höhenruder, kein Seitenruder"
+    },
+    "servoWizardVtolTail_none": {
+        "message": "Nurflügel"
+    },
+    "servoWizardVtolTail_wingRudder": {
+        "message": "Nurflügel mit Seitenruder"
+    },
+    "servoWizardVtolSurfaces": {
+        "message": "Ruder, die das Modell hat. Schalte eines ab, und die Motoren übernehmen seine Aufgabe."
+    },
+    "servoWizardVtolCentre": {
+        "message": "Der Schwerpunkt gehört in die Mitte der Motoren: Im Schwebeflug geben alle denselben Schub."
+    },
+    "servoWizardVtolExperimental": {
+        "message": "Tail-Sitter sind experimentell. Rechne damit, dass er erst nach dem Einstellen gut schwebt."
+    },
+    "servoWizardVtolReplaces": {
+        "message": "Der Wizard ersetzt die Motor- und Servoregeln beider Mixer-Profile: Profil 1 wird das Flugzeug, Profil 2 der Multirotor. Ein vorhandener VTOL-Schalter wird neu geschrieben."
+    },
+    "servoWizardVtolSwitchStays": {
+        "message": "Dieser Flight Controller hat einen VTOL-Schalter. Er bleibt samt Schwebeprofil bestehen und würde im Flug weiter das Profil wechseln. Für ein Flugzeug ohne Schwebeflug den VTOL-Schalter im Modes-Tab entfernen."
+    },
+    "servoWizardVtolSafetyTilt": {
+        "message": "Tilt-Servos in Mittelstellung, Motoren bei etwa 45 Grad, ±$1 µs nach beiden Seiten frei"
+    },
+    "servoWizardVtolPick": {
+        "message": "Nicht am Modell zu sehen, hier wählen, wenn es sich bewegt:"
+    },
+    "servoWizardVtolRebootIntro": {
+        "message": "Dieser Aufbau hat $2 Motoren und $1 Servos, und der FC richtet seine Ausgänge nur beim Start ein. Der Wizard sichert beide Mixer-Profile, schreibt Motoren, Einstellungen und einen vorläufigen Servo-Mixer in beide, speichert und startet neu. Die Sicherung bleibt im Configurator: Bis der Wizard fertig ist, bringt <b>Abbrechen und wiederherstellen</b> alles zurück, auch nach einem Verbindungsabbruch. Bis dahin folgt kein Ruder den Knüppeln, und es gibt keinen VTOL-Schalter."
+    },
+    "servoWizardVtolNotWritten": {
+        "message": "Nicht geschrieben: $1 Beide Mixer-Profile sind wie vor dem Lauf. Der FC startet jetzt neu."
+    },
+    "servoWizardVtolRestoreFailed": {
+        "message": "Angehalten: $1 Wiederherstellen fehlgeschlagen: $2 Nicht fliegen. Hier fortsetzen oder wiederherstellen, oder nach dem erneuten Verbinden."
+    },
     "servoWizardVtolDiffers": {
         "message": "Der Flight Controller hat nicht den erwarteten Stand ($1)."
+    },
+    "servoWizardVtolTiltIntro": {
+        "message": "Stelle drei Stellungen jedes Tilt-Servos mit dem Schieber ein. Entsperre einen Wert: Der Servo fährt langsam dorthin. Waagerecht: Schub genau zur Nase. Senkrecht: Schub genau nach oben. 45 Grad ist die Stellung während der Transition."
+    },
+    "servoWizardVtolPosition_horizontal": {
+        "message": "Waagerecht"
+    },
+    "servoWizardVtolPosition_middle": {
+        "message": "45 Grad"
+    },
+    "servoWizardVtolPosition_vertical": {
+        "message": "Senkrecht"
+    },
+    "servoWizardVtolPosition_rear": {
+        "message": "Hinterer Anschlag"
+    },
+    "servoWizardVtolRear": {
+        "message": "Hinterer Anschlag: $1 µs, berechnet. Der Weg von senkrecht bis dorthin ist für das Gieren im Schwebeflug."
+    },
+    "servoWizardVtolTiltCheckTitle": {
+        "message": "Stellungen prüfen"
+    },
+    "servoWizardVtolTiltCheck": {
+        "message": "Fahre alle Tilt-Servos in jede Stellung, sieh dir das Modell an und bestätige. Am hinteren Anschlag müssen Propellerkreis und Mechanik überall frei sein."
+    },
+    "servoWizardVtolClear": {
+        "message": "alles frei"
+    },
+    "servoWizardVtolControlIntro": {
+        "message": "Klicke auf eine Bewegung: Die Servos zeigen, wohin der Mixer dieses Profils sie bewegt, skaliert auf $1 µs neben der Mitte. Vergleiche mit der Zeile darunter und bestätige jede. Davon ist noch nichts gespeichert, und der Sender bewegt die Servos hier nicht."
+    },
+    "servoWizardVtolControlTilt": {
+        "message": "Tilt-Servos zeigen ihre echte Stellung."
+    },
+    "servoWizardVtolExpected": {
+        "message": "Muss sich bewegen: $1"
+    },
+    "servoWizardVtolControlMotors": {
+        "message": "Der Wizard lässt nie einen Motor laufen. Prüfe Reihenfolge und Drehrichtung der Motoren danach im Tab Ausgänge, ohne Propeller."
+    },
+    "servoWizardVtolProfile_0": {
+        "message": "Flugzeug"
+    },
+    "servoWizardVtolProfile_1": {
+        "message": "Schwebeflug"
+    },
+    "servoWizardVtolAxis_roll": {
+        "message": "Roll"
+    },
+    "servoWizardVtolAxis_pitch": {
+        "message": "Nick"
+    },
+    "servoWizardVtolAxis_yaw": {
+        "message": "Gier"
+    },
+    "servoWizardVtolApplySummary": {
+        "message": "$1 Servos, $2 Servoregeln für das Flugzeug, $3 für den Schwebeflug. Übernehmen schreibt beide Mixer-Profile, ihre Einstellungen und den VTOL-Schalter, liest alles zurück, speichert und startet mit dem Flugzeugprofil neu. Geht etwas schief, kommen beide Profile von vor dem Lauf zurück."
+    },
+    "servoWizardVtolChannel": {
+        "message": "Kanal des VTOL-Schalters"
+    },
+    "servoWizardVtolChannelHelp": {
+        "message": "Dreistufenschalter: Fixed Wing unter $1 µs, Multirotor, ab $2 µs Multirotor mit Positions- und Höhenhaltung. Nur Kanäle, die sonst nichts benutzt. Die Grenzen lassen sich im Tab Modi ändern."
+    },
+    "servoWizardVtolAccept_motors": {
+        "message": "Jeder Motor hängt am Ausgang aus der Tabelle. Vor dem ersten Flug prüfe ich Reihenfolge und Drehrichtung im Tab Ausgänge, ohne Propeller"
+    },
+    "servoWizardVtolAccept_centre": {
+        "message": "Der Schwerpunkt liegt in der Mitte der Motoren"
+    },
+    "servoWizardVtolAccept_profile": {
+        "message": "Rückkehr, Landung und Failsafe wechseln nicht zwischen Flugzeug und Schwebeflug: Das Modell bleibt in dem Profil, in dem es ist"
+    },
+    "servoWizardVtolAccept_experimental": {
+        "message": "Dieser Tail-Sitter-Mixer ist experimentell"
+    },
+    "servoWizardVtolApplyThrows": {
+        "message": "Ausschläge der Ruder danach im Throws-Wizard."
+    },
+    "servoWizardVtolApplyNote": {
+        "message": "Um den Aufbau zu ändern, starte diesen Wizard noch einmal."
+    },
+    "servoWizardProblem_ONE_MIXER_PROFILE": {
+        "message": "Ein VTOL braucht zwei Mixer-Profile. Dieses Board hat nur eines."
+    },
+    "servoWizardProblem_NOT_LOADED": {
+        "message": "Der FC hat nicht vollständig geantwortet. Öffne den Wizard noch einmal."
+    },
+    "servoWizardProblem_TILT_THRUST_BACKWARD": {
+        "message": "$1 würde das Modell im Flugzeugflug nach hinten schieben. Ein Zugpropeller kippt nach vorn, ein Druckpropeller nach hinten."
+    },
+    "servoWizardProblem_NO_TILT_MOTOR": {
+        "message": "Kein Motor kippt: Im Flugzeugflug gibt es keinen Schub."
+    },
+    "servoWizardProblem_TILT_ONE_SIDED": {
+        "message": "Die kippenden Motoren sind links und rechts nicht ausgeglichen: Der Schub würde das Modell drehen."
+    },
+    "servoWizardProblem_AXIS_UNCOVERED": {
+        "message": "Nichts steuert $1 (Profil: $2). Nimm ein Ruder dazu. Im Schwebeflug werden nur Ruder am Flügel von den Propellern angeströmt."
+    },
+    "servoWizardProblem_SPIN_NO_YAW": {
+        "message": "Mit diesen Drehrichtungen können die Motoren das Modell im Schwebeflug nicht drehen. Benachbarte Motoren müssen gegeneinander drehen."
+    },
+    "servoWizardProblem_SPIN_UNBALANCED": {
+        "message": "Die Drehrichtungen gleichen sich nicht aus: Im Schwebeflug dreht sich das Modell von selbst und braucht einen Teil der Steuerung nur dagegen. Lass einen Motor andersherum drehen."
+    },
+    "servoWizardProblem_TAILSITTER_PUSHER": {
+        "message": "$1: Ein Tail-Sitter braucht Zugpropeller, seine Ruder arbeiten in deren Luftstrom."
+    },
+    "servoWizardProblem_AXIS_NEEDS_THROTTLE": {
+        "message": "Im Flugzeugflug steuern nur die Motoren $1. Bei Gas auf null und bei einer Notlandung ist diese Achse ohne Steuerung."
+    },
+    "servoWizardProblem_ROLL_DISTURBS": {
+        "message": "Die verbliebenen Ruder bewegen beim Rollen auch $1, die Motoren müssen das ausgleichen."
+    },
+    "servoWizardProblem_SURFACE_UNUSED": {
+        "message": "$1 hat in diesem Aufbau keine Aufgabe."
     }
 }

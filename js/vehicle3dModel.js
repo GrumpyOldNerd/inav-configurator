@@ -1189,7 +1189,9 @@ function describeBuild(build, opts = {}) {
     if (wing) style = 'wing';
     const first = opts.firstServo ?? 1;
     const labels = opts.labels || {};
-    const surfaces = gen.surfaces.map((s, i) => ({
+    // VTOL: not the surfaces it does without, and not the elevons the four of an X-wing replace
+    const absent = (s) => b.vtol?.dropped.includes(s.id) || (b.vtol?.layout === 'xwing' && s.role === 'elevon');
+    const surfaces = gen.surfaces.filter((s) => !absent(s)).map((s, i) => ({
         id: s.id, role: s.role, kind: s.kind, side: s.side, span: s.avatar?.span, servo: first + i,
         label: labels[s.id] === undefined ? servoLabel(first + i) : labels[s.id],
         both: !!s.both, mirror: s.both ? 'L' : null,

@@ -321,6 +321,8 @@ class ServoHolder {
 }
 
 export {
+    SERVO_US_MIN,
+    SERVO_US_MAX,
     ServoHolder,
     RAMP_MS,
     RAMP_STEP_US,

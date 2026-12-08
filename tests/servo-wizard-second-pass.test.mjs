@@ -21,10 +21,10 @@ function cut(start, end) {
     return tab.slice(from, tab.indexOf(end, from) + end.length);
 }
 const SOURCE = [
-    ...['function planFinal() {', 'async function writeLogicConditionSlots(', 'async function writeFinalToRam() {',
+    ...['function lastLogic() {', 'function planFinal() {', 'function takeFinal() {', 'function skipServoPages() {', 'async function identifyAgain() {', 'function startBuildRun() {', 'async function endSession() {', 'function runApplied(', 'async function writeLogicConditionSlots(', 'async function writeFinalToRam() {',
         'async function writeRunServoConfigs() {', 'async function unskip(', 'async function nextPosition() {',
         'async function open(', 'function rememberThrows(', 'const ACTIONS = {'].map((s) => cut(s, '\n}')),
-    ...['const runGen = ', 'const runServoConfigs = ', 'const buildIndexes = '].map((s) => cut(s, ';\n')),
+    ...['const runGen = ', 'const runChecks = ', 'const runServoConfigs = ', 'const buildIndexes = '].map((s) => cut(s, ';\n')),
     `async function ${cut('writeDeflections(servos, backup) {', '\n    }')}`,
 ].join('\n');
 
@@ -43,11 +43,11 @@ function wizard(build, { servos = {}, lcs = {}, result = null, key = 'FC-1' } = 
     const gen = G.generate(build);
     let lcAsLoaded = copy(fc.lc);
     const W = { build: gen.build, gen, skipped: [], assignment: [], checks: {}, pos: 0, page: 'review', lcTouched: [], lcWrites: [], motorSlots: 0,
-        backup: { servoConfig: copy(fc.servo), logicConditions: copy(fc.lc) }, session: { restore: async () => true, center: async () => {} } };
+        vtol: {}, backup: { servoConfig: copy(fc.servo), logicConditions: copy(fc.lc) }, session: { restore: async () => true, center: async () => {} } };
     const db = { entry: { build: gen.build, result } };
     const noop = async () => {};
     const call = (name) => async () => { fc.calls.push(name); };
-    const env = { ...G, ...S, W, FIRST_SERVO: 1, FC: { SERVO_CONFIG: copy(fc.servo), MIXER_CONFIG: {} }, MSPCodes: {},
+    const env = { ...G, ...S, W, isVtol: () => false, FIRST_SERVO: 1, FC: { SERVO_CONFIG: copy(fc.servo), MIXER_CONFIG: {} }, MSPCodes: {},
         GUI: { log: (m) => fc.log.push(m) }, t: (k) => k, errorText: String, logError: (e) => { throw e; },
         savedEntry: () => db.entry, saveBuild: (b, r) => { db.entry = copy({ build: b, result: r || db.entry.result }); },
         // the page's copy of the logic conditions: as loaded before the run, until reload()

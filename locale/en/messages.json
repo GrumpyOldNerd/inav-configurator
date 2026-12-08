@@ -8124,6 +8124,9 @@
     "fixedWingKind_wing": {
         "message": "a flying wing"
     },
+    "fixedWingKind_hover": {
+        "message": "hover"
+    },
     "servoWizardCentredNeutral": {
         "message": "Physical servo position is neutral"
     },
@@ -8853,13 +8856,289 @@
     "servoWizardStepInfo_apply": {
         "message": "Save and reboot."
     },
+    "mixerVtolOneProfile": {
+        "message": "needs two mixer profiles, this board has one"
+    },
+    "mixerVtolHover": {
+        "message": "Hover profile of a VTOL. The servo wizard and the throws wizard are in its airplane profile:<br />radio on, VTOL switch on <b>FIXED WING</b>."
+    },
+    "mixerVtolUseWizard": {
+        "message": "A VTOL needs both mixer profiles.<br />Click <b>Open servo wizard</b>: it sets up motors, servos, both profiles and the VTOL switch."
+    },
+    "servoWizardPage_tilt": {
+        "message": "Tilt positions"
+    },
+    "servoWizardStepInfo_tilt": {
+        "message": "Horizontal, 45 degrees and vertical for every tilt servo."
+    },
+    "servoWizardSummaryTilt": {
+        "message": "All tilt positions confirmed."
+    },
+    "servoWizardVtolStepInfo_control": {
+        "message": "The movements of both mixer profiles, shown on the servos."
+    },
     "servoWizardPart_modes": {
         "message": "modes"
     },
     "servoWizardPart_profile": {
         "message": "active profile"
     },
+    "servoWizardRole_motorTilt": {
+        "message": "Tilt servo $1"
+    },
+    "servoWizardDirThrustForward": {
+        "message": "thrust towards the nose"
+    },
+    "servoWizardDirThrustUp": {
+        "message": "thrust upwards"
+    },
+    "servoWizardVtolMotorName": {
+        "message": "Motor $1 ($2)"
+    },
+    "servoWizardVtolMotorHelp": {
+        "message": "Pick a motor, then set it below. The number is its motor output. Positions as seen in airplane attitude from behind, on a tilt rotor from above with the nose forward."
+    },
+    "servoWizardVtolPos_frontL": {
+        "message": "front left"
+    },
+    "servoWizardVtolPos_frontR": {
+        "message": "front right"
+    },
+    "servoWizardVtolPos_rear": {
+        "message": "rear"
+    },
+    "servoWizardVtolPos_rearL": {
+        "message": "rear left"
+    },
+    "servoWizardVtolPos_rearR": {
+        "message": "rear right"
+    },
+    "servoWizardVtolPos_left": {
+        "message": "left"
+    },
+    "servoWizardVtolPos_right": {
+        "message": "right"
+    },
+    "servoWizardVtolPos_top": {
+        "message": "top"
+    },
+    "servoWizardVtolPos_bottom": {
+        "message": "bottom"
+    },
+    "servoWizardVtolPos_topL": {
+        "message": "top left"
+    },
+    "servoWizardVtolPos_topR": {
+        "message": "top right"
+    },
+    "servoWizardVtolPos_bottomL": {
+        "message": "bottom left"
+    },
+    "servoWizardVtolPos_bottomR": {
+        "message": "bottom right"
+    },
+    "servoWizardVtolProp": {
+        "message": "Propeller"
+    },
+    "servoWizardVtolPropHelp": {
+        "message": "Tractor: the propeller sits in front of the motor and pulls. Pusher: it sits behind and pushes. In hover a tractor is above its motor, a pusher below."
+    },
+    "servoWizardVtolTractor": {
+        "message": "tractor"
+    },
+    "servoWizardVtolPusher": {
+        "message": "pusher"
+    },
+    "servoWizardVtolSpin": {
+        "message": "Rotation in hover"
+    },
+    "servoWizardVtolSpinHelp": {
+        "message": "Seen from above while the aircraft hovers. The wizard does not turn a motor around: set the direction at the ESC as shown here and fit the matching propeller."
+    },
+    "servoWizardVtolCw": {
+        "message": "clockwise"
+    },
+    "servoWizardVtolCcw": {
+        "message": "counterclockwise"
+    },
+    "servoWizardVtolTilt": {
+        "message": "Tilt to airplane"
+    },
+    "servoWizardVtolTiltHelp": {
+        "message": "Way the propeller swings from hover to airplane flight. A tractor has to swing forward, a pusher backward, so that the thrust points to the nose. A motor that does not tilt stops in airplane flight."
+    },
+    "servoWizardVtolTiltNone": {
+        "message": "does not tilt"
+    },
+    "servoWizardVtolTiltForward": {
+        "message": "forward"
+    },
+    "servoWizardVtolTiltBackward": {
+        "message": "backward"
+    },
+    "servoWizardVtolTail": {
+        "message": "Tail"
+    },
+    "servoWizardVtolTail_conventional": {
+        "message": "elevator and rudder"
+    },
+    "servoWizardVtolTail_noRudder": {
+        "message": "elevator, no rudder"
+    },
+    "servoWizardVtolTail_none": {
+        "message": "flying wing"
+    },
+    "servoWizardVtolTail_wingRudder": {
+        "message": "flying wing with rudder"
+    },
+    "servoWizardVtolSurfaces": {
+        "message": "Control surfaces the model has. Switch one off and the motors take over what it did."
+    },
+    "servoWizardVtolCentre": {
+        "message": "The center of gravity belongs in the middle of the motors: in hover they all give the same thrust."
+    },
+    "servoWizardVtolExperimental": {
+        "message": "Tail sitters are experimental. Expect to tune before it hovers well."
+    },
+    "servoWizardVtolReplaces": {
+        "message": "The wizard replaces the motor and servo rules of both mixer profiles: profile 1 becomes the airplane, profile 2 the multirotor. A VTOL switch from before is written anew."
+    },
+    "servoWizardVtolSwitchStays": {
+        "message": "This flight controller has a VTOL switch. It stays, together with the hover profile, and would still change the profile in flight. For an airplane without hover, remove the VTOL switch in the Modes tab."
+    },
+    "servoWizardVtolSafetyTilt": {
+        "message": "Tilt servos centered with the motors at about 45 degrees, ±$1 µs free to both sides"
+    },
+    "servoWizardVtolPick": {
+        "message": "Not on the model, pick it here if it moves:"
+    },
+    "servoWizardVtolRebootIntro": {
+        "message": "This build has $2 motors and $1 servos, and the flight controller sets up its outputs only at boot. The wizard backs up both mixer profiles, writes the motors, the settings and a provisional servo mixer into both, saves and reboots. The backup stays in the configurator: until the wizard has finished, <b>Abort and restore</b> brings everything back, also after a lost connection. Until then no surface follows the sticks and there is no VTOL switch."
+    },
+    "servoWizardVtolNotWritten": {
+        "message": "Not written: $1 Both mixer profiles are as before the run. The flight controller reboots now."
+    },
+    "servoWizardVtolRestoreFailed": {
+        "message": "Stopped: $1 Restoring failed: $2 Do not fly. Continue or restore here, or after reconnecting."
+    },
     "servoWizardVtolDiffers": {
         "message": "The flight controller does not have what was expected ($1)."
+    },
+    "servoWizardVtolTiltIntro": {
+        "message": "Set three positions of every tilt servo with its slider. Unlock one value: the servo goes there slowly. Horizontal: thrust straight to the nose. Vertical: thrust straight up. 45 degrees is the position during the transition."
+    },
+    "servoWizardVtolPosition_horizontal": {
+        "message": "Horizontal"
+    },
+    "servoWizardVtolPosition_middle": {
+        "message": "45 degrees"
+    },
+    "servoWizardVtolPosition_vertical": {
+        "message": "Vertical"
+    },
+    "servoWizardVtolPosition_rear": {
+        "message": "Rear end"
+    },
+    "servoWizardVtolRear": {
+        "message": "Rear end: $1 µs, calculated. The way from vertical to there is for yaw in hover."
+    },
+    "servoWizardVtolTiltCheckTitle": {
+        "message": "Check the positions"
+    },
+    "servoWizardVtolTiltCheck": {
+        "message": "Move all tilt servos to each position, look at the aircraft and confirm. At the rear end propeller arc and mechanics must be clear of everything."
+    },
+    "servoWizardVtolClear": {
+        "message": "everything clear"
+    },
+    "servoWizardVtolControlIntro": {
+        "message": "Click a movement: the servos show where the mixer of that profile moves them, scaled to $1 µs off middle. Compare with the line below and confirm each one. Nothing of this is saved yet, and the radio does not move the servos here."
+    },
+    "servoWizardVtolControlTilt": {
+        "message": "Tilt servos show their real position."
+    },
+    "servoWizardVtolExpected": {
+        "message": "Must move: $1"
+    },
+    "servoWizardVtolControlMotors": {
+        "message": "The wizard never runs a motor. Check motor order and rotation in the Outputs tab afterwards, without propellers."
+    },
+    "servoWizardVtolProfile_0": {
+        "message": "Airplane"
+    },
+    "servoWizardVtolProfile_1": {
+        "message": "Hover"
+    },
+    "servoWizardVtolAxis_roll": {
+        "message": "roll"
+    },
+    "servoWizardVtolAxis_pitch": {
+        "message": "pitch"
+    },
+    "servoWizardVtolAxis_yaw": {
+        "message": "yaw"
+    },
+    "servoWizardVtolApplySummary": {
+        "message": "$1 servos, $2 servo rules for the airplane, $3 for hover. Apply writes both mixer profiles, their settings and the VTOL switch, reads everything back, saves and reboots with the airplane profile. If anything fails, both profiles go back to what they were before the run."
+    },
+    "servoWizardVtolChannel": {
+        "message": "Channel of the VTOL switch"
+    },
+    "servoWizardVtolChannelHelp": {
+        "message": "Three-position switch: fixed wing below $1 µs, multirotor, from $2 µs on multirotor holding position and altitude. Only channels nothing else uses. The limits can be changed in the Modes tab."
+    },
+    "servoWizardVtolAccept_motors": {
+        "message": "Every motor is on the output of the table. Before the first flight I check order and rotation in the Outputs tab, without propellers"
+    },
+    "servoWizardVtolAccept_centre": {
+        "message": "The center of gravity is in the middle of the motors"
+    },
+    "servoWizardVtolAccept_profile": {
+        "message": "Return to home, landing and failsafe do not change between airplane and hover: the aircraft stays in the profile it is in"
+    },
+    "servoWizardVtolAccept_experimental": {
+        "message": "This tail sitter mixer is experimental"
+    },
+    "servoWizardVtolApplyThrows": {
+        "message": "Throws of the control surfaces afterwards in the Throws Wizard."
+    },
+    "servoWizardVtolApplyNote": {
+        "message": "To change the setup, run this wizard again."
+    },
+    "servoWizardProblem_ONE_MIXER_PROFILE": {
+        "message": "A VTOL needs two mixer profiles. This board has only one."
+    },
+    "servoWizardProblem_NOT_LOADED": {
+        "message": "The flight controller did not answer completely. Open the wizard again."
+    },
+    "servoWizardProblem_TILT_THRUST_BACKWARD": {
+        "message": "$1 would push the aircraft backward in airplane flight. A tractor tilts forward, a pusher backward."
+    },
+    "servoWizardProblem_NO_TILT_MOTOR": {
+        "message": "No motor tilts: there is no thrust in airplane flight."
+    },
+    "servoWizardProblem_TILT_ONE_SIDED": {
+        "message": "The motors that tilt are not balanced left and right: the thrust would turn the aircraft."
+    },
+    "servoWizardProblem_AXIS_UNCOVERED": {
+        "message": "Nothing controls $1 (profile: $2). Add a control surface. In hover only surfaces on the wing have air from the propellers."
+    },
+    "servoWizardProblem_SPIN_NO_YAW": {
+        "message": "With these rotations the motors cannot turn the aircraft in hover. Neighboring motors have to turn against each other."
+    },
+    "servoWizardProblem_SPIN_UNBALANCED": {
+        "message": "The rotations do not balance each other: in hover the aircraft turns by itself and needs part of its control just to stop that. Let one motor turn the other way."
+    },
+    "servoWizardProblem_TAILSITTER_PUSHER": {
+        "message": "$1: a tail sitter needs tractor propellers, its control surfaces work in their air."
+    },
+    "servoWizardProblem_AXIS_NEEDS_THROTTLE": {
+        "message": "In airplane flight only the motors control $1. With the throttle stick low, and in an emergency landing, there is no control of it."
+    },
+    "servoWizardProblem_ROLL_DISTURBS": {
+        "message": "The remaining control surfaces also move $1 when they roll the aircraft, the motors have to correct it."
+    },
+    "servoWizardProblem_SURFACE_UNUSED": {
+        "message": "$1 has no task in this build."
     }
 }
