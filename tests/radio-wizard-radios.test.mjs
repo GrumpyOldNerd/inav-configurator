@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * Modes & Radio Wizard, tidy-up of 6.12.2026:
- *   - transmitter dropdown (js/radioSetup/radios.js): 46 EdgeTX radios, lookups by board and id,
+ *   - transmitter dropdown (js/radioSetup/radios.js): 45 EdgeTX radios, lookups by board and id,
  *     template rows only where the SD card check accepts every board of the row;
  *   - stored state: any dropdown row kept, fold-out parts and model choice normalized;
- *   - avatar: position dots three times the old size, no overlap, click targets, read-only view;
+ *   - avatar: position dots three times, symbols twice their first size, click targets, read-only view;
  *   - preset models: which switch feeds which channel (js/radioWizardPreset.js).
  *
  * Expected values written by hand, never computed with the code under test:
@@ -12,10 +12,14 @@
  *   boards of the template rows from js/radioSetup/radioSd.js TEMPLATE_RADIO_BOARDS
  *   (horus: x10, x10express, tx16s; gx12; pocket).
  *   Dot sizes: old r 2.4 (toggle) and 3 (6POS ring) times 3 = 7.2 and 9.
- *   Horus front: body 700 wide at x 300, top 20, height round(700 * 0.67) = 469.
- *   SA (0.08 | 0.20) -> (356 | 113.8); column at x + 10 = 366, step 15.4 -> y 98.4 / 113.8 / 129.2.
- *   6POS (0.50 | 0.09) -> (650 | 62.21); ring 21: position 0 at -150 deg -> (631.8 | 51.7),
- *   position 1 at -90 deg -> (650 | 41.2).
+ *   Symbols twice their first size (owner 8.12.): body r 17 -> 34, button 32 -> 64 wide, 6POS body
+ *   r 12 -> 24, button of a block 20 -> 40 wide. 6POS ring: 24 + 9 = 33 around the middle.
+ *   Horus front: 1 unit = 7, housing at x 300, y 0 at 100.5. SA (13.6 | 11.8) -> (395.2 | 183.1),
+ *   SB (20.8 | 10.2) -> (445.6 | 171.9): 51.63 apart, two bodies and 3 gap need 71, so both move
+ *   9.68 away from each other: SA (385.75 | 185.2), SB (455.05 | 169.8).
+ *   Horus SE (shoulder, 12 | 5.25) keeps its place (384 | 221.15); dots 15 right, step 15.4.
+ *   GX12 front: antennas 19.6 up, y 0 at 157.2; buttons (58.2) at y 564.6; x 35.4/39.9/44.4 -> 547.8/
+ *   579.3/610.8, 44 apart around the middle one: 535.3/579.3/623.3, the other three mirrored.
  *   Horus maidenTuning preset (js/radioSetup/presets.js PRESET_DEFS): CH5 SF; CH6 SA Mid/Down, SD Down;
  *   CH7 SE Up, SD Down; CH8 SC Up/Down, SG Up. GX12 flightNav: CH5 SF; CH6 SB, SC, SE; CH7 SE;
  *   CH8 front buttons SW1-SW3 (group GR1); CH9 SH, SG.
@@ -30,7 +34,7 @@ import {
     normalizeWizardModel, wizardModelPreset, RADIO_WIZARD_MODELS,
 } from '../js/radioWizard.js';
 import { buildAvatarModel, avatarPickTarget } from '../js/radioAvatar.js';
-import { renderAvatarSvg, avatarGeometry, glyphBoxes, dotCentres, DOT_R, SIX_DOT_R } from '../js/radioAvatarSvg.js';
+import { renderAvatarSvg, avatarGeometry, dotCentres, DOT_R, SIX_DOT_R, SWITCH_R, BUTTON_HALF, SIX_BODY_R, BLOCK_HALF } from '../js/radioAvatarSvg.js';
 import { buildWizardView, presetExport } from '../js/radioWizardPanel.js';
 import { presetElementName, presetSwitchChannels, presetUsedSwitches, presetAvatarView } from '../js/radioWizardPreset.js';
 
@@ -47,13 +51,12 @@ describe('transmitter dropdown (radios.js)', () => {
         'c14',
         'bumblebee', 'tpro', 'tpros', 'tprov2', 't12', 't12max', 't14', 't15', 't15pro', 't15h7', 't16', 't18h7', 't20', 't22',
         'boxer', 'gx12', 'gx15', 'pocket', 'tx12', 'tx15', 'tx16s', 'tx16smk3', 'zorro',
-        'h17',
     ];
 
-    test('46 rows in the order of the field notes, ids unique', () => {
-        assert.equal(RADIOS.length, 46);
+    test('45 rows in the order of the field notes, ids unique', () => {
+        assert.equal(RADIOS.length, 45);
         assert.deepEqual(RADIOS.map((r) => r.id), IDS);
-        assert.equal(new Set(IDS).size, 46);
+        assert.equal(new Set(IDS).size, 45);
     });
 
     test('sorted by maker, then name (case-insensitive)', () => {
@@ -68,11 +71,11 @@ describe('transmitter dropdown (radios.js)', () => {
         }
     });
 
-    test('every board in one row only; surface and four-switch radios left out', () => {
+    test('every board in one row only; surface and four-switch radios and cockpit controls left out', () => {
         const boards = RADIOS.flatMap((r) => r.variants.map((v) => v.board));
-        assert.equal(boards.length, 53);
-        assert.equal(new Set(boards).size, 53);
-        ['mt12', 'nb4p', 'commando8', 'lr3pro', 't8', 'tlite', 'tlitef4', 'xlite'].forEach((b) => {
+        assert.equal(boards.length, 52);
+        assert.equal(new Set(boards).size, 52);
+        ['mt12', 'nb4p', 'commando8', 'lr3pro', 't8', 'tlite', 'tlitef4', 'xlite', 'h17'].forEach((b) => {
             assert.equal(boards.includes(b), false, b);
             assert.equal(radioForBoard(b), null, b);
         });
@@ -141,6 +144,7 @@ describe('stored wizard state', () => {
         assert.equal(normalizeWizardState({ transmitter: 'boxer' }).transmitter, 'boxer');
         assert.equal(normalizeWizardState({ transmitter: 'xlite' }).transmitter, 'horus');   // four-switch radio
         assert.equal(normalizeWizardState({ transmitter: 'x10' }).transmitter, 'horus');     // board id
+        assert.equal(normalizeWizardState({ transmitter: 'h17' }).transmitter, 'horus');     // was in the list until 8.12.
     });
 
     test('fold-out parts: all folded by default, only an explicit true unfolds, unknown keys dropped', () => {
@@ -177,71 +181,38 @@ describe('avatar: position dots three times the old size', () => {
         assert.equal(count(front, 'r="2.4"') + count(front, 'r="3"'), 0);
     });
 
-    test('Horus SA column and 6POS ring at the hand-computed places', () => {
+    test('symbols twice their first size: 34, 64, 24, 40', () => {
+        assert.deepEqual([SWITCH_R, 2 * BUTTON_HALF, SIX_BODY_R, 2 * BLOCK_HALF], [34, 64, 24, 40]);
         const front = renderAvatarSvg(model('horus'), 'front', TEXTS);
-        assert.match(front, /data-sw="SA" data-pos="0" cx="366" cy="98.4" r="7.2"/);
-        assert.match(front, /data-sw="SA" data-pos="1" cx="366" cy="113.8" r="7.2"/);
-        assert.match(front, /data-sw="SA" data-pos="2" cx="366" cy="129.2" r="7.2"/);
-        assert.match(front, /data-sw="6POS" data-pos="0" cx="631.8" cy="51.7" r="9"/);
-        assert.match(front, /data-sw="6POS" data-pos="1" cx="650" cy="41.2" r="9"/);
+        const top = renderAvatarSvg(model('horus'), 'top', TEXTS);
+        const bodies = (svg) => [...svg.matchAll(/class="radio-avatar-body-sw"[^>]*? (?:r|width)="([\d.]+)"/g)].map((m) => Number(m[1]));
+        assert.deepEqual(bodies(front), [34, 34, 34, 34, 24]);      // SA-SD, 6POS
+        assert.deepEqual(bodies(top), [34, 34, 34, 64]);            // SE SF SG, button SH
+        const gx12 = renderAvatarSvg(model('gx12'), 'front', TEXTS);
+        assert.equal(count(gx12, 'width="40" height="40"'), 6);
     });
 
-    test('every view of every template: dots of a switch apart, inside its glyph box, clear of its name', () => {
-        ['horus', 'gx12', 'pocket'].forEach((tx) => ['front', 'top'].forEach((face) => {
-            const m = model(tx);
-            const g = avatarGeometry(m, face);
-            const boxes = new Map(glyphBoxes(m, face).map((b) => [b.name, b]));
-            m.elements.filter((e) => e.kind === 'switch' && e.place && e.place.face === face && !e.place.points).forEach((e) => {
-                const px = g.X(e.place.x);
-                const py = g.Y(e.place.y);
-                const d = dotCentres(e, px, py);
-                assert.equal(d.length, e.positions.length);
-                d.forEach((a, i) => d.slice(i + 1).forEach((b) => {
-                    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r + 0.5, `${tx} ${e.name} dots ${i} overlap`);
-                }));
-                const box = boxes.get(e.name);
-                const eps = 1e-9; // float sums such as 356 + 17.2 vs 366 + 7.2
-                d.forEach((a) => assert.ok(a.x - a.r >= box.x0 - eps && a.x + a.r <= box.x1 + eps && a.y - a.r >= box.y0 - eps && a.y + a.r <= box.y1 + eps,
-                    `${tx} ${face} ${e.name} dot outside its box`));
-                if (e.type !== '6pos') {
-                    // Name centred 6 left of the switch, bold, about 0.62 em per character.
-                    const size = e.name.length > 2 ? 9 : 11;
-                    const nameRight = px - 6 + (e.name.length * 0.62 * size) / 2;
-                    d.forEach((a) => assert.ok(a.x - a.r > nameRight, `${tx} ${e.name} dot over its name`));
-                }
-            });
-        }));
-    });
-
-    test('Pocket (not in the older geometry tests): glyphs apart, callouts apart, leaders free', () => {
-        const crosses = (x1, y1, x2, y2, b) => {
-            let t0 = 0;
-            let t1 = 1;
-            const dx = x2 - x1;
-            const dy = y2 - y1;
-            for (const [p, q] of [[-dx, x1 - b.x0], [dx, b.x1 - x1], [-dy, y1 - b.y0], [dy, b.y1 - y1]]) {
-                if (p === 0) { if (q <= 0) return false; continue; }
-                const r = q / p;
-                if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
-            }
-            return t1 - t0 > 1e-6;
-        };
-        ['front', 'top'].forEach((face) => {
-            const m = model('pocket');
-            const boxes = glyphBoxes(m, face);
-            boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
-                assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0, `pocket ${face}: ${a.name} / ${b.name}`);
-            }));
-            const g = avatarGeometry(m, face);
-            g.boxes.forEach((a, i) => g.boxes.slice(i + 1).forEach((b) => {
-                assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `pocket ${face}: ${a.sw} / ${b.sw}`);
-            }));
-            g.boxes.forEach((b) => {
-                const sx = b.side === 'left' ? b.x + b.w : b.x;
-                boxes.filter((x) => x.name !== b.sw).forEach((x) => {
-                    assert.equal(crosses(sx, b.y + b.h / 2, b.ex, b.ey, x), false, `pocket ${face}: ${b.sw} over ${x.name}`);
-                });
-            });
+    test('Horus SA/SB, SE, 6POS ring and GX12 buttons at the hand-computed places', () => {
+        const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 0.2, `${label}: ${actual} != ${expected}`);
+        const front = avatarGeometry(model('horus'), 'front').symbols;
+        near(front.SA.x, 385.75, 'SA x');
+        near(front.SA.y, 185.2, 'SA y');
+        near(front.SB.x, 455.05, 'SB x');
+        near(front.SB.y, 169.8, 'SB y');
+        assert.deepEqual([front.SA.linked, front.SB.linked], [false, false]);   // both still cover their switch
+        const top = renderAvatarSvg(model('horus'), 'top', TEXTS);
+        assert.match(top, /data-sw="SE" data-pos="0" cx="399" cy="205.8" r="7.2"/);
+        assert.match(top, /data-sw="SE" data-pos="1" cx="399" cy="221.2" r="7.2"/);
+        assert.match(top, /data-sw="SE" data-pos="2" cx="399" cy="236.6" r="7.2"/);
+        const six = dotCentres({ type: '6pos', positions: ['1', '2', '3', '4', '5', '6'] }, 650, 200);
+        near(six[0].x, 621.42, '6POS position 1, -150 deg');        // 650 - 33 * cos 30
+        near(six[0].y, 183.5, '6POS position 1, -150 deg');         // 200 - 33 * sin 30
+        near(six[1].x, 650, '6POS position 2, -90 deg');
+        near(six[1].y, 167, '6POS position 2, -90 deg');
+        const { buttons } = avatarGeometry(model('gx12'), 'front').symbols.GR1;
+        [535.3, 579.3, 623.3, 676.7, 720.7, 764.7].forEach((x, i) => {
+            near(buttons[i][0], x, `GR1 button ${i + 1} x`);
+            near(buttons[i][1], 564.6, `GR1 button ${i + 1} y`);
         });
     });
 

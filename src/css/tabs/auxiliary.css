@@ -402,36 +402,52 @@
     user-select: none;
 }
 
+/* The radio itself is a black and white outline drawing: lines #272727 (main.css:272) on white, depth
+   by line width only: housing 3.5, parts, screen and gimbals 2.25, details 1.25. White fills hide what
+   lies behind. Blue and grey belong to the switches, their callouts and leaders. */
 .tab-auxiliary .radio-avatar-outline {
-    fill: #e9ecef;
-    stroke: #495057;
-    stroke-width: 2.5;
+    fill: #fff;
+    stroke: #272727;
+    stroke-width: 3.5;
+    stroke-linejoin: round;
 }
 
-.tab-auxiliary .radio-avatar-stick circle {
-    fill: #cfd4da;
-    stroke: #828885;
-    stroke-width: 2;
-}
-
-.tab-auxiliary .radio-avatar-stick .radio-avatar-stick-cap {
-    fill: #828885;
-}
-
+/* Shapes of the housing by role (js/radioSetup/drawings); panel, key and grip have the look of details. */
+.tab-auxiliary .radio-avatar-shape,
+.tab-auxiliary .radio-avatar-stick circle,
+.tab-auxiliary .radio-avatar-stick rect,
 .tab-auxiliary .radio-avatar-analog rect,
-.tab-auxiliary .radio-avatar-analog circle {
-    fill: #e5e7eb;
-    stroke: #828885;
+.tab-auxiliary .radio-avatar-analog circle,
+.tab-auxiliary .radio-avatar-analog path {
+    fill: #fff;
+    stroke: #272727;
+    stroke-width: 1.25;
+    stroke-linejoin: round;
+}
+
+.tab-auxiliary .radio-avatar-shape-part,
+.tab-auxiliary .radio-avatar-shape-screen,
+.tab-auxiliary .radio-avatar-stick circle:first-child,
+.tab-auxiliary .radio-avatar-stick ellipse {
+    fill: #fff;
+    stroke: #272727;
+    stroke-width: 2.25;
+}
+
+.tab-auxiliary .radio-avatar-shape-edge,
+.tab-auxiliary .radio-avatar-analog path {
+    fill: none;
 }
 
 .tab-auxiliary .radio-avatar-analog line {
-    stroke: #555;
-    stroke-width: 3;
+    stroke: #272727;
+    stroke-width: 2.25;
     stroke-linecap: round;
 }
 
+.tab-auxiliary .radio-avatar-stick .radio-avatar-stick-cap,
 .tab-auxiliary .radio-avatar-analog .radio-avatar-knob {
-    fill: #828885;
+    fill: #272727;
 }
 
 .tab-auxiliary .radio-avatar-label {
@@ -451,8 +467,7 @@
     font-weight: bold;
 }
 
-/* The dots reach over the edge of the switch body (js/radioAvatarSvg.js), so they carry the outline
-   of the body: free #828885, used #3599bc. */
+/* The dots carry the outline of the switch body: free #828885, used #3599bc. */
 .tab-auxiliary .radio-avatar-dot {
     fill: #828885;
     stroke: #828885;
@@ -505,7 +520,29 @@
     font-weight: bold;
 }
 
+/* True place of a switch whose symbol stands beside it, and the link between the two. */
+.tab-auxiliary .radio-avatar-place line {
+    stroke: #828885;
+    stroke-width: 2;
+}
+
+.tab-auxiliary .radio-avatar-place circle {
+    fill: #fff;
+    stroke: #828885;
+    stroke-width: 2.5;
+}
+
+.tab-auxiliary .radio-avatar-place.used line,
+.tab-auxiliary .radio-avatar-place.used circle {
+    stroke: #3599bc;           /* onboard_logging.css:275 */
+}
+
+.tab-auxiliary .radio-avatar-place.used circle {
+    fill: #37a8db;
+}
+
 .tab-auxiliary .radio-avatar-leader {
+    fill: none;
     stroke: #37a8db;
     stroke-width: 2;
     opacity: 0.85;
@@ -645,20 +682,16 @@
 }
 
 /* Tilted shoulder view: visible strip of the stick face and its orientation marks. */
-.tab-auxiliary .radio-avatar-outline-front {
-    fill: #d5dade;
-}
-
 .tab-auxiliary .radio-avatar-cut {
-    stroke: #828885;
-    stroke-width: 1.5;
+    stroke: #272727;
+    stroke-width: 1.25;
     stroke-dasharray: 6 4;
 }
 
 .tab-auxiliary .radio-avatar-ghost ellipse {
-    fill: #e5e7eb;
-    stroke: #828885;
-    stroke-width: 1.5;
+    fill: #fff;
+    stroke: #272727;
+    stroke-width: 1.25;
 }
 
 .tab-auxiliary .radio-avatar-ghost.used ellipse {
@@ -667,21 +700,11 @@
 }
 
 .tab-auxiliary .radio-avatar-ghost.free ellipse {
-    fill: #fff;
-}
-
-.tab-auxiliary .radio-avatar-ghost text {
-    fill: #555;                /* .input-unit, main.css:2493 */
-}
-
-.tab-auxiliary .radio-avatar-stick ellipse {
-    fill: #cfd4da;
     stroke: #828885;
-    stroke-width: 2;
 }
 
 .tab-auxiliary .radio-avatar-stick .radio-avatar-stick-shaft {
-    stroke: #6b7076;
+    stroke: #272727;
     stroke-width: 7;
     stroke-linecap: round;
 }

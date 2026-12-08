@@ -21,7 +21,8 @@
 //             it. The X10 row keeps the id 'horus', the id the stored wizard state has used for
 //             it so far (js/radioWizard.js); every other id is the one of the field notes.
 // Left out: mt12, nb4p (surface radios, SURFACE_RADIO); commando8, lr3pro, t8, tlite, tlitef4,
-// xlite (four switches only). x9e also covers the x9e-hall build (same FLAVOUR, other sticks).
+// xlite (four switches only); h17 (no hand-held transmitter: cockpit controls without gimbals).
+// x9e also covers the x9e-hall build (same FLAVOUR, other sticks).
 // Order: maker, then name, as the field notes list them.
 
 function deepFreeze(o) {
@@ -155,9 +156,6 @@ export const RADIOS = deepFreeze([
         ['P1:POT_CENTER', 'P2:POT_CENTER', 'SL1:SLIDER', 'SL2:SLIDER']),
     radio('zorro', 'RadioMaster', 'RadioMaster Zorro', null, '128x64', false, [['zorro', 'RadioMaster Zorro']],
         ['SB:3POS', 'SA:TOGGLE', 'SE:2POS', 'SG:TOGGLE', 'SC:3POS', 'SD:TOGGLE', 'SF:2POS', 'SH:TOGGLE'], ['P1:POT', 'P2:POT']),
-    radio('h17', 'Senduwing', 'Senduwing H17', null, 'h17', true, [['h17', 'Senduwing H17']],
-        ['SA:2POS', 'SB:3POS', 'SC:3POS', 'SD:2POS', 'SE:3POS', 'SF:2POS', 'SG:TOGGLE', 'SH:TOGGLE', 'SI:2POS', 'SJ:2POS'],
-        ['P1:POT', 'P2:MULTIPOS', 'P3:POT', 'SL1:POT', 'SL2:POT']),
 ]);
 
 // Row preselected when nothing valid is stored (the X10/TX16S template, as before the list).
@@ -168,7 +166,7 @@ export function radioById(id) {
 }
 
 // Row of a board as RADIO/radio.yml names it (case-insensitive, surrounding blanks ignored), or
-// null for a board not in the dropdown (unknown, surface or four-switch radio).
+// null for a board not in the dropdown (unknown or left out, see above).
 export function radioForBoard(board) {
     if (typeof board !== 'string') return null;
     const wanted = board.trim().toLowerCase();

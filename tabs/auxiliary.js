@@ -30,7 +30,7 @@ import {
     buildWizardView, planApply, edgetxExport, presetExport,
 } from './../js/radioWizardPanel';
 import { presetAvatarView, presetUsedSwitches, servoRuleRcChannels, servoChannelConflicts } from './../js/radioWizardPreset';
-import { buildAvatarModel, avatarPickTarget, createAvatarLive, AVATAR_FACES, LIVE_NO_SIGNAL, LIVE_OUT_OF_RANGE } from './../js/radioAvatar';
+import { buildAvatarModel, buildRadioAvatarModel, avatarPickTarget, createAvatarLive, LIVE_NO_SIGNAL, LIVE_OUT_OF_RANGE } from './../js/radioAvatar';
 import { renderAvatarSvg } from './../js/radioAvatarSvg';
 import { readPerFc } from './../js/fcIdentity';
 import dialog from './../js/dialog';
@@ -654,8 +654,8 @@ function saveRadioWizardSetup() {
 }
 
 // TEMPLATES key of the chosen transmitter; null = a row of the dropdown without a template yet
-// (no avatar, nothing to apply, save or write). Overrides are kept per template, so rows sharing
-// one (X10 and TX16S) share them.
+// (its avatar is only shown; nothing to apply, save or write). Overrides are kept per template, so
+// rows sharing one (X10 and TX16S) share them.
 function radioWizardTemplateId() {
     return radioWizardState ? radioTemplateId(radioWizardState.transmitter) : null;
 }
@@ -1283,13 +1283,14 @@ function showRadioWizardMainFindings(findings) {
     $('.tab-auxiliary .radio-wizard-expand[data-expand="findings"]').toggle(folded > 0);
 }
 
-// A transmitter of the dropdown without a template: one note, no avatar, nothing to apply, save
-// or write. The video system and the choice of the SD card stay usable.
+// A transmitter of the dropdown without a template: one note and its avatar, if it is drawn, as a
+// picture only; nothing to click, apply, save or write. The video system and the choice of the SD
+// card stay usable.
 function renderRadioWizardWithoutTemplate() {
     $('#radio-wizard-stage').prop('disabled', false).val(radioWizardSetup.stage);
     radioWizardAvatarLive.detach();
     closeRadioWizardAvatarPicker();
-    $('.tab-auxiliary .radio-wizard-avatar').empty();
+    drawRadioWizardAvatar(buildRadioAvatarModel(radioWizardState.transmitter));
     $('.tab-auxiliary .radio-wizard-assignment tbody, .tab-auxiliary .radio-wizard-preview tbody').empty();
     showRadioWizardMainFindings([]);
     $('.tab-auxiliary .radio-wizard-apply, .tab-auxiliary .radio-wizard-edgetx').addClass('disabled');
@@ -1325,14 +1326,12 @@ function setRadioWizardCell(sw, pos, encoded) {
     renderRadioWizard();
 }
 
-// Draws the avatar of the current view anew (front and shoulder) and binds the live state to it;
-// nothing of a previous transmitter or stage survives. presetShown: a preset model is selected;
-// its positions are only shown (a click must not change a model that goes to FC and radio), and
-// there is no live state, because a preset channel carries several switches, so its value tells
-// no single switch position.
-function renderRadioWizardAvatar(view, presetShown) {
-    closeRadioWizardAvatarPicker();
-    const model = buildAvatarModel(view, { readOnly: presetShown });
+// Replaces the avatar by the given model, front and shoulder; null = no avatar.
+function drawRadioWizardAvatar(model) {
+    const $avatar = $('.tab-auxiliary .radio-wizard-avatar').empty();
+    if (!model) {
+        return;
+    }
     const texts = {
         title: i18n.getMessage('auxiliaryRadioWizardAvatar'),
         free: i18n.getMessage('auxiliaryRadioWizardCellFree'),
@@ -1345,13 +1344,23 @@ function renderRadioWizardAvatar(view, presetShown) {
         front: i18n.getMessage('auxiliaryRadioWizardAvatarFront'),
         top: i18n.getMessage('auxiliaryRadioWizardAvatarTop'),
     };
-    const $avatar = $('.tab-auxiliary .radio-wizard-avatar').empty();
-    AVATAR_FACES.forEach(function (face) {
+    model.faces.forEach(function (face) {
         $('<div>').addClass('radio-avatar-view')
             .append($('<p>').addClass('radio-avatar-face').text(faceTitles[face]))
             .append(renderAvatarSvg(model, face, texts))
             .appendTo($avatar);
     });
+}
+
+// Draws the avatar of the current view anew (front and shoulder) and binds the live state to it;
+// nothing of a previous transmitter or stage survives. presetShown: a preset model is selected;
+// its positions are only shown (a click must not change a model that goes to FC and radio), and
+// there is no live state, because a preset channel carries several switches, so its value tells
+// no single switch position.
+function renderRadioWizardAvatar(view, presetShown) {
+    closeRadioWizardAvatarPicker();
+    const model = buildAvatarModel(view, { readOnly: presetShown, radio: radioWizardState.transmitter });
+    drawRadioWizardAvatar(model);
     if (presetShown) {
         radioWizardAvatarLive.detach();
         return;

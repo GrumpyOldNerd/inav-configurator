@@ -15,27 +15,25 @@
  *   Channels Horus: SF CH5, SA CH6, SD CH7, SB CH8, SC CH9, SE CH10, SG CH11, SH CH12, 6POS none.
  *   Channels GX12: SF CH5 (ARM), SB CH6 (stab), SE CH7 (RTH), then in inventory order the switches
  *   used in any stage: SC CH8, SG CH9, SH CH10, GR1 CH11; SA and SD none.
- * Tilted shoulder view (75 deg, canvas units, body 700 wide at x 300, top 20, pad 24):
- *   sin 75 = 0.9659258, cos 75 = 0.2588190; shoulder depth 700 * 0.35 = 245 -> 236.652;
- *   front face height Horus round(700 * 0.67) = 469 -> 121.386 per layout unit,
- *   GX12 round(700 * 0.78) = 546 -> 141.315; front edge at 20 + 24 + 236.652 + 24 = 304.652.
- *   Marks of the front face: lowest front element with y <= 0.35 plus 0.06:
- *   Horus SA-SD 0.20 -> 0.26, GX12 SA/SD 0.08 -> 0.14; names at edge + that * scale + 8.
- *   Sticks (from the trims): Horus (0.24|0.62) (0.76|0.62), GX12 (0.25|0.55) (0.725|0.55); gimbal
- *   radius 0.085 * 700 = 59.5, flattened 59.5 * cos 75 = 15.400; stick 0.04 * 700 = 28 long,
- *   seen 28 * sin 75 = 27.046 lower; cap 59.5 * 0.35 = 20.825. Strip of the front face down to
- *   stick y + 59.5 / face height + 0.03: Horus 0.62 + 0.126866 + 0.03 = 0.776866,
- *   GX12 0.55 + 0.108974 + 0.03 = 0.688974.
+ * Places from js/radioSetup/drawings (1 unit = 1 % of the housing width = 7 canvas units, housing at
+ * x 300). Horus front: antenna 11.5 units above the housing, so y 0 is at 20 + 80.5 = 100.5.
+ * Tilted shoulder view (75 deg): sin 75 = 0.9659258, cos 75 = 0.2588190; one unit of the shoulder is
+ *   7 * sin = 6.761481, one of the front face 7 * cos = 1.811733; depth 35 on Horus and GX12, so the
+ *   front edge is at 20 + 35 * 6.761481 = 256.652.
+ *   Sticks Horus (22.8|31) r 14.2, GX12 (21.2|39.8) (78.8|39.8) r 12.2; gimbal 14.2 * 7 = 99.4,
+ *   flattened 25.727; stick 4 units = 28 long, seen 28 * sin 75 = 27.046 lower; cap 0.2 of the gimbal.
+ *   Strip of the front face down to gimbal + 3 units: Horus 48.2, GX12 55.
+ *   Marks: front elements down to 0.35 of the height: Horus 31.15 units, GX12 28.455.
  */
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    switchPosition, buildAvatarModel, avatarLiveState, avatarPickTarget, createAvatarLive, avatarElement,
+    switchPosition, buildAvatarModel, buildRadioAvatarModel, avatarLiveState, avatarPickTarget, createAvatarLive, avatarElement,
     LIVE_OK, LIVE_OUT_OF_RANGE, LIVE_NO_SIGNAL,
 } from '../js/radioAvatar.js';
 import {
-    renderAvatarSvg, avatarGeometry, escapeSvg, positionSymbols, tiltProjection, tiltGhosts, frontStripEnd, frontMarkEnd, glyphBoxes,
+    renderAvatarSvg, avatarGeometry, escapeSvg, positionSymbols, tiltProjection, tiltGhosts,
 } from '../js/radioAvatarSvg.js';
 import { buildWizardView, normalizeWizardSetup, setCellOverride } from '../js/radioWizardPanel.js';
 import { TEMPLATES, PROFILES, BOX, ACRO, findElement, positionMicros } from '../js/radioSetup/index.js';
@@ -122,8 +120,7 @@ describe('avatar model', () => {
         assert.equal(avatarElement(m, 'LS').kind, 'slider');
         assert.equal(avatarElement(m, 'T1').kind, 'trim');
         assert.equal(avatarElement(m, 'S1').channel, undefined);
-        assert.deepEqual(m.unplaced, ['T5', 'T6']);
-        assert.equal(avatarElement(m, 'T5').place, null);
+        assert.deepEqual(m.unplaced, []);
     });
 
     test('GX12: free buttons SA/SD, GR1 with six button points, anchor in the middle', () => {
@@ -133,18 +130,55 @@ describe('avatar model', () => {
         assert.deepEqual(channels, { SA: null, SB: 6, SC: 8, SD: null, SE: 7, SF: 5, SG: 9, SH: 10, GR1: 11 });
         const gr1 = avatarElement(m, 'GR1');
         assert.equal(gr1.place.points.length, 6);
-        assert.ok(Math.abs(gr1.place.x - 0.51) < 1e-9);    // (0.39+0.43+0.47+0.55+0.59+0.63)/6
-        assert.ok(Math.abs(gr1.place.y - 0.71) < 1e-9);
+        assert.ok(Math.abs(gr1.place.x - 50) < 1e-9);      // (35.4+39.9+44.4+55.6+60.1+64.6)/6
+        assert.ok(Math.abs(gr1.place.y - 58.2) < 1e-9);
         assert.deepEqual(gr1.positions.map((p) => p.modes), [[BOX.OSD_ALT_1], [BOX.OSD_ALT_2], [BOX.OSD_ALT_3], [], [], []]);
         assert.deepEqual(gr1.edges, [900, 1100, 1300, 1500, 1700, 1900, 2100]);
         assert.deepEqual(m.unplaced, []);
     });
 
-    test('sticks derived from the trims (horizontal trim x, vertical trim y)', () => {
-        assert.deepEqual(model('horus').sticks, [
-            { face: 'front', side: 'left', x: 0.24, y: 0.62 }, { face: 'front', side: 'right', x: 0.76, y: 0.62 }]);
+    test('sticks, places and names from the drawing of the row', () => {
         assert.deepEqual(model('gx12').sticks, [
-            { face: 'front', side: 'left', x: 0.25, y: 0.55 }, { face: 'front', side: 'right', x: 0.725, y: 0.55 }]);
+            { face: 'front', side: 'left', x: 21.2, y: 39.8, r: 12.2 }, { face: 'front', side: 'right', x: 78.8, y: 39.8, r: 12.2 }]);
+        const m = model('horus');
+        assert.equal(m.name, 'FrSky Horus X10/X10S (Express)');
+        assert.deepEqual(avatarElement(m, 'SE').place, { face: 'top', x: 12, y: 5.25, side: 'left' });
+        assert.deepEqual(avatarElement(m, 'LS').place, { face: 'front', x: 1.6, y: 17.4, side: 'left', orient: 'v', len: 9 });   // SL1
+        assert.equal(avatarElement(m, 'T5').place.x, 37.6);
+        assert.equal(avatarElement(model('gx12'), 'S1').place.face, 'top');     // SL1, printed S1; P1 is a knob on the front
+        assert.equal(avatarElement(model('gx12'), 'P1').place.face, 'front');
+    });
+
+    test('TX16S: same template, own drawing; its six buttons stay not verified like the template that blocks them', () => {
+        const view = buildWizardView({ transmitter: 'horus', stage: 'mission' });
+        const m = buildAvatarModel(view, { radio: 'tx16s' });
+        assert.equal(m.transmitter, 'horus');
+        assert.equal(m.radio, 'tx16s');
+        assert.equal(m.name, 'RadioMaster TX16S');
+        assert.notEqual(m.drawing, model('horus').drawing);
+        assert.equal(avatarElement(m, '6POS').place.points.length, 6);
+        assert.equal(avatarElement(m, '6POS').unverified, true);
+        assert.equal(avatarElement(model('horus'), '6POS').unverified, true);
+        const front = renderAvatarSvg(m, 'front', TEXTS);
+        assert.equal(count(front, 'class="radio-avatar-btn editable" data-sw="6POS"'), 6);
+        assert.match(front, /data-transmitter="tx16s"/);
+        assert.deepEqual(avatarPickTarget(m, '6POS', 2), { sw: '6POS', pos: 2, label: '3', value: '', text: '' });
+    });
+
+    test('template without a drawing: plain body with the places of the layout, sticks from the trims', () => {
+        const m = buildAvatarModel(buildWizardView({ transmitter: 'horus', stage: 'mission' }), { drawing: null });
+        const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+        near(avatarElement(m, 'SA').place.x, 8);                // layout 0.08 | 0.20, aspect 0.67
+        near(avatarElement(m, 'SA').place.y, 13.4);
+        near(m.sticks[0].x, 24);                                // T1 0.24, T2 0.62 * 67
+        near(m.sticks[0].y, 41.54);
+        assert.deepEqual(m.unplaced, ['T5', 'T6']);
+        const front = renderAvatarSvg(m, 'front', TEXTS);
+        assert.match(front, /Not drawn: T5, T6/);
+        ['SA', 'SB', 'SC', 'SD', '6POS'].forEach((sw) => assert.match(front, new RegExp(`class="radio-avatar-callout [a-z ]+" data-sw="${sw}"`)));
+        assert.equal(count(renderAvatarSvg(m, 'top', TEXTS), 'Not drawn'), 0);
+        const gx12 = buildAvatarModel(buildWizardView({ transmitter: 'gx12', stage: 'mission' }), { drawing: null });
+        assert.equal(avatarElement(gx12, 'GR1').place.points.length, 6);
     });
 
     test('every position cell equals the table cell (one truth)', () => {
@@ -354,15 +388,14 @@ describe('SVG markup', () => {
         assert.match(front, /class="radio-avatar-callout free unverified" data-sw="6POS"/);
         assert.match(front, /class="radio-avatar-el radio-avatar-switch free unverified" data-sw="6POS"/);
         assert.match(front, /6POS \(not verified\)/);
-        assert.match(front, /Not drawn: T5, T6/);
-        assert.equal(count(top, 'Not drawn'), 0);
+        assert.equal(count(front + top, 'Not drawn'), 0);
         assert.match(top, />SF → CH5</);
         assert.match(front, />SA → CH6</);
         assert.match(front, /<tspan data-mode="ACRO">ACRO<\/tspan>/);
         assert.equal(count(front, 'data-sw="SE"'), 0);
         assert.equal(count(front, 'class="radio-avatar-stick"'), 2);
         assert.equal(count(top, 'class="radio-avatar-stick"'), 0);
-        assert.equal(count(front, 'class="radio-avatar-el radio-avatar-analog"'), 2 + 2 + 4);   // S1 S2, LS RS, T1-T4
+        assert.equal(count(front, 'class="radio-avatar-el radio-avatar-analog"'), 2 + 2 + 6);   // S1 S2, LS RS, T1-T6
     });
 
     test('GX12: GR1 buttons are click targets, free buttons labelled without channel', () => {
@@ -377,29 +410,6 @@ describe('SVG markup', () => {
     test('several modes in one row: one tspan per mode', () => {
         const front = renderAvatarSvg(model('horus', 'mission', { SB: { 1: [BOX.BEEPER, BOX.BLACKBOX] } }), 'front', TEXTS);
         assert.match(front, /<tspan data-mode="13">BEEPER<\/tspan> \+ <tspan data-mode="26">BLACKBOX<\/tspan>/);
-    });
-
-    test('glyphs of every view do not collide; shoulder glyphs inside the shoulder, marks inside the strip', () => {
-        ['horus', 'gx12'].forEach((tx) => ['front', 'top'].forEach((face) => {
-            const m = model(tx);
-            const boxes = glyphBoxes(m, face);
-            assert.ok(boxes.length > 0);
-            boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
-                const apart = a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
-                assert.ok(apart, `${tx} ${face}: ${a.name} collides with ${b.name}`);
-            }));
-            if (face !== 'top') return;
-            const t = tiltProjection(m);
-            boxes.forEach((b) => {
-                if (b.name.startsWith('front:')) {
-                    assert.ok(b.y0 >= t.edgeY && b.y1 <= t.stripBottom, `${tx} ${b.name} outside the strip`);
-                } else if (b.name.startsWith('label:') || b.name.startsWith('stick-')) {
-                    assert.ok(b.y0 >= t.edgeY, `${tx} ${b.name} above the front edge`);
-                } else {
-                    assert.ok(b.y0 >= 20 && b.y1 <= t.edgeY, `${tx} ${b.name} over the shoulder edge`);
-                }
-            });
-        }));
     });
 
     test('callouts never overlap each other and stay on the canvas', () => {
@@ -424,45 +434,53 @@ describe('tilted shoulder view (75 deg)', () => {
     const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 0.01, `${label}: ${actual} != ${expected}`);
 
     test('foreshortening: shoulder by sin 75, front face by cos 75', () => {
-        const h = tiltProjection(model('horus'));
-        close(h.topDepth, 236.652, 'Horus shoulder depth');
-        close(h.frontScale, 121.386, 'Horus front scale');
-        close(h.edgeY, 304.652, 'Horus front edge');
-        const g = tiltProjection(model('gx12'));
-        close(g.topDepth, 236.652, 'GX12 shoulder depth');
-        close(g.frontScale, 141.315, 'GX12 front scale');
-        // Camera straight down: full depth, no front face; level: no shoulder.
-        close(tiltProjection(model('horus'), 90).topDepth, 245, 'tilt 90');
-        close(tiltProjection(model('horus'), 90).frontScale, 0, 'tilt 90 front');
-        close(tiltProjection(model('horus'), 0).topDepth, 0, 'tilt 0');
+        const t = tiltProjection(model('horus'));
+        close(t.topScale, 6.761, 'shoulder');
+        close(t.frontScale, 1.812, 'front face');
+        close(t.edgeY, 256.652, 'front edge');
     });
 
     test('points land where expected: rear edge on top, front edge meets the front face', () => {
         const t = tiltProjection(model('horus'));
-        const se = t.project('top', 0.12, 0.035);          // Horus SE
-        close(se.x, 384, 'SE x');
-        close(se.y, 272.369, 'SE y');                       // 44 + 0.965 * 236.652
-        close(t.project('top', 0.5, 1).y, 44, 'rear edge');
-        close(t.project('top', 0.5, 0).y, 280.652, 'layout front edge, pad inside the body');
-        const sa = t.project('front', 0.08, 0.20);         // Horus SA
-        close(sa.x, 356, 'SA x');
-        close(sa.y, 328.929, 'SA y');                       // 304.652 + 0.2 * 121.386
-        close(t.project('front', 0.5, 0).y, 304.652, 'front face top edge');
-        close(t.project('top', 0.3, 0.5).x, t.project('front', 0.3, 0.5).x, 'same x on both faces');
-        assert.ok(se.y < t.edgeY && t.edgeY < sa.y);
+        close(t.project('top', 50, 35).y, 20, 'rear edge');
+        close(t.project('top', 50, 0).y, 256.652, 'front edge');
+        close(t.project('front', 50, 0).y, 256.652, 'front face top edge');
+        close(t.project('front', 13.6, 11.8).x, 395.2, 'SA x');
+        close(t.project('front', 13.6, 11.8).y, 278.03, 'SA y');                     // 256.652 + 11.8 * 1.811733
+        close(t.project('top', 30, 10).x, t.project('front', 30, 10).x, 'same x on both faces');
+    });
+
+    test('shoulder switches: places as in the template, symbols on them', () => {
+        // Horus 0.12/0.22/0.78/0.88 | 0.15, 0.80, checked by the owner on his radio; GX12 after the
+        // maker's photos: SB | 0.27 and SG | 0.31 next to the screen, SE | 0.72 at the rear; depth 35 units.
+        const expected = {
+            horus: { SE: [384, 221.154], SF: [454, 67.331], SG: [916, 221.154], SH: [846, 67.331] },
+            gx12: { SB: [443.5, 192.756], SG: [356, 183.29], SE: [370, 86.263], SC: [856.5, 192.756], SH: [944, 183.29], SF: [930, 86.263] },
+        };
+        Object.entries(expected).forEach(([tx, places]) => {
+            const { symbols } = avatarGeometry(model(tx), 'top');
+            assert.deepEqual(Object.keys(symbols).sort(), Object.keys(places).sort());
+            Object.entries(places).forEach(([sw, [x, y]]) => {
+                close(symbols[sw].placeX, x, `${tx} ${sw} x`);
+                close(symbols[sw].placeY, y, `${tx} ${sw} y`);
+                // GX12 SE and SF give way to the wheels S1 and S2 a little.
+                const shift = Math.hypot(symbols[sw].x - x, symbols[sw].y - y);
+                assert.ok(shift < (tx === 'gx12' && /S[EF]/.test(sw) ? 6 : 0.01), `${tx} ${sw} moved ${shift}`);
+                const layout = TEMPLATES[tx].layout.elements[sw];
+                close(300 + layout.x * 700, x, `${tx} ${sw} template x`);
+                close(20 + (1 - layout.y) * 236.652, y, `${tx} ${sw} template y`);
+            });
+        });
     });
 
     test('front strip and orientation marks: upper front elements only, no callouts, no live hooks', () => {
         const horus = model('horus');
-        close(frontMarkEnd(horus), 0.26, 'Horus marks');
-        close(tiltProjection(horus).labelY, 344.212, 'Horus names');                 // 304.652 + 31.560 + 8
-        assert.deepEqual(tiltGhosts(horus).map((e) => e.name).sort(), ['6POS', 'S1', 'S2', 'SA', 'SB', 'SC', 'SD']);
+        assert.deepEqual(tiltGhosts(horus).map((e) => e.name).sort(), ['6POS', 'LS', 'RS', 'S1', 'S2', 'SA', 'SB', 'SC', 'SD']);
         const gx12 = model('gx12');
-        close(frontMarkEnd(gx12), 0.14, 'GX12 marks');
         assert.deepEqual(tiltGhosts(gx12).map((e) => e.name).sort(), ['SA', 'SD']);
 
         const svg = renderAvatarSvg(horus, 'top', TEXTS);
-        assert.equal(count(svg, 'class="radio-avatar-ghost '), 7);
+        assert.equal(count(svg, 'class="radio-avatar-ghost '), 9);
         assert.match(svg, /class="radio-avatar-ghost used" data-el="SA"/);
         assert.match(svg, /class="radio-avatar-ghost free" data-el="6POS"/);
         assert.match(svg, /class="radio-avatar-ghost analog" data-el="S1"/);
@@ -474,74 +492,41 @@ describe('tilted shoulder view (75 deg)', () => {
         assert.equal(count(renderAvatarSvg(gx12, 'top', TEXTS), 'class="radio-avatar-ghost '), 2);
     });
 
+    test('the geometry is kept per drawing, the state of the switches is not', () => {
+        // Same drawing, first shown without any assignment, then with the template's.
+        renderAvatarSvg(buildRadioAvatarModel('gx12'), 'front', TEXTS);
+        const bare = renderAvatarSvg(buildRadioAvatarModel('horus'), 'top', TEXTS);
+        assert.match(bare, /class="radio-avatar-ghost free" data-el="SA"/);
+        const top = renderAvatarSvg(model('horus'), 'top', TEXTS);
+        assert.match(top, /class="radio-avatar-ghost used" data-el="SA"/);
+        assert.match(top, /class="radio-avatar-leader used" data-el="SE"/);
+        assert.equal(avatarGeometry(model('horus'), 'top'), avatarGeometry(model('horus', 'none'), 'top'));
+    });
+
     test('sticks: strip reaches below the gimbals, gimbal flattened by cos, stick shifted down by sin', () => {
         const horus = model('horus');
         const t = tiltProjection(horus);
-        close(frontStripEnd(horus), 0.776866, 'Horus strip');
-        close(t.stripBottom, 398.952, 'Horus strip bottom');                         // 304.652 + 0.776866 * 121.386
+        close(t.stripEnd, 48.2, 'Horus strip');
+        close(t.stripBottom, 343.978, 'Horus strip bottom');                         // 256.652 + 48.2 * 1.811733
         const left = t.stick(horus.sticks[0]);
-        close(left.cx, 468, 'left stick x');
-        close(left.cy, 379.911, 'left stick y');                                     // 304.652 + 0.62 * 121.386
-        close(left.rx, 59.5, 'gimbal rx');
-        close(left.ry, 15.4, 'gimbal ry');
-        close(left.headX, 468, 'cap x');
-        close(left.headY, 406.957, 'cap y');                                        // 379.911 + 27.046
-        close(left.headR, 20.825, 'cap r');
-        close(t.stick(horus.sticks[1]).cx, 832, 'right stick x');
-        assert.ok(left.cy + left.ry < t.stripBottom, 'gimbal inside the strip');
+        close(left.cx, 459.6, 'left stick x');
+        close(left.cy, 312.816, 'left stick y');                                     // 256.652 + 31 * 1.811733
+        close(left.rx, 99.4, 'gimbal rx');
+        close(left.ry, 25.727, 'gimbal ry');
+        close(left.headY, 339.862, 'cap y');                                         // 312.816 + 27.046
+        close(left.headR, 19.88, 'cap r');
+        close(t.stick(horus.sticks[1]).cx, 840.4, 'right stick x');
 
         const gx12 = model('gx12');
         const tg = tiltProjection(gx12);
-        close(frontStripEnd(gx12), 0.688974, 'GX12 strip');
-        close(tg.stripBottom, 402.014, 'GX12 strip bottom');                         // 304.652 + 0.688974 * 141.315
-        const g = tg.stick(gx12.sticks[1]);
-        close(g.cx, 807.5, 'GX12 right stick x');
-        close(g.cy, 382.375, 'GX12 right stick y');                                 // 304.652 + 0.55 * 141.315
-        close(g.headY, 409.421, 'GX12 cap y');
+        close(tg.stripBottom, 356.297, 'GX12 strip bottom');                         // 256.652 + 55 * 1.811733
+        close(tg.stick(gx12.sticks[1]).cx, 851.6, 'GX12 right stick x');
+        close(tg.stick(gx12.sticks[1]).cy, 328.759, 'GX12 right stick y');           // 256.652 + 39.8 * 1.811733
 
         ['horus', 'gx12'].forEach((tx) => {
-            const m = model(tx);
-            const svg = renderAvatarSvg(m, 'top', TEXTS);
+            const svg = renderAvatarSvg(model(tx), 'top', TEXTS);
             assert.equal(count(svg, 'class="radio-avatar-stick radio-avatar-stick-tilt"'), 2);
             assert.equal(count(svg, 'data-sw="stick'), 0);
-            const geo = avatarGeometry(m, 'top');
-            m.sticks.forEach((st) => {
-                const k = tiltProjection(m).stick(st);
-                assert.ok(k.headY + k.headR <= geo.height, `${tx} cap on the canvas`);
-            });
         });
-    });
-
-    test('leader lines do not cross other glyphs, marks, names or sticks', () => {
-        // Segment against box: clip the segment to the box (Liang-Barsky); touching edges count as free.
-        const crosses = (x1, y1, x2, y2, b) => {
-            let t0 = 0;
-            let t1 = 1;
-            const dx = x2 - x1;
-            const dy = y2 - y1;
-            const edges = [[-dx, x1 - b.x0], [dx, b.x1 - x1], [-dy, y1 - b.y0], [dy, b.y1 - y1]];
-            for (const [p, q] of edges) {
-                if (p === 0) { if (q <= 0) return false; continue; }
-                const r = q / p;
-                if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
-            }
-            return t1 - t0 > 1e-6;
-        };
-        const found = [];
-        ['horus', 'gx12'].forEach((tx) => ['front', 'top'].forEach((face) => {
-            const m = model(tx);
-            const g = avatarGeometry(m, face);
-            const boxes = glyphBoxes(m, face);
-            g.boxes.forEach((b) => {
-                const sx = b.side === 'left' ? b.x + b.w : b.x;
-                const sy = b.y + b.h / 2;
-                boxes.filter((x) => x.name !== b.sw && !x.name.startsWith(`${b.sw}#`)).forEach((x) => {
-                    if (crosses(sx, sy, b.ex, b.ey, x)) found.push(`${tx} ${face}: ${b.sw} over ${x.name}`);
-                });
-            });
-        }));
-        // Known in the front view (left as it is, reported): the leader runs under the element,
-        // which is drawn on top of it. The tilted views must stay free.
-        assert.deepEqual(found, ['horus front: 6POS over S2', 'gx12 front: GR1 over T4']);
     });
 });

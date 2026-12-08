@@ -107,32 +107,32 @@ const gx12 = {
         { name: 'T1', type: 'trim' }, { name: 'T2', type: 'trim' }, { name: 'T3', type: 'trim' }, { name: 'T4', type: 'trim' },
     ],
     layout: {
-        aspect: 0.78,
+        aspect: 0.813,
         elements: {
-            // Shoulder (face 'top', y 0 = front edge, 1 = rear edge), from the owner's photo.
-            SE: { face: 'top', side: 'left', x: 0.10, y: 0.25 },
-            S1: { face: 'top', side: 'left', x: 0.24, y: 0.35, orient: 'h', len: 0.10 },
-            SG: { face: 'top', side: 'left', x: 0.08, y: 0.65 },
-            SB: { face: 'top', side: 'left', x: 0.22, y: 0.75 },
-            SF: { face: 'top', side: 'right', x: 0.90, y: 0.25 },
-            S2: { face: 'top', side: 'right', x: 0.76, y: 0.35, orient: 'h', len: 0.10 },
-            SH: { face: 'top', side: 'right', x: 0.92, y: 0.65 },
-            SC: { face: 'top', side: 'right', x: 0.78, y: 0.75 },
-            SA: { face: 'front', side: 'left', x: 0.10, y: 0.08 },
-            SD: { face: 'front', side: 'right', x: 0.90, y: 0.08 },
-            T3: { face: 'front', side: 'left', x: 0.38, y: 0.55, orient: 'v' },
-            T2: { face: 'front', side: 'right', x: 0.59, y: 0.55, orient: 'v' },
-            T4: { face: 'front', side: 'left', x: 0.25, y: 0.71, orient: 'h' },
-            T1: { face: 'front', side: 'right', x: 0.725, y: 0.71, orient: 'h' },
+            // Shoulder (face 'top', y 0 = front edge, 1 = rear edge): SB, SG next to the screen, SE at the rear.
+            SB: { face: 'top', side: 'left', x: 0.205, y: 0.27 },
+            SG: { face: 'top', side: 'left', x: 0.08, y: 0.31 },
+            S1: { face: 'top', side: 'left', x: 0.19, y: 0.57, orient: 'h', len: 0.09 },
+            SE: { face: 'top', side: 'left', x: 0.10, y: 0.72 },
+            SC: { face: 'top', side: 'right', x: 0.795, y: 0.27 },
+            SH: { face: 'top', side: 'right', x: 0.92, y: 0.31 },
+            S2: { face: 'top', side: 'right', x: 0.81, y: 0.57, orient: 'h', len: 0.09 },
+            SF: { face: 'top', side: 'right', x: 0.90, y: 0.72 },
+            SA: { face: 'front', side: 'left', x: 0.122, y: 0.246 },
+            SD: { face: 'front', side: 'right', x: 0.878, y: 0.246 },
+            T3: { face: 'front', side: 'left', x: 0.40, y: 0.561, orient: 'v' },
+            T2: { face: 'front', side: 'right', x: 0.60, y: 0.561, orient: 'v' },
+            T4: { face: 'front', side: 'left', x: 0.266, y: 0.708, orient: 'h' },
+            T1: { face: 'front', side: 'right', x: 0.734, y: 0.708, orient: 'h' },
             GR1: { face: 'front', side: 'left',
-                points: [[0.39, 0.71], [0.43, 0.71], [0.47, 0.71], [0.55, 0.71], [0.59, 0.71], [0.63, 0.71]] },
-            P1: { face: 'front', side: 'left', x: 0.40, y: 0.88 },
-            P2: { face: 'front', side: 'right', x: 0.60, y: 0.88 },
+                points: [[0.354, 0.716], [0.399, 0.716], [0.444, 0.716], [0.556, 0.716], [0.601, 0.716], [0.646, 0.716]] },
+            P1: { face: 'front', side: 'left', x: 0.398, y: 0.871 },
+            P2: { face: 'front', side: 'right', x: 0.602, y: 0.871 },
         },
     },
     sources: {
         inventory: 'Manual A1.8 page 1 (labels: SB/SC/SE/SF 3-Position, SA/SD/SG/SH Button, S1/S2 Slider, P1/P2 Dial, T1-T4 Trim, 6 Pos Buttons). EdgeTX v2.12.5 targets/taranis/hal.h:1735-1750 confirms 2 pots + 2 sliders on GX12. The manual calls S1/S2 sliders, the bottom dials P1/P2 (EdgeTX names of these four unverified). 6 buttons: EdgeTX v2.12.5 targets/taranis/CMakeLists.txt:325 FUNCTION_SWITCHES on GX12, hal.h:1305-1340 pins SI..SN as custom switches 0..5, named SW1..SW6 (radio/util/hw_defs/hal_switches.py:131-137); SA/SD are custom switches 7/6 (hal.h:648, :906). Default per new model: SW1..SW6 2POS in group 1, group always on, SW1 starts on; SA/SD GLOBAL (model_init.cpp:105-131). Group mix source GR1 (yaml_datastructs_funcs.cpp:223-229, mixer.cpp:460-481).',
-        layout: 'Shoulder and front buttons from the owner\'s photos of a GX12 in the factory default (28.11.2026), positions read by eye. Other front elements ESTIMATED from the manual figure (page 1). Trim assignment as labelled on the radio.',
+        layout: 'Read by eye from the maker\'s product photos (radiomasterrc.com, 8.12.2026), as in drawings/gx12.js: front from the straight front view; shoulder depth from the side view with the printed names SB, SG, SE, x from the view of the back, right side mirrored. Names checked against the manual figure. Trim assignment as labelled on the radio.',
     },
 };
 
@@ -148,8 +148,7 @@ const pocket = {
         { name: 'SD', type: '2pos', positions: POS_2 },
         // EdgeTX type TOGGLE: a push button, -1024 released / +1024 pressed (ranges.js).
         { name: 'SE', type: 'momentary', positions: POS_BTN },
-        { name: 'S1', type: 'pot', verified: false,
-            verifyNote: 'EdgeTX defines one pot input on the Pocket (POT1, label S1); a physical knob is not confirmed' },
+        { name: 'S1', type: 'pot' },
         { name: 'T1', type: 'trim' }, { name: 'T2', type: 'trim' }, { name: 'T3', type: 'trim' }, { name: 'T4', type: 'trim' },
     ],
     layout: {
@@ -165,12 +164,12 @@ const pocket = {
             T2: { face: 'front', side: 'left', x: 0.41, y: 0.55, orient: 'v' },
             T3: { face: 'front', side: 'right', x: 0.59, y: 0.55, orient: 'v' },
             T4: { face: 'front', side: 'right', x: 0.75, y: 0.86, orient: 'h' },
-            S1: { position: null },
+            S1: { face: 'top', side: 'right', x: 0.844, y: 0.742 },
         },
     },
     sources: {
-        inventory: 'EdgeTX v2.12.5: target PCB X7, PCBREV POCKET, no FUNCTION_SWITCHES (targets/taranis/CMakeLists.txt:99-108, 342-356, 563-565). Switch defaults SA 2POS, SB 3POS, SE TOGGLE, SD 2POS, SC 3POS (radio/util/hw_defs/switch_config.py:754-762, same in v2.12.6 :773-781). Pins: SA one pin PC13 (targets/taranis/hal.h:643-645), SB two pins PE15/PA5 via the PCBX7 branch (hal.h:759-763), SC two pins PE00/PD11 (hal.h:801-805), SD one pin PE08 (hal.h:879-881), SE one pin PE07 (hal.h:947-949); no SF/SG/SH (hal.h:1046, 1098, 1113). Pot: POT1 pin PB.00 defined, POT2 pin left out for the Pocket (hal.h:1797-1810), input P1 shown as S1, YAML name POT1 (radio/util/hw_defs/legacy_names.py:1177-1207, :1200-1206); physical knob unverified. 4 trims: targets/taranis/board.h:372-376 (NUM_TRIMS 4).',
-        layout: 'ESTIMATED, no measurement and no photo: all five switches on the shoulder, left SA/SB/SE, right SC/SD, after the EdgeTX display grid (switch_config.py:754-762, column 0 SA SB SE, column 1 SD SC); the grid is the order on the radio screen, not the physical order. Trims: horizontal below the sticks, vertical on the inner side, T1-T4 in EdgeTX stick order (Rud, Ele, Thr, Ail), guessed. S1 place unknown. Check against the real Pocket.',
+        inventory: 'EdgeTX v2.12.5: target PCB X7, PCBREV POCKET, no FUNCTION_SWITCHES (targets/taranis/CMakeLists.txt:99-108, 342-356, 563-565). Switch defaults SA 2POS, SB 3POS, SE TOGGLE, SD 2POS, SC 3POS (radio/util/hw_defs/switch_config.py:754-762, same in v2.12.6 :773-781). Pins: SA one pin PC13 (targets/taranis/hal.h:643-645), SB two pins PE15/PA5 via the PCBX7 branch (hal.h:759-763), SC two pins PE00/PD11 (hal.h:801-805), SD one pin PE08 (hal.h:879-881), SE one pin PE07 (hal.h:947-949); no SF/SG/SH (hal.h:1046, 1098, 1113). Pot: POT1 pin PB.00 defined, POT2 pin left out for the Pocket (hal.h:1797-1810), input P1 shown as S1, YAML name POT1 (radio/util/hw_defs/legacy_names.py:1177-1207, :1200-1206); on the radio a thumb wheel at the rear of the right shoulder, named S1 in the rear figure of the maker\'s quick start guide (Pocket_User_Manual.pdf page 3). 4 trims: targets/taranis/board.h:372-376 (NUM_TRIMS 4).',
+        layout: 'ESTIMATED, used only without a drawing (js/radioSetup/drawings/pocket.js has the places read from photos and figures): all five switches on the shoulder, left SA/SB/SE, right SC/SD, after the EdgeTX display grid (switch_config.py:754-762, column 0 SA SB SE, column 1 SD SC); the grid is the order on the radio screen, not the physical order. Trims: horizontal below the sticks, vertical on the inner side, T1-T4 in EdgeTX stick order (Rud, Ele, Thr, Ail), guessed. Only S1 is read from a figure (quick start guide page 3, rear view). Check against the real Pocket.',
     },
 };
 

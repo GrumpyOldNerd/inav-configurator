@@ -5,8 +5,10 @@
 // lock), so it can never show an assignment the table would not show. Live positions use the
 // range edges of js/radioSetup/ranges.js (positionEdges), i.e. the same edges the mode ranges are
 // built from; the markup is drawn by js/radioAvatarSvg.js, the tab only moves CSS classes.
+// Shape and places come from the drawing of the dropdown row (js/radioSetup/drawings).
 
-import { TEMPLATES, ACRO, isSwitch, positionEdges, isRangeActive, cellModes } from './radioSetup/index.js';
+import { TEMPLATES, ACRO, isSwitch, positionEdges, isRangeActive, cellModes, radioById } from './radioSetup/index.js';
+import { radioDrawing } from './radioSetup/drawings/index.js';
 import { decodeCell } from './radioWizardPanel.js';
 
 export const AVATAR_FACES = Object.freeze(['front', 'top']);
@@ -20,7 +22,7 @@ export const LIVE_OK = 'ok';
 export const LIVE_OUT_OF_RANGE = 'outOfRange';
 export const LIVE_NO_SIGNAL = 'noSignal';
 
-const KINDS = Object.freeze({ pot: 'pot', slider: 'slider', trim: 'trim' });
+const KINDS = Object.freeze({ pot: 'pot', slider: 'slider' });
 
 // Position index whose range [edges[p], edges[p + 1]) holds the value, as INAV tests a mode range
 // (start inclusive, end exclusive, rc_modes.c:249-250). null when no position owns it.
@@ -41,41 +43,106 @@ export function switchPosition(element, us) {
     return isSwitch(element) ? positionInEdges(positionEdges(element), us) : null;
 }
 
-function placement(layout) {
-    if (!layout || layout.position === null || !AVATAR_FACES.includes(layout.face)) {
+// ---- places ------------------------------------------------------------------------------------
+
+const FUNCTION_BUTTON = /^SW(\d+)$/;
+
+// Place of a control of the drawing on its face, in drawing units; null = unknown.
+function placement(control) {
+    if (!control || !AVATAR_FACES.includes(control.face)) {
         return null;
     }
-    const out = { face: layout.face, side: layout.side === 'right' ? 'right' : 'left' };
-    if (Array.isArray(layout.points) && layout.points.length > 0) {
-        out.points = layout.points.map((p) => [p[0], p[1]]);
+    const out = { face: control.face, x: control.x, y: control.y };
+    if (control.points) {
         // Anchor of a multi-button element: middle of its buttons.
+        out.points = control.points.map((p) => [p[0], p[1]]);
         out.x = out.points.reduce((s, p) => s + p[0], 0) / out.points.length;
         out.y = out.points.reduce((s, p) => s + p[1], 0) / out.points.length;
-    } else if (Number.isFinite(layout.x) && Number.isFinite(layout.y)) {
-        out.x = layout.x;
-        out.y = layout.y;
-    } else {
-        return null;
     }
-    if (layout.orient === 'h' || layout.orient === 'v') out.orient = layout.orient;
-    if (Number.isFinite(layout.len)) out.len = layout.len;
+    out.side = control.side || (out.x < 50 ? 'left' : 'right');
+    ['on', 'r', 'orient', 'len', 'form', 'size', 'rot', 'sym'].forEach((key) => { if (control[key] !== undefined) out[key] = control[key]; });
     return out;
 }
 
-// Stick gimbals are not part of the layout (only hardware with an EdgeTX name is). For orientation
-// the avatar draws one per side where the layout holds a horizontal and a vertical trim on the
-// front: the horizontal trim sits below the stick, the vertical one beside it, so the stick centre
-// is (x of the horizontal trim, y of the vertical trim). Derived, no own coordinates.
-function derivedSticks(elements) {
-    const sticks = [];
-    ['left', 'right'].forEach((side) => {
-        const trims = elements.filter((e) => e.kind === 'trim' && e.place && e.place.face === 'front' && e.place.side === side);
-        const h = trims.find((e) => e.place.orient === 'h');
-        const v = trims.find((e) => e.place.orient === 'v');
-        if (h && v) sticks.push({ face: 'front', side, x: h.place.x, y: v.place.y });
-    });
-    return sticks;
+// Function buttons [[number, control]] as one control with a point per button.
+function buttonBlock(buttons) {
+    if (!buttons.length || buttons.some(([, c]) => !c || !c.face)) return null;
+    const first = buttons[0][1];
+    const block = { face: first.face, points: buttons.map(([, c]) => [c.x, c.y]) };
+    if (first.sym) block.sym = first.sym;
+    if (first.side) block.side = first.side;
+    if (buttons.some(([, c]) => c.verified === false)) block.verified = false;
+    return block;
 }
+
+const functionButtons = (names, controls) => names.filter((name) => FUNCTION_BUTTON.test(name))
+    .map((name) => [Number(FUNCTION_BUTTON.exec(name)[1]), controls[name]])
+    .sort((a, b) => a[0] - b[0]);
+
+// Place or name of a control is not proven: the drawing or the template's element says so. A drawing
+// cannot clear the doubt of the template, because Apply and the model export are blocked by it.
+const isUnverified = (control, element) => [control, element].some((c) => Boolean(c) && c.verified === false);
+
+// Control of a template element: by the name printed on the radio (label), else by its EdgeTX name;
+// a group GR<n> stands for all function buttons.
+function templateControl(drawing, name) {
+    const found = Object.entries(drawing.controls).find(([key, c]) => (c.label || key) === name);
+    if (found) return found[1];
+    return /^GR\d+$/.test(name) ? buttonBlock(functionButtons(Object.keys(drawing.controls), drawing.controls)) : null;
+}
+
+const GENERIC_FRONT = [['M', 5, 10], ['Q', 5, 2, 14, 2], ['L', 86, 2], ['Q', 95, 2, 95, 10], ['L', 99, 80], ['Q', 100, 98, 90, 98], ['L', 82, 98],
+    ['Q', 75, 98, 72, 90], ['L', 28, 90], ['Q', 25, 98, 18, 98], ['L', 10, 98], ['Q', 0, 98, 1, 80]];
+
+// Plain body for a template whose row has no drawing: the template's own layout (0..1 per face).
+// Sticks are not part of it; one is drawn per side where a horizontal and a vertical trim exist:
+// the horizontal trim sits below the stick, the vertical one beside it.
+function genericDrawing(template) {
+    const layout = template.layout || { aspect: 0.7, elements: {} };
+    const height = Math.round(layout.aspect * 100);
+    const depth = 35;
+    const controls = {};
+    const trims = [];
+    Object.entries(layout.elements).forEach(([name, e]) => {
+        if (!AVATAR_FACES.includes(e.face)) return;
+        const scale = e.face === 'top' ? depth : height;
+        const c = { face: e.face, side: e.side, x: e.x * 100, y: e.y * scale };
+        if (e.points) c.points = e.points.map((p) => [p[0] * 100, p[1] * scale]);
+        if (e.orient) c.orient = e.orient;
+        if (e.len) c.len = e.len * (e.orient === 'v' ? scale : 100);
+        const element = template.inventory.find((i) => i.name === name);
+        if (element && element.type === 'trim') trims.push({ ...c, name });
+        else controls[name] = c;
+    });
+    const sticks = ['left', 'right'].map((side) => {
+        const h = trims.find((t) => t.side === side && t.orient === 'h');
+        const v = trims.find((t) => t.side === side && t.orient === 'v');
+        return h && v ? { x: h.x, y: v.y, r: 8.5 } : null;
+    }).filter(Boolean);
+    const body = `${GENERIC_FRONT.map(([cmd, ...v]) => cmd + v.map((n, i) => (i % 2 ? (n * height) / 100 : n)).join(' ')).join(' ')} Z`;
+    return {
+        front: { height, behind: [], body, details: [], sticks, trims },
+        top: { depth, behind: [], body: `M1,-1 L3,${depth - 10} Q3,${depth} 12,${depth} L88,${depth} Q97,${depth} 97,${depth - 10} L99,-1 Z`, details: [] },
+        controls,
+    };
+}
+
+// What every avatar has beside its controls.
+function avatarBase(drawing, elements) {
+    const trims = drawing.front.trims.map((t) => ({
+        name: t.name || '', type: 'trim', kind: 'trim', unverified: false, verifyNote: '',
+        place: { face: 'front', side: t.x < 50 ? 'left' : 'right', x: t.x, y: t.y, orient: t.orient, len: t.len, rot: t.rot },
+    }));
+    return {
+        drawing,
+        faces: drawing.top ? AVATAR_FACES : ['front'],
+        elements: elements.concat(trims),
+        sticks: drawing.front.sticks.map((s) => ({ face: 'front', side: s.x < 50 ? 'left' : 'right', x: s.x, y: s.y, r: s.r })),
+        unplaced: elements.filter((e) => !e.place).map((e) => e.name),
+    };
+}
+
+// ---- models ------------------------------------------------------------------------------------
 
 // Avatar of the transmitter of a wizard view (buildWizardView). Per element:
 //   name, type, kind ('switch' | 'pot' | 'slider' | 'trim'), place (null = place unknown),
@@ -84,21 +151,25 @@ function derivedSticks(elements) {
 //   or ACRO; channels: every channel the switch feeds (a preset model shares switches between
 //   channels; a row may carry them as row.channels), else [channel].
 // readOnly: the cells are only shown (a preset model is selected), no position is editable.
-export function buildAvatarModel(view, { readOnly = false } = {}) {
+// radio: row of the dropdown whose drawing is used, default the row named like the template; a row
+// without a drawing gets a plain body with the places of the template's layout.
+export function buildAvatarModel(view, { readOnly = false, radio = view && view.transmitter, drawing = radioDrawing(radio) } = {}) {
     const template = view && TEMPLATES[view.transmitter];
     if (!template) {
         throw new Error(`Unknown transmitter "${view && view.transmitter}"`);
     }
     const rows = new Map(view.rows.map((row) => [row.sw, row]));
-    const layout = (template.layout && template.layout.elements) || {};
-    const elements = template.inventory.map((element) => {
+    const used = drawing || genericDrawing(template);
+    const elements = template.inventory.filter((element) => element.type !== 'trim').map((element) => {
+        const control = templateControl(used, element.name);
+        const unverified = isUnverified(control, element);
         const out = {
             name: element.name,
             type: element.type,
             kind: isSwitch(element) ? 'switch' : (KINDS[element.type] || 'other'),
-            place: placement(layout[element.name]),
-            unverified: element.verified === false,
-            verifyNote: element.verified === false ? (element.verifyNote || '') : '',
+            place: placement(control),
+            unverified,
+            verifyNote: unverified ? (element.verifyNote || '') : '',
         };
         if (out.kind !== 'switch') {
             return out;
@@ -125,15 +196,78 @@ export function buildAvatarModel(view, { readOnly = false } = {}) {
         });
         return out;
     });
+    const row = radioById(radio);
+    const base = avatarBase(used, elements);
+    // Trims the template knows but the drawing does not: only without a drawing their place is open.
+    const missingTrims = drawing ? [] : template.inventory.filter((e) => e.type === 'trim' && !used.front.trims.some((t) => t.name === e.name));
     return {
+        ...base,
+        unplaced: base.unplaced.concat(missingTrims.map((e) => e.name)),
+        radio: row ? row.id : null,
         transmitter: template.id,
-        name: template.name,
+        name: row ? row.label : template.name,
         readOnly: Boolean(readOnly),
-        aspect: template.layout ? template.layout.aspect : 1,
-        elements,
-        sticks: derivedSticks(elements),
-        unplaced: elements.filter((e) => !e.place).map((e) => e.name),
+        displayOnly: false,
     };
+}
+
+// Switch types of radios.js: wizard type and positions (as templates.js names them).
+const ROW_SWITCHES = Object.freeze({
+    '3POS': ['3pos', ['Up', 'Mid', 'Down']],
+    '2POS': ['2pos', ['Up', 'Down']],
+    TOGGLE: ['momentary', ['Released', 'Pressed']],
+    MULTIPOS: ['6pos', ['1', '2', '3', '4', '5', '6']],
+});
+// Function buttons farther apart than this (drawing units) are two blocks with a callout each.
+const BLOCK_GAP = 20;
+
+function shownSwitch(name, type, labels, control) {
+    return {
+        name, type, kind: 'switch', place: placement(control), unverified: isUnverified(control), verifyNote: '',
+        channel: null, channels: [], used: false, edges: [],
+        positions: labels.map((label, pos) => ({ pos, label, value: '', text: '', modes: [], src: null, locked: false, editable: false })),
+    };
+}
+
+// Avatar of a dropdown row without a wizard template, null without a drawing.
+export function buildRadioAvatarModel(id, drawing = radioDrawing(id)) {
+    const row = radioById(id);
+    return row && drawing ? rowAvatarModel(row, drawing) : null;
+}
+
+// The controls of a row { id, label, switches, pots } (radios.js) at the places of the drawing,
+// nothing assigned, nothing to click, no live state.
+export function rowAvatarModel(row, drawing) {
+    const { controls } = drawing;
+    const elements = [];
+    const inventory = row.switches.concat(row.pots).map((entry) => entry.split(':'));
+    inventory.forEach(([name, type]) => {
+        if (type === 'FS') return;
+        const control = controls[name];
+        const label = (control && control.label) || name;
+        if (ROW_SWITCHES[type]) {
+            elements.push(shownSwitch(label, ...ROW_SWITCHES[type], control));
+            return;
+        }
+        const kind = type === 'SLIDER' || (control && control.orient) ? 'slider' : 'pot';
+        elements.push({ name: label, type: kind, kind, place: placement(control), unverified: isUnverified(control), verifyNote: '' });
+    });
+    const blocks = [];
+    functionButtons(inventory.filter(([, type]) => type === 'FS').map(([name]) => name), controls).forEach((button) => {
+        const block = blocks[blocks.length - 1];
+        const last = block && block[block.length - 1][1];
+        const c = button[1];
+        const near = block && (!c || !c.face || !last || !last.face || (c.face === last.face && Math.hypot(c.x - last.x, c.y - last.y) <= BLOCK_GAP));
+        if (near) block.push(button);
+        else blocks.push([button]);
+    });
+    blocks.forEach((block) => {
+        const first = block[0][0];
+        const last = block[block.length - 1][0];
+        const name = first === last ? `SW${first}` : `SW${first}-SW${last}`;
+        elements.push(shownSwitch(name, 'buttons', block.map(([number]) => String(number)), buttonBlock(block)));
+    });
+    return { ...avatarBase(drawing, elements), radio: row.id, transmitter: null, name: row.label, readOnly: true, displayOnly: true };
 }
 
 export function avatarElement(model, name) {

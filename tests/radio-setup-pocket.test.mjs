@@ -38,7 +38,7 @@ const sorted = (list) => [...list].sort((a, b) => (sortKey(a) < sortKey(b) ? -1 
 const CORE = [r(0, 0, 1500, 2100), r(1, 1, 900, 1250), r(12, 1, 1750, 2100), r(10, 2, 1750, 2100)];
 
 describe('Pocket template', () => {
-    test('inventory: five switches SA-SE, one unverified pot, four trims', () => {
+    test('inventory: five switches SA-SE, one pot, four trims', () => {
         assert.deepEqual(T.inventory.map((e) => [e.name, e.type]), [
             ['SA', '2pos'], ['SB', '3pos'], ['SC', '3pos'], ['SD', '2pos'], ['SE', 'momentary'],
             ['S1', 'pot'], ['T1', 'trim'], ['T2', 'trim'], ['T3', 'trim'], ['T4', 'trim'],
@@ -46,8 +46,7 @@ describe('Pocket template', () => {
         assert.deepEqual(findElement(T, 'SA').positions, ['Up', 'Down']);
         assert.deepEqual(findElement(T, 'SB').positions, ['Up', 'Mid', 'Down']);
         assert.deepEqual(findElement(T, 'SE').positions, ['Released', 'Pressed']);
-        assert.equal(findElement(T, 'S1').verified, false);
-        ['SA', 'SB', 'SC', 'SD', 'SE'].forEach((sw) => assert.equal(findElement(T, sw).verified, undefined, sw));
+        ['SA', 'SB', 'SC', 'SD', 'SE', 'S1'].forEach((sw) => assert.equal(findElement(T, sw).verified, undefined, sw));
         assert.equal(findElement(T, 'SF'), null);
         assert.equal(T.edgetxBoard, 'pocket');
     });
@@ -56,7 +55,7 @@ describe('Pocket template', () => {
         const el = T.layout.elements;
         assert.deepEqual(['SA', 'SB', 'SE'].map((sw) => [el[sw].face, el[sw].side]), [['top', 'left'], ['top', 'left'], ['top', 'left']]);
         assert.deepEqual(['SC', 'SD'].map((sw) => [el[sw].face, el[sw].side]), [['top', 'right'], ['top', 'right']]);
-        assert.equal(el.S1.position, null);
+        assert.deepEqual([el.S1.face, el.S1.side], ['top', 'right']);       // quick start guide, rear figure "S1-Pot"
         assert.match(T.sources.layout, /^ESTIMATED/);
         assert.match(T.sources.inventory, /switch_config\.py:754-762/);
     });
