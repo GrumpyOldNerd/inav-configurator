@@ -1360,8 +1360,10 @@ function renderRadioWizardAvatar(view, presetShown) {
     updateRadioWizardAvatar();
 }
 
+// Removing the focused select fires focusout, whose handler closes the picker again. Without its
+// class the picker is no longer found there; a second removal would throw and stop the redraw.
 function closeRadioWizardAvatarPicker() {
-    $('.tab-auxiliary .radio-avatar-picker').remove();
+    $('.tab-auxiliary .radio-avatar-picker').removeClass('radio-avatar-picker').remove();
 }
 
 function openRadioWizardAvatarPicker($target, event) {
