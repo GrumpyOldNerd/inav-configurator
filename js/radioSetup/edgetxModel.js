@@ -24,6 +24,7 @@
 //   (radio/util/hw_defs/generator.py, read on GitHub at tag v2.12.5; parsed by
 //   analogLookupCanonicalIdx, yaml_datastructs_funcs.cpp:290-291); switches by their default
 //   name "SA".. (yaml_datastructs_funcs.cpp:296-297 -> switchLookupIdx, radio/src/switches.cpp:292-303).
+//   Knobs and sliders: names and logical switches see knobs.js; logicalSw keys see presets.js.
 //
 // Why everything else is left out: readModelYaml() zeroes the whole model before parsing
 // (storage/sdcard_yaml.cpp:343), and zero is the wanted default for every omitted key:
@@ -33,8 +34,8 @@
 //     curve value 0 = no curve (mixer.cpp:1051, 1066)
 //   - carryTrim 0 = trim on, but trims only exist for stick/input sources
 //     (getSourceTrimOrigin, mixer.cpp:722-730): switch channels never get a trim.
-//   - no expoData (inputs): the mixer reads the sticks directly; no logical switches, no
-//     special functions, no curves.
+//   - no expoData (inputs): the mixer reads the sticks directly; no special functions, no curves;
+//     logical switches only for a knob or slider that selects steps.
 //   - moduleData is NOT written (module unknown): it stays 0 = TYPE_NONE
 //     (yaml_datastructs_x10.cpp:23) -> the radio transmits nothing until the module is set.
 //     Reported as finding MODULE_NOT_SET; the UI must handle it.
@@ -192,6 +193,22 @@ export function customSwitchesLines(def) {
     return lines;
 }
 
+// Mix lines of an assigned knob or slider (knobs.js planKnobs().mixes) as [key, value] pairs.
+//   { channel, source }                       proportional: the source itself at 100 %
+//   { channel, source, weights, thresholds }  steps: the preset technique (presets.js), "MAX x weight"
+//       lines with multiplex REPLACE. Line k is on while source > thresholds[k - 1], the last active
+//       line wins, so the steps are cut on the radio and every step sends one constant value.
+// addLogicalSwitch([[key, value], ...]) stores a logical switch and returns its name ("L1"..).
+export function knobMixes({ channel, source, weights = null, thresholds = [] }, addLogicalSwitch) {
+    const destCh = ['destCh', channel - 1];
+    if (!weights) return [[destCh, ['srcRaw', `"${source}"`], ['weight', MIX_WEIGHT]]];
+    return weights.map((weight, k) => {
+        if (k === 0) return [destCh, ['srcRaw', '"MAX"'], ['weight', weight]];
+        const on = addLogicalSwitch([['func', 'FUNC_VPOS'], ['def', `"${source},${thresholds[k - 1]}"`]]);
+        return [destCh, ['srcRaw', '"MAX"'], ['mltpx', 'REPL'], ['weight', weight], ['swtch', `"${on}"`]];
+    });
+}
+
 // Readable channel names: the core roles by name, every other switch by its own name.
 function switchChannelNames(profile) {
     const names = {};
@@ -206,16 +223,20 @@ function switchChannelNames(profile) {
 //   template:      TEMPLATES entry (its edgetxBoard selects the schema: 'x10' or 'gx12')
 //   profile:       defaults to PROFILES[template.id]
 //   stage:         checked for existence only - the radio file is identical for every stage on
-//                  purpose (channelMap is stage independent; a stage change only moves FC ranges)
+//                  purpose (channelMap is stage independent; a stage change only moves FC ranges),
+//                  except with a layout
 //   overrides:     user cell overrides as for channelMap()
 //   modelName:     header name, default 'INAV'
 //   rcmap:         INAV stick channel order (default 'AETR'): letter k = source of CH(k+1)
 //   existingFiles: file names already in MODELS/ (for the path)
+//   layout:        as for channelMap()
+//   knobs:         assigned knobs and sliders (knobs.js planKnobs().mixes)
 // Returns { path, yaml, findings }. path is null when no slot is free (finding NO_FREE_SLOT).
 // Findings: { level: 'error' | 'warn' | 'info', code, text }; do not write the file while an
 // error finding is present. Throws on invalid arguments (unknown board, bad rcmap, no profile).
 export function generateEdgetxModel({
     template, profile, stage, overrides = {}, modelName = DEFAULT_MODEL_NAME, rcmap = DEFAULT_RCMAP, existingFiles = [],
+    layout = null, knobs = [],
 } = {}) {
     if (!template || !EDGETX_BOARDS[template.edgetxBoard]) {
         throw new Error(`Template without supported EdgeTX board: ${template && template.edgetxBoard}`);
@@ -240,7 +261,7 @@ export function generateEdgetxModel({
         channels.push({ channel: k + 1, source, name: source });
     });
 
-    const map = channelMap(template, prof, overrides);
+    const map = channelMap(template, prof, overrides, layout);
     const roleNames = switchChannelNames(prof);
     Object.keys(map).forEach((sw) => {
         const channel = map[sw];
@@ -259,20 +280,25 @@ export function generateEdgetxModel({
         }
         channels.push({ channel, source: sw, name: roleNames[sw] || sw });
     });
+    knobs.forEach((knob) => channels.push({ channel: knob.channel, name: knob.name, knob }));
     channels.sort((a, b) => a.channel - b.channel);
 
+    const logical = [];
+    const addLogicalSwitch = (entry) => `L${logical.push(entry)}`;
     const lines = [];
     const name = cleanName(modelName, def.modelNameMax, 'Model name', findings);
     lines.push('header:', `${INDENT}name: "${name}"`);
     lines.push('mixData:');
     channels.forEach((c) => {
-        lines.push(' -', `${INDENT}destCh: ${c.channel - 1}`, `${INDENT}srcRaw: "${c.source}"`, `${INDENT}weight: ${MIX_WEIGHT}`);
+        knobMixes(c.knob || c, addLogicalSwitch).forEach((mix) => lines.push(' -', ...mix.map(([k, v]) => `${INDENT}${k}: ${v}`)));
     });
     lines.push('limitData:');
     channels.forEach((c) => {
         const chName = cleanName(c.name, def.channelNameMax, `CH${c.channel} name`, findings);
         lines.push(`${INDENT}${c.channel - 1}:`, `${INDENT}${INDENT}name: "${chName}"`);
     });
+    if (logical.length) lines.push('logicalSw:');
+    logical.forEach((entry, i) => lines.push(`${INDENT}${i}:`, ...entry.map(([k, v]) => `${INDENT}${INDENT}${k}: ${v}`)));
     lines.push(...customSwitchesLines(def));
 
     findings.push({ level: 'warn', code: 'MODULE_NOT_SET', text: 'No RF module settings in the file: the model transmits nothing until the module is set up (copy it from an existing model or set it on the radio)' });

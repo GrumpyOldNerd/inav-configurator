@@ -407,11 +407,19 @@ describe('look of the radio: black and white outline drawing', () => {
         .map((r) => new RegExp(`(?:^|[\\s;])${key}: ([^;]+);`).exec(r.body)).filter(Boolean).map((m) => m[1]).pop();
 
     test('housing, parts, sticks, knobs: only #272727 on white, no grey areas', () => {
-        const radio = rules.filter((r) => r.selectors.some((x) => /radio-avatar-(outline|shape|stick|analog|knob|cut)/.test(x)));
+        const assigned = (r) => r.selectors.every((x) => x.includes('.radio-avatar-analog.used'));
+        const radio = rules.filter((r) => r.selectors.some((x) => /radio-avatar-(outline|shape|stick|analog|knob|cut)/.test(x)) && !assigned(r));
         assert.ok(radio.length >= 6);
         radio.forEach((r) => [...r.body.matchAll(/(?:fill|stroke): ([^;]+);/g)].forEach(([, colour]) => {
             assert.ok(['#fff', '#272727', 'none'].includes(colour), `${r.selectors[0]}: ${colour}`);
         }));
+    });
+
+    test('an assigned knob or slider has the colours of a used switch', () => {
+        ['fill', 'stroke'].forEach((key) => ['rect', 'circle'].forEach((shape) => {
+            assert.equal(value(`.radio-avatar-analog.used ${shape}`, key), value('.radio-avatar-switch.used .radio-avatar-body-sw', key));
+        }));
+        assert.equal(value('.radio-avatar-analog.used .radio-avatar-knob', 'fill'), value('.radio-avatar-switch.used .radio-avatar-dot', 'fill'));
     });
 
     test('depth by line width; closed shapes are white, so they hide what is behind', () => {

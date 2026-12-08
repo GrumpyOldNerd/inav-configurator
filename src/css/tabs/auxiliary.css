@@ -311,20 +311,23 @@
 .tab-auxiliary .radio-wizard-video-locks,
 .tab-auxiliary .radio-wizard-edgetx-path,
 .tab-auxiliary .radio-wizard-sd-path,
-.tab-auxiliary .radio-wizard-sd-status {
+.tab-auxiliary .radio-wizard-sd-status,
+.tab-auxiliary .radio-wizard-compare-status {
     max-width: 80ch;
     overflow-wrap: anywhere;
 }
 
 /* Tables as the mixer tables in their gui_box grey (mixer.css:13-52) */
 .tab-auxiliary .radio-wizard-assignment,
-.tab-auxiliary .radio-wizard-preview {
+.tab-auxiliary .radio-wizard-preview,
+.tab-auxiliary .radio-wizard-compare-table {
     width: 100%;
     text-align: center;
 }
 
 .tab-auxiliary .radio-wizard-assignment thead tr,
-.tab-auxiliary .radio-wizard-preview thead tr {
+.tab-auxiliary .radio-wizard-preview thead tr,
+.tab-auxiliary .radio-wizard-compare-table thead tr {
     border-left: 1px solid #e4e4e4;
     border-right: 1px solid #e4e4e4;
     background-color: #828885;
@@ -334,13 +337,16 @@
 .tab-auxiliary .radio-wizard-assignment td,
 .tab-auxiliary .radio-wizard-assignment th,
 .tab-auxiliary .radio-wizard-preview td,
-.tab-auxiliary .radio-wizard-preview th {
+.tab-auxiliary .radio-wizard-preview th,
+.tab-auxiliary .radio-wizard-compare-table td,
+.tab-auxiliary .radio-wizard-compare-table th {
     padding: 2px;
     height: 2.5em;
 }
 
 .tab-auxiliary .radio-wizard-assignment tr:nth-child(even) td,
-.tab-auxiliary .radio-wizard-preview tr:nth-child(even) td {
+.tab-auxiliary .radio-wizard-preview tr:nth-child(even) td,
+.tab-auxiliary .radio-wizard-compare-table tr:nth-child(even) td {
     background-color: #ebe7e7;
 }
 
@@ -450,6 +456,22 @@
     fill: #272727;
 }
 
+/* An assigned knob or slider has the colours of a used switch. */
+.tab-auxiliary .radio-avatar-analog.used rect,
+.tab-auxiliary .radio-avatar-analog.used circle {
+    fill: #37a8db;
+    stroke: #3599bc;           /* onboard_logging.css:275 */
+}
+
+.tab-auxiliary .radio-avatar-analog.used path,
+.tab-auxiliary .radio-avatar-analog.used line {
+    stroke: #fff;
+}
+
+.tab-auxiliary .radio-avatar-analog.used .radio-avatar-knob {
+    fill: #fff;
+}
+
 .tab-auxiliary .radio-avatar-label {
     fill: #555;                /* .input-unit, main.css:2493 */
 }
@@ -502,6 +524,7 @@
     fill: #303030;             /* body, main.css:16 */
 }
 
+.tab-auxiliary .radio-avatar-analog.editable,
 .tab-auxiliary .radio-avatar-btn.editable,
 .tab-auxiliary .radio-avatar-dot.editable,
 .tab-auxiliary .radio-avatar-row.editable {

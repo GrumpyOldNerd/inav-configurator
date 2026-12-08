@@ -54,9 +54,9 @@ export function validateRanges(ranges) {
     return out;
 }
 
-// Findings for one stage.
-export function validateStage(template, profile, stage, overrides = {}) {
-    const built = buildModeRanges(template, profile, stage, overrides);
+// Findings for one stage. layout as in channelMap().
+export function validateStage(template, profile, stage, overrides = {}, layout = null) {
+    const built = buildModeRanges(template, profile, stage, overrides, layout);
     const { cells, problems } = built.assignment;
     const elements = new Map(template.inventory.map((e) => [e.name, e]));
     const out = problems.map((p) => ({ level: PROBLEM_LEVEL[p.code] || 'error', code: p.code, text: p.text }));
@@ -133,13 +133,13 @@ function coreSignature(ranges) {
 
 // Findings over all stages of a profile: per-stage findings (with stage), plus CORE_DIFFERS when
 // the ranges of the core modes (ARM, NAV RTH, ANGLE, MANUAL) are not identical in every stage.
-export function validateProfile(template, profile, overrides = {}) {
+export function validateProfile(template, profile, overrides = {}, layout = null) {
     const out = [];
     const stages = Object.keys(profile.stages);
     let reference = null;
     for (const stage of stages) {
-        validateStage(template, profile, stage, overrides).forEach((f) => out.push({ ...f, stage }));
-        const sig = coreSignature(buildModeRanges(template, profile, stage, overrides).ranges);
+        validateStage(template, profile, stage, overrides, layout).forEach((f) => out.push({ ...f, stage }));
+        const sig = coreSignature(buildModeRanges(template, profile, stage, overrides, layout).ranges);
         if (reference === null) {
             reference = { stage, sig };
         } else if (sig !== reference.sig) {

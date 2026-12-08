@@ -91,29 +91,37 @@ function switchHasMode(cells, sw) {
 // by two core roles keeps its first channel). After them every other switch that carries a mode
 // in ANY stage of the profile (or in the overrides), in template inventory order - so a switch
 // keeps its channel when the stage changes and the radio's mixer never has to move.
-export function channelMap(template, profile, overrides = {}) {
+// layout (knobs.js knobLayout, null = as above): { stage, avoid } of a model with knobs or sliders.
+// Channels are short then, so only switches that carry a mode in that stage get one, and they leave
+// the channels in avoid free. The core never moves.
+export function channelMap(template, profile, overrides = {}, layout = null) {
     const order = [];
     const add = (sw) => { if (!order.includes(sw)) order.push(sw); };
     const { ARM, STAB, RTH } = profile.core;
     [ARM.sw, STAB.sw, RTH.sw].forEach(add);
 
     const used = new Set();
-    for (const stage of Object.keys(profile.stages)) {
+    for (const stage of (layout ? [layout.stage] : Object.keys(profile.stages))) {
         const { cells } = resolveAssignment(template, profile, stage, overrides);
         Object.keys(cells).forEach((sw) => { if (switchHasMode(cells, sw)) used.add(sw); });
     }
     template.inventory.filter((e) => isSwitch(e) && used.has(e.name)).forEach((e) => add(e.name));
 
+    const core = new Set([ARM.sw, STAB.sw, RTH.sw]);
     const map = {};
-    order.forEach((sw, k) => { map[sw] = FIRST_AUX_CHANNEL + k; });
+    let next = FIRST_AUX_CHANNEL;
+    order.forEach((sw) => {
+        while (layout && !core.has(sw) && layout.avoid.includes(next)) next++;
+        map[sw] = next++;
+    });
     return map;
 }
 
 // Mode ranges for one stage. Per switch and mode, consecutive positions holding that mode merge
 // into one range; outermost positions reach 900 / 2100. Sorted by channel, start, id.
-export function buildModeRanges(template, profile, stage, overrides = {}) {
+export function buildModeRanges(template, profile, stage, overrides = {}, layout = null) {
     const assignment = resolveAssignment(template, profile, stage, overrides);
-    const channels = channelMap(template, profile, overrides);
+    const channels = channelMap(template, profile, overrides, layout);
     const elements = switchMap(template);
     const ranges = [];
 

@@ -11,3 +11,4 @@ export * from './edgetxModel.js';
 export * from './radios.js';
 export * from './elrs.js';
 export * from './presets.js';
+export * from './knobs.js';

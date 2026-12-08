@@ -515,6 +515,8 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('radioSdCandidates', () => radioSd.candidates());
   ipcMain.handle('radioSdInspect', (_event, root) => radioSd.inspect(root));
+  ipcMain.handle('radioSdModels', (_event, root, options) => radioSd.models(root, options || {}));
+  ipcMain.handle('radioSdReadModel', (_event, root, options) => radioSd.readModel(root, options || {}));
   ipcMain.handle('radioSdBackup', (_event, root, options) => radioSd.backup(root, options || {}));
   ipcMain.handle('radioSdWriteModel', (_event, root, options) => radioSd.writeModel(root, options || {}));
   ipcMain.handle('radioSdEject', (_event, root) => radioSd.eject(root));

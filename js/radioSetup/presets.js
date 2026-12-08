@@ -43,7 +43,7 @@ import { validateRanges } from './validate.js';
 import { MIN_MARGIN_US, FIRST_AUX_CHANNEL, RC_CHANNEL_COUNT, MAX_MODE_ACTIVATION_CONDITION_COUNT } from './ranges.js';
 import {
     EDGETX_BOARDS, EDGETX_STICK_SOURCES, DEFAULT_MODEL_NAME, DEFAULT_RCMAP, nextModelPath, parseRcmap, cleanName,
-    customSwitchesLines,
+    customSwitchesLines, knobMixes,
 } from './edgetxModel.js';
 import { ELRS_MODES, ELRS_SWITCH_LAST_CHANNEL, levelMicros } from './elrs.js';
 
@@ -324,6 +324,8 @@ function threshold(weights, i) {
 //   voice:            true = announce the flight modes with files of the EdgeTX standard sound pack
 //   rcmap:            INAV stick order (default 'AETR')
 //   existingFiles:    file names already in MODELS/ (for the path)
+//   knobs:            assigned knobs and sliders (knobs.js planKnobs().mixes), on channels the preset
+//                     does not use
 //   definitions:      for tests only, defaults to PRESET_DEFS
 // Returns { yaml, path, name, modeRanges, channels, findings }. With an error finding yaml is null
 // and modeRanges is empty: nothing may be written. modeRanges have the entry shape of
@@ -331,7 +333,7 @@ function threshold(weights, i) {
 // toFcModeRanges() and the apply path take them as they are.
 export function generatePresetModel({
     template, preset, reservedChannels = [], modelName = DEFAULT_MODEL_NAME, voice = false, rcmap = DEFAULT_RCMAP,
-    existingFiles = [], definitions = PRESET_DEFS,
+    existingFiles = [], knobs = [], definitions = PRESET_DEFS,
 } = {}) {
     const findings = [];
     const fail = () => ({ yaml: null, path: null, name: null, modeRanges: [], channels: [], findings });
@@ -507,6 +509,12 @@ export function generatePresetModel({
             });
         }
         limits.push([destCh, c.name]);
+    });
+    // Mix lines and channel names stay in channel order, the lines of a channel together.
+    knobs.forEach((knob) => {
+        const place = (list, channelOf) => { const i = list.findIndex((e) => channelOf(e) >= knob.channel); return i < 0 ? list.length : i; };
+        mixes.splice(place(mixes, (m) => m[0][1] + 1), 0, ...knobMixes(knob, (entry) => `L${logical.push(entry)}`));
+        limits.splice(place(limits, (l) => l[0] + 1), 0, [knob.channel - 1, knob.name]);
     });
 
     if (voice) {

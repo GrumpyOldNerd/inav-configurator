@@ -1,9 +1,10 @@
 'use strict';
 
-// Main-process side of the radio SD card (Modes & Radio Wizard): inspect, back up, write one model
-// file, eject. Deliberately narrow (instead of the general writeFile/readFile channels):
+// Main-process side of the radio SD card (Modes & Radio Wizard): inspect, read a model, back up, write
+// one model file, eject. Deliberately narrow (instead of the general writeFile/readFile channels):
 //   - reads only RADIO/radio.yml and the listings of RADIO/ and MODELS/ of a folder with the
-//     EdgeTX layout, plus the files of those two folders for the backup
+//     EdgeTX layout, MODELS/model<digits>.yml (no symlink, limited size) for the comparison, plus the
+//     files of those two folders for the backup
 //   - writes on the card only MODELS/model<digits>.yml, never over an existing file, only after
 //     a verified backup of the same card made by this module, and only once per backup
 //   - writes elsewhere only below the backup folder (userData/inav-backups)
@@ -12,16 +13,22 @@
 // File system, commands and clock are injected, so tests run all of it against a temp folder.
 
 import { createHash, randomBytes } from 'node:crypto';
+import { constants } from 'node:fs';
 import {
     pathFor, normalizeRoot, classifyLayout, parseProcMounts, candidateRoots, checkEjectTarget,
     linuxWholeDisk, ejectSteps, UDISKSCTL_PATHS, backupDirName, planBackup, BACKUP_DIRS,
-    modelTargetName, tempModelName, classifyFsError, DARWIN_VOLUMES,
+    isModelFileName, modelTargetName, tempModelName, classifyFsError, DARWIN_VOLUMES,
 } from './radioSdPlatform.js';
 import { parseRadioYaml } from '../radioSetup/radioSd.js';
+import { EDGETX_FILE_MAX, modelNameFromHead } from '../radioSetup/edgetxRead.js';
 
 const RADIO_YML_MAX = 1024 * 1024;
 const MODEL_MAX = 512 * 1024;
 const WALK_DEPTH = 4;
+const NAME_BYTES = 4096;             // header.name stands at the beginning of a model file
+const NAMES_MAX = 500;               // further files are listed without their name
+// Not set on Windows; a link is no file in the listing either
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0);
 
 function sha256(data) {
     return createHash('sha256').update(data).digest('hex');
@@ -123,6 +130,62 @@ export function createRadioSd(deps) {
     async function modelFiles(loc) {
         const list = await fs.readdir(loc.modelsDir, { withFileTypes: true });
         return list.filter((e) => e.isFile()).map((e) => e.name).sort();
+    }
+
+    // First bytes of a file of the card, never more than limit, whatever its size says.
+    async function readStart(file, limit) {
+        const fh = await fs.open(file, READ_FLAGS);
+        try {
+            if (!(await fh.stat()).isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOENT' });
+            const buffer = Buffer.alloc(limit);
+            let length = 0;
+            while (length < limit) {
+                const { bytesRead } = await fh.read(buffer, length, limit - length, length);
+                if (!bytesRead) break;
+                length += bytesRead;
+            }
+            return buffer.subarray(0, length);
+        } finally {
+            await fh.close();
+        }
+    }
+
+    // Runs read(loc) on the card of expectedRadioHash. radio.yml is checked afterwards: what was read is
+    // only returned when the card is still the same.
+    async function readFromCard(rawRoot, expectedRadioHash, read) {
+        const loc = await locate(rawRoot);
+        if (!loc.ok) return loc;
+        try {
+            const result = await read(loc);
+            if (!expectedRadioHash || (await readRadioYml(loc)).hash !== expectedRadioHash) return fail('CARD_CHANGED', { root: loc.root });
+            return result;
+        } catch (err) {
+            return fail(classifyFsError(err), { root: loc.root, message: err.message });
+        }
+    }
+
+    // Model files with their names: { ok, models: [{ file, name | null }] }
+    async function models(rawRoot, { expectedRadioHash } = {}) {
+        return readFromCard(rawRoot, expectedRadioHash, async (loc) => {
+            const files = (await modelFiles(loc)).filter(isModelFileName);
+            const list = [];
+            for (const file of files) {
+                const head = list.length < NAMES_MAX ? await readStart(P.join(loc.modelsDir, file), NAME_BYTES).catch(() => null) : null;
+                list.push({ file, name: head && modelNameFromHead(head.toString('utf8')) });
+            }
+            return { ok: true, root: loc.root, models: list };
+        });
+    }
+
+    // One model file: { ok, file, text }
+    async function readModel(rawRoot, { file, expectedRadioHash } = {}) {
+        if (!isModelFileName(file)) return fail('BAD_TARGET');
+        return readFromCard(rawRoot, expectedRadioHash, async (loc) => {
+            if (!(await modelFiles(loc)).includes(file)) return fail('MODEL_GONE', { root: loc.root });
+            const data = await readStart(P.join(loc.modelsDir, file), EDGETX_FILE_MAX + 1);
+            if (data.length > EDGETX_FILE_MAX) return fail('MODEL_TOO_LARGE', { root: loc.root });
+            return { ok: true, root: loc.root, file, text: data.toString('utf8') };
+        });
     }
 
     async function ejectTarget(root) {
@@ -394,5 +457,5 @@ export function createRadioSd(deps) {
         });
     }
 
-    return { inspect, candidates, backup, writeModel, eject };
+    return { inspect, candidates, models, readModel, backup, writeModel, eject };
 }

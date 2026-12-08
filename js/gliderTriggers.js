@@ -27,8 +27,12 @@
  * low < ch < high, an end at 900 or 2100 meaning no bound on that side.
  */
 
+import { LOGIC_OPERATORS } from './logicConditionOperators.js';
+
 // Operations, src/main/programming/logic_condition.h:34-35, :39 and :44
 export const LC_OP = Object.freeze({ GREATER_THAN: 2, LOWER_THAN: 3, AND: 7, NOT: 12 });
+// Operand A is the number of the channel it takes over, :70 and logic_condition.c:438-443
+const RC_CHANNEL_OVERRIDE = 38;
 // Operand types, logic_condition.h:100-104
 export const LC_OPERAND = Object.freeze({ VALUE: 0, RC_CHANNEL: 1, FLIGHT: 2, LC: 4 });
 // Flight operand "is failsafe": logic_condition.h:136 (ARM_TIMER = 0 at :112), 1 while the
@@ -74,6 +78,42 @@ export function rolesFromBuild(build) {
         }
     });
     return Object.keys(out).length > 0 ? out : null;
+}
+
+// [type, value] of the operands the operation uses
+function usedOperands(c) {
+    const uses = LOGIC_OPERATORS[c.operation] ? LOGIC_OPERATORS[c.operation].hasOperand : [true, true];
+    return [[c.operandAType, c.operandAValue], [c.operandBType, c.operandBValue]].filter((_, i) => uses[i]);
+}
+
+const overridesChannel = (c) => c.operation === RC_CHANNEL_OVERRIDE && c.operandAType === LC_OPERAND.VALUE;
+
+// RC channels the enabled conditions depend on or take over, whoever wrote them, ascending.
+// conditions: all slots as for readTriggers(). An operand the operation does not use is ignored: the
+// Programming tab does not show it, so a leftover there could not be found.
+export function logicConditionRcChannels(conditions) {
+    const out = new Set();
+    conditions.filter((c) => c.enabled).forEach((c) => {
+        usedOperands(c).filter(([type]) => type === LC_OPERAND.RC_CHANNEL).forEach(([, channel]) => out.add(channel));
+        if (overridesChannel(c)) out.add(c.operandAValue);
+    });
+    return [...out].sort((a, b) => a - b);
+}
+
+// Those of them that belong to Camber and Butterfly (the role conditions and every condition they
+// depend on, also when changed in the Programming tab) or are taken over by an override.
+export function triggerRcChannels(conditions, roles) {
+    const triggers = new Set();
+    const add = (i) => {
+        const c = conditions[i];
+        if (!c || !c.enabled || triggers.has(c)) return;
+        triggers.add(c);
+        add(c.activatorId);
+        usedOperands(c).filter(([type]) => type === LC_OPERAND.LC).forEach(([, index]) => add(index));
+    };
+    Object.values(roles || {}).forEach(add);
+    const taken = conditions.filter((c) => c.enabled && overridesChannel(c));
+    return [...new Set(logicConditionRcChannels([...triggers]).concat(taken.map((c) => c.operandAValue)))].sort((a, b) => a - b);
 }
 
 const isIndex = (i) => Number.isInteger(i) && i >= 0 && i < MAX_LOGIC_CONDITIONS;

@@ -1,0 +1,538 @@
+/**
+ * What reaches the radio and the FC never switches a mode or moves a surface by itself: channels the
+ * radio link does not transmit, mode ranges still stored on the FC, channels of logic conditions, too many ranges.
+ * js/radioWizardKnobs.js, js/gliderTriggers.js and the functions of tabs/auxiliary.js between them
+ * and the FC. Expected values by hand; channels per switch as in radio-knobs.test.mjs.
+ */
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BOX, MODES, TEMPLATES, templateKnobs } from '../js/radioSetup/index.js';
+import { assignmentModel, presetModel, checkStoredRanges, normalizeLinkChannels, RADIO_WIZARD_LINK_STORE_KEY } from '../js/radioWizardKnobs.js';
+import { planApply } from '../js/radioWizardPanel.js';
+import { logicConditionRcChannels, triggerRcChannels, readTriggers, runTriggerSave, withTimeout } from '../js/gliderTriggers.js';
+import { readPerFc, writePerFc } from '../js/fcIdentity.js';
+
+const { OSD_ALT_1, OSD_ALT_2, BEEPER } = BOX;
+const STEPS = { steps: [OSD_ALT_1, null, OSD_ALT_2] };
+const known = MODES.map((m) => m.id);
+const own = (options) => assignmentModel({ transmitter: 'horus', stage: 'none', servoChannels: [], conditionChannels: [], ...options });
+const preset = (options) => presetModel({ transmitter: 'horus', preset: 'maidenTuning', servoChannels: [], conditionChannels: [], ...options });
+const errors = (findings) => findings.filter((f) => f.level === 'error').map((f) => [f.code, ...(f.i18n.params || [])]);
+const plan = (view, options) => planApply({ view, knownIds: known, auxChannelCount: 12, slotCount: 40, ...options });
+const range = (id, channel, start, end) => ({ id, auxChannelIndex: channel - 5, range: { start, end } });
+
+// Functions of the tab with everything they use handed in; result: expression over them, state: their
+// module variables.
+const tab = readFileSync(new URL('../tabs/auxiliary.js', import.meta.url), 'utf8');
+function tabFunctions(names, scope, state, result) {
+    const sources = names.map((n) => {
+        const found = new RegExp(`^(?:async )?function ${n}\\([\\s\\S]*?^}`, 'm').exec(tab);
+        assert.ok(found, n);
+        return found[0];
+    });
+    return new Function(...Object.keys(scope), `${state}\n${sources.join('\n')}\nreturn ${result};`)(...Object.values(scope));
+}
+const tabFunction = (name, scope, helpers = []) => tabFunctions(helpers.concat(name), scope, '', name);
+
+describe('nothing above the channels the radio link transmits', () => {
+    const listed = (m) => (m.edgetx.fcRanges ? m.edgetx : m.view);
+    const link = (key, list, channels) => [`auxiliaryRadioWizardLink_${key}`, list, String(channels)];
+    const linkErrors = (m) => listed(m).findings.filter((f) => f.level === 'error').map((f) => {
+        assert.equal(f.code, 'LINK_CHANNELS');
+        return [f.i18n.key, ...f.i18n.params];
+    });
+    // With `channels` locked by `expected` for Apply, file and SD card, with `enough` free: same text
+    // and ranges, only the lock differs.
+    const locks = (make, options, channels, expected, enough) => {
+        const [no, yes] = [make({ ...options, linkChannels: channels }), make({ ...options, linkChannels: enough })];
+        assert.deepEqual([linkErrors(no), linkErrors(yes)], [expected, []]);
+        assert.deepEqual([no.edgetx.ok, plan(listed(no)).ok, yes.edgetx.ok, plan(listed(yes)).ok], [false, false, true, true]);
+        assert.equal(no.edgetx.yaml, yes.edgetx.yaml);
+        assert.deepEqual(listed(no).fcRanges, listed(yes).fcRanges);
+    };
+
+    test('8 channels: CH9-12 stay at 1500 us, also without knobs and for presets', () => {
+        // Pocket, mission: SD on CH8, SE with MULTI FUNCTION on CH9
+        const pocket = own({ transmitter: 'pocket', stage: 'mission', linkChannels: 12 }).view;
+        assert.deepEqual(pocket.ranges.filter((r) => r.channel > 8).map((r) => [r.sw, r.channel]), [['SE', 9]]);
+        locks(own, { transmitter: 'pocket', stage: 'mission' }, 8, [link('center', 'SE (CH9)', 8)], 12);
+        locks(preset, { knobs: { S1: STEPS } }, 8, [link('center', 'S1 (CH9)', 8)], 12);
+        locks(preset, { reservedChannels: [8] }, 8, [link('center', 'TUNE (CH9)', 8)], 12);
+        locks(own, { knobs: { LS: { channel: 12 } }, servoChannels: [12] }, 8, [link('center', 'LS (CH12)', 8)], 12);
+        assert.equal(own({ knobs: { LS: { channel: 8 } }, servoChannels: [8], linkChannels: 8 }).edgetx.ok, true);
+    });
+
+    test('12 channels: CH13 at 1500 us, CH14 ARM, CH15 link quality, CH16 signal strength', () => {
+        const overrides = { SA: { 1: BEEPER }, SD: { 1: BEEPER } };
+        locks(own, { transmitter: 'gx12', stage: 'mission', overrides }, 12, [link('center', 'GR1 (CH13)', 12)], 16);
+        // Stage none: GR1 is on CH13 of the radio, but no mode listens there.
+        const { view, edgetx } = own({ transmitter: 'gx12', overrides });
+        assert.equal(view.rows.find((r) => r.sw === 'GR1').channel, 13);
+        assert.deepEqual([view.hasErrors, edgetx.ok], [false, true]);
+        locks(preset, { reservedChannels: [8, 9, 10, 11, 12] }, 12, [link('center', 'TUNE (CH13)', 12)], 16);
+        locks(own, { knobs: { S1: STEPS }, servoChannels: [8, 9, 10, 11, 12, 13] }, 12, [link('arm', 'S1 (CH14)', 12)], 16);
+        locks(preset, { knobs: { LS: { channel: 14 } }, servoChannels: [14] }, 12, [link('arm', 'LS (CH14)', 12)], 16);
+        locks(own, { knobs: { LS: { channel: 16 }, RS: { channel: 15 }, S1: { channel: 13 }, S2: { channel: 9 } }, servoChannels: [9, 13, 15, 16] }, 8, [
+            link('center', 'S2 (CH9), S1 (CH13)', 8), link('quality', 'RS (CH15)', 8), link('rssi', 'LS (CH16)', 8),
+        ], 16);
+    });
+
+    test('anything but 8, 12 and 16 counts as 12', () => {
+        assert.deepEqual([8, 12, 16].map(normalizeLinkChannels), [8, 12, 16]);
+        [null, undefined, true, '16', 10, 99, [16], {}].forEach((v) => assert.equal(normalizeLinkChannels(v), 12));
+        const ok = (channel, linkChannels) => own({ knobs: { LS: { channel } }, servoChannels: [channel], linkChannels }).edgetx.ok;
+        assert.deepEqual([ok(12), ok(13), ok(13, '16'), ok(13, 16)], [true, false, false, true]);
+    });
+
+    test('the note on the positions of Hybrid only with 12 channels', () => {
+        const codes = (linkChannels) => own({ knobs: { LS: { channel: 8 } }, servoChannels: [8], linkChannels }).view.findings.map((f) => f.code);
+        assert.deepEqual([codes(8), codes(12), codes(16)], [[], ['ELRS_HYBRID'], []]);
+    });
+
+    test('tab: kept per FC, without its unique ID for the connection, never from the FC before', () => {
+        const saved = {};
+        const store = { get: (key, fallback) => saved[key] ?? fallback, set: (key, value) => { saved[key] = value; } };
+        const FC = { CONFIG: null };
+        const { open, choose } = tabFunctions(['loadRadioWizardLink', 'setRadioWizardLink'], {
+            FC, store, readPerFc, writePerFc, normalizeLinkChannels, RADIO_WIZARD_LINK_STORE_KEY,
+        }, 'let radioWizardLink = { fc: null, channels: null };',
+        '{ open: () => { loadRadioWizardLink(); return radioWizardLink.channels; }, choose: (v) => { setRadioWizardLink(v); return radioWizardLink.channels; } }');
+        const connect = (...uid) => { FC.CONFIG = { uid, boardIdentifier: 'TEST' }; return open(); };
+        assert.equal(connect(1, 2, 3), 12);
+        assert.equal(choose('16'), 16);
+        assert.equal(open(), 16);
+        assert.equal(connect(1, 2, 4), 12);      // next aircraft
+        assert.equal(choose('8'), 8);
+        assert.equal(connect(1, 2, 3), 16);
+        assert.equal(connect(0, 0, 0), 12);      // no unique ID
+        assert.equal(choose('16'), 16);
+        assert.equal(open(), 16);                // tab opened again
+        assert.equal(connect(0, 0, 0), 12);      // another connection
+        assert.deepEqual(saved, { radioWizardLinkChannels: { 'TEST-1-2-3': 16, 'TEST-1-2-4': 8 } });
+    });
+
+    test('with a knob only switches with a mode in the stage get a channel: highest channel in use', () => {
+        // Steps on the first knob, n servo channels from CH8 on that nobody has to feed.
+        const highest = (transmitter, stage) => [0, 1, 2, 3].map((n) => {
+            const { view } = own({ transmitter, stage, knobs: { S1: STEPS }, servoChannels: [8, 9, 10].slice(0, n) });
+            return Math.max(...view.rows.concat(view.knobs).map((r) => r.channel || 0));
+        });
+        const table = Object.fromEntries(['horus', 'gx12', 'pocket'].map((t) => [t, ['none', 'proving', 'mission'].map((s) => highest(t, s))]));
+        assert.deepEqual(table, {
+            horus: [[8, 9, 10, 11], [11, 12, 13, 14], [12, 13, 14, 15]],      // 0, 3 and 4 further switches
+            gx12: [[8, 9, 10, 11], [9, 10, 11, 12], [12, 13, 14, 15]],        // 0, 1 and 4
+            pocket: [[8, 9, 10, 11], [10, 11, 12, 13], [10, 11, 12, 13]],     // 0, 2 and 2
+        });
+    });
+});
+
+describe('modes stored on the FC before the model goes to the radio', () => {
+    // FC as "Apply to Modes" and Save left it for the mission stage without knobs: SB on CH8.
+    const before = own({ stage: 'mission' });
+    const stored = plan(before.view).ranges.concat(range(0, 5, 900, 900), range(0, 5, 900, 900));
+    const check = (model, storedRanges, options = {}) => {
+        const view = model.edgetx.fcRanges ? model.edgetx : model.view;
+        const p = plan(view, { currentModeRanges: storedRanges || [], ...options });
+        return { p, ...checkStoredRanges({ edgetx: model.edgetx, plan: p, storedRanges, knownIds: options.knownIds || known, knobs: model.view.knobs }) };
+    };
+
+    test('a stored mode on the channel of a proportional knob locks the file and the SD card, not Apply', () => {
+        assert.deepEqual(stored.filter((r) => r.auxChannelIndex === 3), [range(BOX.NAV_CRUISE, 8, 900, 1250), range(BOX.NAV_WP, 8, 1750, 2100)]);
+        [own({ stage: 'mission', knobs: { LS: { channel: 8 } }, servoChannels: [8] }), preset({ knobs: { LS: { channel: 8 } }, servoChannels: [8] })].forEach((model) => {
+            assert.equal(model.edgetx.ok, true);
+            const now = check(model, stored);
+            assert.deepEqual(errors(now.findings), [['STORED_MODE', 'LS', 'NAV CRUISE, NAV WP', '8']]);
+            assert.deepEqual([now.edgetx.ok, now.outdated, now.p.ok], [false, true, true]);
+            // After Apply and Save
+            const after = check(model, now.p.ranges);
+            assert.deepEqual([after.findings, after.edgetx.ok, after.outdated], [[], true, false]);
+            // An empty slot on that channel switches nothing.
+            assert.equal(check(model, now.p.ranges.concat(range(BEEPER, 8, 900, 900))).edgetx.ok, true);
+        });
+    });
+
+    test('other ranges than Apply would give: outdated, the pilot decides', () => {
+        assert.equal(check(before, stored).outdated, false);
+        assert.equal(check(before, stored.slice().reverse()).outdated, false);
+        const steps = check(own({ stage: 'mission', knobs: { S1: STEPS } }), stored);
+        assert.deepEqual([steps.findings, steps.edgetx.ok, steps.outdated], [[], true, true]);
+        assert.equal(check(before, []).outdated, true);
+        assert.equal(check(before, stored.slice(1)).outdated, true);
+        assert.equal(check(before, stored.concat(range(BEEPER, 12, 900, 1250))).outdated, true);
+    });
+
+    test('modes Apply keeps or does not apply on this FC are no difference', () => {
+        assert.equal(check(before, stored.concat(range(250, 9, 900, 1300))).outdated, false);
+        const knownIds = known.filter((id) => id !== BOX.MULTI_FUNCTION);
+        const without = stored.filter((r) => r.id !== BOX.MULTI_FUNCTION);
+        assert.equal(check(before, without, { knownIds }).outdated, false);
+        assert.equal(check(before, without).outdated, true);
+        // Receiver with 8 channels: Apply is locked, the modes up to CH8 are compared all the same.
+        const eight = check(before, stored.filter((r) => r.auxChannelIndex < 4), { auxChannelCount: 4 });
+        assert.deepEqual([eight.p.ok, eight.outdated], [false, false]);
+    });
+
+    test('a kept mode on the channel of the knob still locks: Apply does not remove it', () => {
+        const model = own({ knobs: { LS: { channel: 8 } }, servoChannels: [8] });
+        const now = check(model, plan(model.view).ranges.concat(range(250, 8, 900, 1300)));
+        assert.deepEqual(errors(now.findings), [['STORED_MODE_KEPT', 'LS', 'box #250', '8']]);
+        assert.deepEqual([now.edgetx.ok, now.outdated], [false, false]);
+    });
+
+    test('stored ranges not known: outdated, and a proportional knob locks', () => {
+        assert.deepEqual([check(before, null).edgetx.ok, check(before, null).outdated], [true, true]);
+        const now = check(own({ knobs: { LS: { channel: 8 } }, servoChannels: [8] }), null);
+        assert.deepEqual([errors(now.findings), now.edgetx.ok], [[['STORED_UNKNOWN']], false]);
+    });
+
+    test('more ranges than the FC holds lock the file and the SD card too', () => {
+        // Horus: core 4 ranges, 9 positions of SB, SC, SE, 3 of SG and 2 of SH, 4 knobs with 6 steps.
+        const ids = [BEEPER, OSD_ALT_1, OSD_ALT_2];
+        const six = [0, 1, 2, 0, 1, 2].map((k) => ids[k]);
+        const cells = (n) => Object.fromEntries(Array.from({ length: n }, (_, p) => [p, ids[p]]));
+        const model = own({
+            linkChannels: 16, overrides: { SB: cells(3), SC: cells(3), SE: cells(3), SG: cells(3), SH: cells(2) },
+            knobs: Object.fromEntries(templateKnobs(TEMPLATES.horus).map((e) => [e.name, { steps: six }])),
+        });
+        assert.equal(model.view.fcRanges.length, 4 + 14 + 24);
+        const now = check(model, []);
+        assert.deepEqual(now.p.findings.map((f) => f.code), ['TOO_MANY_RANGES']);
+        assert.deepEqual([model.edgetx.ok, now.edgetx.ok], [true, false]);
+        // 30 kept ranges use up the slots of a smaller model.
+        const small = check(before, stored.concat(Array.from({ length: 30 }, () => range(250, 9, 900, 1300))));
+        assert.deepEqual([small.p.findings.map((f) => f.code), small.edgetx.ok], [['TOO_MANY_RANGES'], false]);
+    });
+
+    test('tab: the file is saved only after the dialog when the FC has other modes', async () => {
+        const run = async ({ outdated, answer, later }) => {
+            const log = [];
+            const models = [{ outdated, edgetx: { ok: true, yaml: 'a', fileName: 'f' } }, later || { outdated, edgetx: { ok: true, yaml: 'a', fileName: 'f' } }];
+            const save = tabFunction('saveRadioWizardEdgetxModel', {
+                radioWizardCompute: () => models.shift(), radioWizardPlainMessage: (key) => key,
+                radioWizardConfirm: async (o) => { log.push(o.warning); return answer; },
+                dialog: { showSaveDialog: async () => { log.push('save'); return { canceled: true }; } },
+            });
+            await save();
+            return log;
+        };
+        const warning = 'auxiliaryRadioWizardStoredOutdated';
+        assert.deepEqual(await run({ outdated: false }), ['save']);
+        assert.deepEqual(await run({ outdated: true, answer: false }), [warning]);
+        assert.deepEqual(await run({ outdated: true, answer: true }), [warning, 'save']);
+        assert.deepEqual(await run({ outdated: true, answer: true, later: { edgetx: { ok: false, yaml: 'a' } } }), [warning]);
+        assert.deepEqual(await run({ outdated: true, answer: true, later: { edgetx: { ok: true, yaml: 'b' } } }), [warning]);
+    });
+});
+
+describe('tab: what "Apply to Modes" and Save say about the FC', () => {
+    test('Apply: the model has to go to the radio too whenever the stored modes change or are not known', async () => {
+        // FC and radio have the knob on CH8; then it is freed and only Apply and Save follow.
+        const bare = own({ stage: 'mission', servoChannels: [8] });
+        const knob = own({ stage: 'mission', servoChannels: [8], knobs: { S1: { channel: 8 } } });
+        const notes = async (model, storedRanges) => {
+            let shown = null;
+            const p = plan(model.view, { currentModeRanges: storedRanges || [] });
+            const compute = () => ({ view: model.view, plan: p, ...checkStoredRanges({ edgetx: model.edgetx, plan: p, storedRanges, knownIds: known, knobs: model.view.knobs }) });
+            tabFunction('applyRadioWizardToModes', {
+                radioWizardCompute: compute, $: () => ({ find: () => [] }), radioWizardPlainMessage: (key) => key,
+                radioWizardConfirm: async (o) => { shown = o.notes; return false; },
+            })();
+            return shown;
+        };
+        const note = ['auxiliaryRadioWizardApplyRadio'];
+        assert.deepEqual(await notes(bare, knob.view.fcRanges), note);
+        assert.deepEqual(await notes(knob, bare.view.fcRanges), note);
+        assert.deepEqual(await notes(bare, null), note);
+        assert.deepEqual(await notes(bare, bare.view.fcRanges), []);
+        assert.deepEqual(await notes(knob, knob.view.fcRanges), []);
+    });
+
+    const SAVED = 'auxiliaryEepromSaved';
+    const REFUSED = 'auxiliaryRadioWizardSaveRefused';
+    const OLD = [range(BEEPER, 8, 900, 1300), range(BOX.NAV_WP, 8, 1750, 2100)];
+    const EMPTY = [range(0, 5, 900, 900), range(0, 5, 900, 900)];      // the sliders are empty: what Save sends
+    const tick = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    // The tab's Save handler and the real sendModeRanges() with an FC that answers in order. refuse:
+    // MSP codes answered with an error; hold: no answer until release(). glider: a save with logic
+    // conditions, its value is what blocks it.
+    const saving = ({ enabled = true, glider = false } = {}) => {
+        const helper = readFileSync(new URL('../js/msp/MSPHelper.js', import.meta.url), 'utf8');
+        const h = { refuse: [], hold: false, waiting: [], sent: [], logs: [], glider, dialogs: 0 };
+        const FC = { CONFIG: { armingFlags: 0 }, MODE_RANGES: OLD };
+        const MSPCodes = { MSP_SET_MODE_RANGE: 'range', MSP_EEPROM_WRITE: 'eeprom' };
+        const MSP = {
+            send_message: (code, data, _, callback) => {
+                h.sent.push(code);
+                const first = code === 'range' && h.sent.length === 1;
+                const answer = () => callback({ unsupported: h.refuse.includes(code) || (first && h.refuse.includes('first')) ? 1 : 0 });
+                if (h.hold) h.waiting.push(answer);
+                else answer();
+                return true;
+            },
+            promise: (code) => new Promise((resolve) => { MSP.send_message(code, false, false, resolve); }),
+        };
+        const send = /self\.sendModeRanges = (function [\s\S]*?\n {4}});/.exec(helper)[1];
+        const handler = /\$\('a\.save'\)\.on\('click', (function \(\) \{[\s\S]*?\n {8}\})\);/.exec(tab)[1];
+        const $ = () => ({ each: () => {} });
+        const t = tabFunctions(
+            ['setRadioWizardStoredRanges', 'loadRadioWizardStoredRanges', 'mspAccepted', 'beginModesSave', 'finishModesSave', 'cancelModesSave', 'runGliderSave', 'finishGliderSave'],
+            {
+                FC, MSP, MSPCodes, $, runTriggerSave, withTimeout, LOCAL_AUX_CONFIG_IDS: known, CONFIGURATOR: { connectionValid: true },
+                mspHelper: { sendModeRanges: new Function('FC', 'MSP', 'MSPCodes', `return ${send}`)(FC, MSP, MSPCodes) },
+                GUI: { log: (text) => h.logs.push(text) }, i18n: { getMessage: (key) => key }, radioWizardState: { enabled }, renderRadioWizard: () => {},
+                glider: { shown: false, busy: false, read: null, roles: null }, GLIDER_READ_TIMEOUT_MS: 1000, GLIDER_WRITE_TIMEOUT_MS: 1000,
+                prepareGliderSave: () => ({ writes: h.glider === false ? [] : [1], wanted: null }), isArmed: () => h.glider === 'armed',
+                readGliderConditions: async () => [], readTriggers: () => null, sameReading: () => true,
+                planTriggerWrites: () => ({ writes: [], problems: [] }), encodeLogicConditionWrite: () => [],
+                gliderText: (key) => key, gliderNotice: () => { h.dialogs++; }, renderGliderTriggers: () => {}, loadGliderTriggers: () => {},
+            },
+            'let radioWizardStoredRanges = null; let radioWizardPendingSave = null;',
+            `{ click: ${handler}, open: loadRadioWizardStoredRanges, stored: () => radioWizardStoredRanges }`,
+        );
+        t.open();
+        assert.equal(t.stored(), OLD);
+        return Object.assign(h, t, { FC, release: () => h.waiting.shift()() });
+    };
+
+    test('the save counts as stored once the FC confirmed it, with and without logic conditions', async () => {
+        for (const glider of [false, 'none']) {
+            const h = saving({ glider });
+            h.click();
+            await tick();
+            assert.deepEqual([h.stored(), h.sent, h.logs], [EMPTY, ['range', 'range', 'eeprom'], [SAVED]]);
+        }
+    });
+
+    test('EEPROM write or a range refused: not stored, also after the tab is opened again, until a save goes through', async () => {
+        for (const glider of [false, 'none']) {
+            for (const code of ['eeprom', 'range', 'first']) {
+                const h = saving({ glider });
+                h.refuse = [code];
+                h.click();
+                await tick();
+                assert.equal(h.stored(), null);
+                assert.equal(h.logs.includes(SAVED), false);
+                assert.deepEqual([h.logs.includes(REFUSED), h.dialogs], glider ? [false, 1] : [true, 0]);
+                h.FC.MODE_RANGES = EMPTY.slice();      // read again: from the RAM of the FC
+                h.open();
+                assert.equal(h.stored(), null);
+                h.refuse = [];
+                h.click();
+                await tick();
+                assert.deepEqual([h.stored(), h.logs.at(-1)], [EMPTY, SAVED]);
+            }
+        }
+    });
+
+    test('the tab read the ranges again while they went out: the answer does not count', () => {
+        const h = saving();
+        h.hold = true;
+        h.click();
+        h.release();
+        h.FC.MODE_RANGES = OLD.slice();
+        h.open();
+        while (h.waiting.length) h.release();
+        assert.deepEqual([h.sent, h.stored()], [['range', 'range', 'eeprom'], null]);
+    });
+
+    test('a save of the FC before changes nothing on the next one', async () => {
+        const h = saving({ glider: 'armed' });
+        h.click();
+        const other = [range(BEEPER, 9, 900, 1300)];
+        Object.assign(h.FC, { CONFIG: { armingFlags: 0 }, MODE_RANGES: other });
+        h.open();
+        await tick();
+        assert.deepEqual([h.stored() === other, h.FC.MODE_RANGES === other, h.dialogs], [true, true, 1]);
+    });
+
+    test('another connection reads what the FC has stored', () => {
+        const h = saving();
+        h.refuse = ['eeprom'];
+        h.click();
+        h.FC.CONFIG = { armingFlags: 0 };
+        h.FC.MODE_RANGES = OLD;
+        h.open();
+        assert.equal(h.stored(), OLD);
+    });
+
+    test('a second save blocked before it sends keeps what was known', async () => {
+        const once = saving({ glider: 'armed' });
+        once.click();
+        await tick();
+        assert.deepEqual([once.stored(), once.FC.MODE_RANGES, once.sent], [OLD, OLD, []]);
+        // The first save is not answered yet
+        const h = saving();
+        h.hold = true;
+        h.click();
+        const first = h.FC.MODE_RANGES;
+        h.glider = 'armed';
+        h.click();
+        await tick();
+        assert.deepEqual([h.stored(), h.FC.MODE_RANGES === first], [null, true]);
+        // Its late answer does not count: meanwhile sendModeRanges() may have read other ranges.
+        while (h.waiting.length) h.release();
+        assert.deepEqual([h.sent, h.stored()], [['range', 'range', 'eeprom'], null]);
+        // Refused before
+        const refused = saving();
+        refused.refuse = ['eeprom'];
+        refused.click();
+        refused.glider = 'armed';
+        refused.click();
+        await tick();
+        assert.equal(refused.stored(), null);
+        refused.open();
+        assert.equal(refused.stored(), null);
+    });
+
+    test('of two saves only the newest confirms', () => {
+        const h = saving();
+        h.hold = true;
+        h.click();
+        h.release();
+        h.release();                     // both ranges of the first one, its EEPROM write waits
+        h.click();
+        h.release();
+        assert.equal(h.stored(), null);
+        while (h.waiting.length) h.release();
+        assert.equal(h.stored(), h.FC.MODE_RANGES);
+    });
+
+    test('wizard off: the same messages and the same log as ever, and a refusal is still no stored state', async () => {
+        for (const glider of [false, 'none']) {
+            for (const refuse of [[], ['eeprom'], ['range']]) {
+                const h = saving({ enabled: false, glider });
+                h.refuse = refuse;
+                h.click();
+                await tick();
+                assert.deepEqual([h.sent, h.logs, h.dialogs], [['range', 'range', 'eeprom'], [SAVED], 0]);
+                assert.deepEqual(h.stored(), refuse.length ? null : EMPTY);
+            }
+        }
+    });
+
+    test('an error reply of the FC reaches the callback', () => {
+        const helper = readFileSync(new URL('../js/msp/MSPHelper.js', import.meta.url), 'utf8');
+        const source = /var completeRequest = (function [\s\S]*?\n {4}});/.exec(helper)[1];
+        const run = (unsupported) => {
+            let got = null;
+            const queue = { putRoundtrip() {}, putHardwareRoundtrip() {}, remove() {}, add() {} };
+            new Function('mspQueue', 'mspStatistics', 'mspDeduplicationQueue', `return ${source}`)(queue, queue, queue)(
+                { code: 250, unsupported, message_length_expected: 0, callbacks: [{ code: 250, onFinish: (r) => { got = r; } }] }, null);
+            return tabFunction('mspAccepted', {})(got);
+        };
+        assert.deepEqual([run(0), run(1), tabFunction('mspAccepted', {})(false)], [true, false, false]);
+    });
+});
+
+describe('channels of logic conditions have their source already', () => {
+    const free = () => ({ enabled: 0, activatorId: -1, operation: 0, operandAType: 0, operandAValue: 0, operandBType: 0, operandBValue: 0, flags: 0 });
+    const condition = (operation, a, b, more) => ({ ...free(), enabled: 1, operation, operandAType: a[0], operandAValue: a[1], operandBType: b[0], operandBValue: b[1], ...more });
+    const slots = (...list) => list.concat(Array.from({ length: 64 - list.length }, free));
+    // Operand types: 0 value, 1 RC channel, 4 logic condition (logic_condition.h:100-104)
+    const camber = (more) => [condition(2, [1, 10], [0, 1666], more), condition(3, [1, 10], [0, 1333])];
+    const roles = { camberSpeed: 0, camberThermal: 1, butterfly: 2 };
+    const butterfly = (more) => condition(2, [1, 11], [0, 1666], more);
+
+    const channelsOf = (glider) => tabFunction('radioWizardConditionChannels', { glider, logicConditionRcChannels, triggerRcChannels, FIRST_AUX_CHANNEL: 5 }, ['gliderChannelNumber'])();
+    const conditionChannels = (glider) => channelsOf(glider).conditionChannels;
+
+    test('every enabled condition counts, used operands only', () => {
+        assert.deepEqual(logicConditionRcChannels(slots()), []);
+        assert.deepEqual(logicConditionRcChannels(slots(
+            condition(2, [0, 12], [1, 9]), condition(1, [1, 8], [1, 6]), { ...condition(2, [1, 14], [0, 1500]), enabled: 0 },
+            condition(6, [1, 13], [1, 15]),      // High: operand B is not used
+            condition(7, [4, 10], [4, 11]),      // AND of two conditions
+            condition(38, [0, 16], [0, 1500]),   // Override RC Channel 16
+        )), [6, 8, 9, 13, 16]);
+    });
+
+    test('changed in the Programming tab, moved but not saved, no Servo Wizard entry: all taken', () => {
+        const state = (conditions, channel = { camber: -1, butterfly: -1 }) => ({ loading: false, conditions, channel });
+        // a) not the form of the boxes any more, so the tab shows no Butterfly
+        const changed = slots(...camber(), butterfly({ flags: 1 }));
+        assert.equal(readTriggers(changed, roles).butterfly.ok, false);
+        assert.deepEqual(conditionChannels(state(changed, { camber: 5, butterfly: -1 })), [10, 11]);
+        // b) Camber moved to CH12, the FC still reads CH10
+        assert.deepEqual(conditionChannels(state(slots(...camber(), butterfly()), { camber: 7, butterfly: 6 })), [10, 11, 12]);
+        // c) nothing in the store
+        assert.deepEqual(conditionChannels({ ...state(slots(...camber())), roles: null }), [10]);
+        // not read
+        assert.equal(conditionChannels({ ...state(null), roles: null }), null);
+        assert.equal(conditionChannels({ ...state(slots()), loading: true }), null);
+    });
+
+    test('steps, switches and preset channels leave them free', () => {
+        const pocket = own({ transmitter: 'pocket', stage: 'mission', knobs: { S1: STEPS }, conditionChannels: [6, 8, 10, 11] }).view;
+        assert.deepEqual(pocket.rows.filter((r) => r.channel).map((r) => [r.sw, r.channel]), [['SA', 5], ['SB', 6], ['SC', 7], ['SD', 9], ['SE', 12]]);
+        assert.equal(pocket.knobs[0].channel, 13);
+        const p = preset({ knobs: { S1: STEPS }, conditionChannels: [6, 8, 10] });
+        assert.deepEqual([p.edgetx.ok, p.edgetx.channels.map((c) => c.channel), p.view.knobs[0].channel], [true, [5, 6, 7, 9], 11]);
+        assert.deepEqual(preset({ conditionChannels: [6, 8, 10] }).edgetx.channels.map((c) => c.channel), [5, 6, 7, 8]);   // no knob: as before
+    });
+
+    test('proportional knob: a foreign condition only warns, Camber, Butterfly and overrides lock', () => {
+        [own, preset].forEach((make) => {
+            const run = (more) => {
+                const model = make({ knobs: { LS: { channel: 9 } }, servoChannels: [9], conditionChannels: [9], ...more });
+                const listed = model.edgetx.fcRanges ? model.edgetx : model.view;
+                const found = listed.findings.filter((f) => f.level === 'error' || f.code.startsWith('CONDITION')).map((f) => [f.level, f.code, ...f.i18n.params]);
+                return [found, model.edgetx.ok, plan(listed).ok];
+            };
+            const locked = [[['error', 'CONDITION_READS', 'LS', '9']], false, false];
+            assert.deepEqual(run({ triggerChannels: [] }), [[['warn', 'CONDITION_SHARED', 'LS', '9']], true, true]);
+            assert.deepEqual(run({ triggerChannels: [9] }), locked);
+            assert.deepEqual(run({}), locked);      // not told apart
+        });
+        // Steps still leave the channel alone
+        assert.equal(own({ knobs: { S1: STEPS }, conditionChannels: [8, 9], triggerChannels: [] }).view.knobs[0].channel, 10);
+    });
+
+    test('which channels lock', () => {
+        const foreign = condition(2, [1, 9], [0, 1500]);
+        const none = { camber: -1, butterfly: -1 };
+        const locking = (conditions, r = roles, channel = none) => channelsOf({ loading: false, conditions, roles: r, channel }).triggerChannels;
+        assert.deepEqual(locking(slots(...camber(), butterfly(), foreign)), [10, 11]);
+        assert.deepEqual(locking(slots(...camber(), butterfly({ flags: 1 }), foreign)), [10, 11]);        // changed in the Programming tab
+        assert.deepEqual(locking(slots(...camber(), butterfly(), foreign), null), []);
+        assert.deepEqual(locking(slots(...camber(), butterfly()), roles, { camber: 7, butterfly: 6 }), [10, 11, 12]);
+        // Butterfly between two limits: AND of the helpers 4 and 5; the operand B of High (6) is not used
+        const and = condition(7, [4, 4], [4, 5]);
+        assert.deepEqual(locking(slots(...camber(), and, foreign, condition(2, [1, 12], [0, 1300]), condition(3, [1, 12], [0, 1700]))), [10, 12]);
+        assert.deepEqual(locking(slots(...camber(), condition(6, [1, 11], [4, 3]), foreign)), [10, 11]);
+        assert.deepEqual(locking(slots(...camber(), butterfly({ activatorId: 3 }), foreign)), [9, 10, 11]);
+        assert.deepEqual(locking(slots(...camber(), { ...condition(7, [4, 3], [4, 3]), enabled: 0 }, foreign)), [10]);
+        // Override of CH16 with the value of CH14; a disabled one
+        assert.deepEqual(locking(slots(foreign, condition(38, [0, 16], [1, 14]), { ...condition(38, [0, 15], [0, 1500]), enabled: 0 }), null), [16]);
+        // Conditions that hang on each other do not loop
+        assert.deepEqual(locking(slots(condition(7, [4, 1], [4, 1]), condition(7, [4, 0], [1, 13])), { butterfly: 0 }), [13]);
+        assert.deepEqual(channelsOf({ loading: true, conditions: slots(), roles, channel: none }), { conditionChannels: null, triggerChannels: null });
+    });
+
+    test('tab: opening it on another FC forgets the channels of the one before, with and without roles', () => {
+        const open = (enabled, entry, busy = false) => {
+            let loads = 0;
+            const glider = { channel: { camber: 5, butterfly: 6 }, conditions: [1], loading: true, busy };
+            tabFunction('initGliderTriggers', {
+                glider, rolesFromBuild: () => entry, readPerFc: () => null, store: null, SERVO_WIZARD_BUILDS_KEY: '', FC: null,
+                radioWizardState: { enabled }, loadGliderTriggers: () => { loads++; },
+            })(12);
+            assert.deepEqual([glider.channel, glider.conditions], [{ camber: -1, butterfly: -1 }, null]);
+            return [loads, glider.loading];
+        };
+        assert.deepEqual(open(false, null), [0, false]);
+        assert.deepEqual(open(true, null), [1, false]);      // the wizard needs the conditions without boxes too
+        assert.deepEqual(open(false, roles), [1, false]);
+        assert.deepEqual(open(true, roles, true), [0, true]);
+    });
+});
+
+test('every new text has its message', () => {
+    const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
+    [
+        'Link', 'Link_8', 'Link_12', 'Link_16', 'Link_center', 'Link_arm', 'Link_quality', 'Link_rssi', 'StoredUnknown', 'StoredMode',
+        'StoredModeKept', 'StoredOutdated', 'SaveAnyway', 'SaveRefused', 'ApplyRadio',
+    ]
+        .forEach((key) => assert.ok(messages[`auxiliaryRadioWizard${key}`]?.message, key));
+});

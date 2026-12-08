@@ -125,16 +125,21 @@ export function setCellOverride(template, profile, overrides, sw, pos, encoded) 
 // Findings shown for the chosen stage: the stage's own findings, plus the profile-wide ones
 // (core differing between stages, no switches). An element whose output values are not verified
 // (UNVERIFIED, info in the core) is an error here: its ranges rest on assumed values, so they
-// must not reach the FC.
-export function wizardFindings(template, profile, stage, overrides = {}) {
-    const out = validateStage(template, profile, stage, overrides).map((f) => {
+// must not reach the FC. layout as in channelMap().
+export function wizardFindings(template, profile, stage, overrides = {}, layout = null) {
+    const out = validateStage(template, profile, stage, overrides, layout).map((f) => {
         if (f.code !== 'UNVERIFIED') return f;
         return { level: 'error', code: f.code, text: f.text, i18n: { key: 'auxiliaryRadioWizardUnverified', params: [f.text] } };
     });
-    validateProfile(template, profile, overrides)
+    validateProfile(template, profile, overrides, layout)
         .filter((f) => f.code === 'CORE_DIFFERS' || f.stage === undefined)
         .forEach((f) => out.push(f));
     return out;
+}
+
+// Mode ranges as the preview shows them.
+export function previewRanges(ranges) {
+    return ranges.map((r) => ({ id: r.id, name: modeName(r.id), channel: r.channel, sw: r.sw, start: r.range.start, end: r.range.end }));
 }
 
 const hasError = (findings) => findings.some((f) => f.level === 'error');
@@ -144,13 +149,14 @@ const hasError = (findings) => findings.some((f) => f.level === 'error');
 //             inventory order. cells: { pos, label, value (encoded), text, src, locked }
 //   ranges:   preview, { id, name, channel (1-based), sw, start, end }
 //   fcRanges: the same ranges in the shape of FC.MODE_RANGES
-export function buildWizardView({ transmitter, stage, overrides = {} }) {
+// layout: as for channelMap().
+export function buildWizardView({ transmitter, stage, overrides = {}, layout = null }) {
     const template = TEMPLATES[transmitter];
     const profile = PROFILES[transmitter];
     if (!template || !profile) {
         throw new Error(`Unknown transmitter "${transmitter}"`);
     }
-    const built = buildModeRanges(template, profile, stage, overrides);
+    const built = buildModeRanges(template, profile, stage, overrides, layout);
     const core = coreCells(profile);
     const rows = template.inventory.filter(isSwitch).map((element, order) => ({
         sw: element.name,
@@ -167,16 +173,14 @@ export function buildWizardView({ transmitter, stage, overrides = {} }) {
         }),
     }));
     rows.sort((a, b) => (a.channel || Infinity) - (b.channel || Infinity) || a.order - b.order);
-    const findings = wizardFindings(template, profile, stage, overrides);
+    const findings = wizardFindings(template, profile, stage, overrides, layout);
     return {
         transmitter,
         stage,
         rows,
         findings,
         hasErrors: hasError(findings),
-        ranges: built.ranges.map((r) => ({
-            id: r.id, name: modeName(r.id), channel: r.channel, sw: r.sw, start: r.range.start, end: r.range.end,
-        })),
+        ranges: previewRanges(built.ranges),
         fcRanges: toFcModeRanges(built.ranges),
     };
 }
@@ -186,7 +190,8 @@ export function buildWizardView({ transmitter, stage, overrides = {} }) {
 //   currentModeRanges: FC.MODE_RANGES; ranges of ids without a row are kept by the tab's Save
 //   auxChannelCount:   AUX channels the tab offers (FC.RC.active_channels - 4)
 //   slotCount:         mode range slots of the FC (FC.MODE_RANGES.length), 0 = unknown
-// Returns { ok, ranges, findings, preserved }. ranges is the complete new slider content (every
+// Returns { ok, ranges, wanted, findings, preserved }. wanted: the ranges this FC can take, also
+// while ok is false. ranges is the complete new slider content (every
 // range of a mode with a row is replaced, so no old ARM or duplicate survives); it is empty when
 // ok is false. A mode the FC does not offer is reported and left out, never silently dropped.
 export function planApply({ view, knownIds = [], currentModeRanges = [], auxChannelCount = 0, slotCount = 0 }) {
@@ -226,7 +231,7 @@ export function planApply({ view, knownIds = [], currentModeRanges = [], auxChan
         });
     }
     const ok = !view.hasErrors && !hasError(findings);
-    return { ok, ranges: ok ? applicable : [], findings, preserved };
+    return { ok, ranges: ok ? applicable : [], wanted: applicable, findings, preserved };
 }
 
 // FC.RC_MAP (index = stick A, E, R, T; value = channel) -> stick letters in channel order, as the
@@ -246,10 +251,11 @@ export function rcMapToString(rcMap) {
 // EdgeTX model for the current setup. ok = the file may be written: a path exists and neither the
 // generator nor the wizard (view) lists an error. fileName = last part of path, for the dialog.
 // modelName: the craft name of the FC (MSP_NAME); empty or missing falls back to the default name.
-export function edgetxExport({ view, overrides = {}, rcMap = null, existingFiles = [], modelName = '' }) {
+// layout, knobs: as for generateEdgetxModel(); the view must be built with the same ones.
+export function edgetxExport({ view, overrides = {}, rcMap = null, existingFiles = [], modelName = '', layout = null, knobs = [] }) {
     const rcmap = rcMapToString(rcMap);
     const result = generateEdgetxModel({
-        template: TEMPLATES[view.transmitter], stage: view.stage, overrides, rcmap: rcmap || DEFAULT_RCMAP, existingFiles,
+        template: TEMPLATES[view.transmitter], stage: view.stage, overrides, rcmap: rcmap || DEFAULT_RCMAP, existingFiles, layout, knobs,
         modelName: String(modelName || '').trim() || DEFAULT_MODEL_NAME,
     });
     const findings = result.findings.slice();
@@ -277,12 +283,13 @@ export function edgetxExport({ view, overrides = {}, rcMap = null, existingFiles
 // hasErrors), so "Apply to Modes" works on it unchanged. ok = the file may be written.
 //   reservedChannels: RC channels of the Servo Wizard (radioPlan().rcChannels), never used.
 //   voice:            announce the flight modes (EdgeTX standard sound pack, English).
+//   knobs:            assigned knobs and sliders, as for generatePresetModel().
 export function presetExport({
-    transmitter, preset, reservedChannels = [], voice = false, rcMap = null, existingFiles = [], modelName = '',
+    transmitter, preset, reservedChannels = [], voice = false, rcMap = null, existingFiles = [], modelName = '', knobs = [],
 }) {
     const rcmap = rcMapToString(rcMap);
     const result = generatePresetModel({
-        template: TEMPLATES[transmitter], preset, reservedChannels, voice, rcmap: rcmap || DEFAULT_RCMAP, existingFiles,
+        template: TEMPLATES[transmitter], preset, reservedChannels, voice, rcmap: rcmap || DEFAULT_RCMAP, existingFiles, knobs,
         modelName: String(modelName || '').trim() || DEFAULT_MODEL_NAME,
     });
     const findings = result.findings.slice();
@@ -307,9 +314,7 @@ export function presetExport({
         yaml: result.yaml,
         modelName: result.name,
         channels: result.channels,
-        ranges: result.modeRanges.map((r) => ({
-            id: r.id, name: modeName(r.id), channel: r.channel, sw: r.sw, start: r.range.start, end: r.range.end,
-        })),
+        ranges: previewRanges(result.modeRanges),
         fcRanges: toFcModeRanges(result.modeRanges),
         findings,
     };

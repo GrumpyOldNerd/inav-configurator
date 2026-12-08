@@ -2985,11 +2985,335 @@
     "auxiliaryRadioWizardSdCode_UNSUPPORTED_PLATFORM": {
         "message": "Ejecting is not supported on this system."
     },
+    "auxiliaryRadioWizardSdCode_MODEL_GONE": {
+        "message": "The model file is no longer on the SD card."
+    },
+    "auxiliaryRadioWizardSdCode_MODEL_TOO_LARGE": {
+        "message": "The file is too large for a model."
+    },
+    "auxiliaryRadioCompare": {
+        "message": "Compare a radio model"
+    },
+    "auxiliaryRadioCompareModel": {
+        "message": "Model on the SD card"
+    },
+    "auxiliaryRadioCompareChoose": {
+        "message": "Choose a model"
+    },
+    "auxiliaryRadioCompareReference": {
+        "message": "Compare with"
+    },
+    "auxiliaryRadioCompareReference_fc": {
+        "message": "Modes saved on the flight controller"
+    },
+    "auxiliaryRadioCompareReference_wizard": {
+        "message": "Wizard (not saved)"
+    },
+    "auxiliaryRadioComparePosition": {
+        "message": "Position"
+    },
+    "auxiliaryRadioCompareMicros": {
+        "message": "Received (us)"
+    },
+    "auxiliaryRadioCompareActual": {
+        "message": "Triggers"
+    },
+    "auxiliaryRadioCompareExpected": {
+        "message": "Meant in the wizard"
+    },
+    "auxiliaryRadioCompareResult": {
+        "message": "Result"
+    },
+    "auxiliaryRadioCompareStick": {
+        "message": "Stick"
+    },
+    "auxiliaryRadioCompareStickExpected": {
+        "message": "the flight controller expects $1"
+    },
+    "auxiliaryRadioCompareReversed": {
+        "message": "$1, reversed"
+    },
+    "auxiliaryRadioCompareResult_match": {
+        "message": "The model matches: every position triggers what the wizard intends, and order and travel of the sticks are right."
+    },
+    "auxiliaryRadioCompareResult_reachable": {
+        "message": "Checked: every mode of the flight controller can be reached, ARM, RTH, FAILSAFE and MANUAL can be switched off where they are set up, and order and travel of the sticks are right. Whether a mode is on the position you want is shown in the table."
+    },
+    "auxiliaryRadioCompareResult_differs": {
+        "message": "The model does not match: $1 deviations, $2 not checked."
+    },
+    "auxiliaryRadioCompareResult_differsFc": {
+        "message": "$1 deviations from the flight controller, $2 not checked."
+    },
+    "auxiliaryRadioCompareResult_open": {
+        "message": "No statement possible: no deviation found, but $2 not checked."
+    },
+    "auxiliaryRadioCompareNoModule": {
+        "message": "The model has no RF module: it sends nothing until you choose one on the radio."
+    },
+    "auxiliaryRadioCompareNotLoaded": {
+        "message": "The file does not show which model is active on the radio."
+    },
+    "auxiliaryRadioCompareStatus_same": {
+        "message": "Same"
+    },
+    "auxiliaryRadioCompareStatus_different": {
+        "message": "Different"
+    },
+    "auxiliaryRadioCompareStatus_none": {
+        "message": "Triggers nothing"
+    },
+    "auxiliaryRadioCompareStatus_unknown": {
+        "message": "Not evaluable"
+    },
+    "auxiliaryRadioCompareStatus_passage": {
+        "message": "Transition between the two ranges next to it"
+    },
+    "auxiliaryRadioCompareStatus_free": {
+        "message": "No mode on this channel; it may serve servos or adjustments"
+    },
+    "auxiliaryRadioCompareMode_unreachable": {
+        "message": "No position of this model reaches $1 ($2)."
+    },
+    "auxiliaryRadioCompareMode_always": {
+        "message": "$1 ($2) is on in every position."
+    },
+    "auxiliaryRadioCompareMode_unknown": {
+        "message": "$1 ($2) cannot be checked."
+    },
+    "auxiliaryRadioCompareBlocked_FC_UNREAD": {
+        "message": "Nothing is compared: modes, stick order or logic conditions of the flight controller are not read yet, or a save was not confirmed."
+    },
+    "auxiliaryRadioCompareBlocked_NO_MODES": {
+        "message": "Nothing is compared: the flight controller has no modes saved."
+    },
+    "auxiliaryRadioCompareBlocked_RADIO_UNREADABLE": {
+        "message": "Nothing is compared: RADIO/radio.yml cannot be evaluated ($1)."
+    },
+    "auxiliaryRadioCompareBlocked_MODEL_UNREADABLE": {
+        "message": "Nothing is compared: the model file cannot be evaluated ($1)."
+    },
+    "auxiliaryRadioCompareBlocked_MODEL_NOT_EVALUABLE": {
+        "message": "Nothing is compared: the model is not evaluable ($1)."
+    },
+    "auxiliaryRadioCompareBlocked_NO_TEMPLATE": {
+        "message": "Nothing is compared: the wizard has no template for this radio ($1)."
+    },
+    "auxiliaryRadioCompareBlocked_OTHER_RADIO": {
+        "message": "Nothing is compared: the card is from another radio ($1) than the one chosen in the wizard."
+    },
+    "auxiliaryRadioCompareBlocked_WIZARD_ERRORS": {
+        "message": "Nothing is compared while the wizard lists errors."
+    },
+    "auxiliaryRadioCompareBlocked_FAILED": {
+        "message": "Nothing is compared: the evaluation failed."
+    },
+    "auxiliaryRadioCompareReason_GVAR": {
+        "message": "global variable ($1)"
+    },
+    "auxiliaryRadioCompareReason_UNKNOWN": {
+        "message": "unknown setting ($1)"
+    },
+    "auxiliaryRadioCompareReason_CURVE": {
+        "message": "curve"
+    },
+    "auxiliaryRadioCompareReason_FLIGHT_MODE": {
+        "message": "depends on the EdgeTX flight mode"
+    },
+    "auxiliaryRadioCompareReason_CUSTOM_SWITCH": {
+        "message": "function switch $1"
+    },
+    "auxiliaryRadioCompareReason_SWITCH_TYPE": {
+        "message": "switch type of $1"
+    },
+    "auxiliaryRadioCompareReason_SOURCE": {
+        "message": "source $1"
+    },
+    "auxiliaryRadioCompareReason_MIX_END": {
+        "message": "the radio may stop at a mix line whose source it does not know ($1)"
+    },
+    "auxiliaryRadioCompareReason_LOOP": {
+        "message": "logic refers to itself ($1)"
+    },
+    "auxiliaryRadioCompareReason_TRIM": {
+        "message": "trim"
+    },
+    "auxiliaryRadioCompareReason_TELEMETRY": {
+        "message": "telemetry ($1)"
+    },
+    "auxiliaryRadioCompareReason_STICK": {
+        "message": "depends on a stick ($1)"
+    },
+    "auxiliaryRadioCompareReason_LUA": {
+        "message": "Lua script"
+    },
+    "auxiliaryRadioCompareReason_TRAINER": {
+        "message": "trainer input"
+    },
+    "auxiliaryRadioCompareReason_MEMORY": {
+        "message": "logical switch $1 has a memory"
+    },
+    "auxiliaryRadioCompareReason_TIME": {
+        "message": "delay or slow ($1)"
+    },
+    "auxiliaryRadioCompareReason_INPUT_HOLD": {
+        "message": "input $1 keeps its last value"
+    },
+    "auxiliaryRadioCompareReason_LIMITS": {
+        "message": "limits of $1"
+    },
+    "auxiliaryRadioCompareReason_OVERRIDE": {
+        "message": "a special function overrides $1"
+    },
+    "auxiliaryRadioCompareReason_STICKS": {
+        "message": "several sticks ($1)"
+    },
+    "auxiliaryRadioCompareReason_TRAVEL": {
+        "message": "too little travel or off centre, $1 us at low / centre / high"
+    },
+    "auxiliaryRadioCompareReason_THROTTLE_LOW": {
+        "message": "throttle only goes down to $1 us and never gets below min_check"
+    },
+    "auxiliaryRadioCompareReason_MODULE": {
+        "message": "RF module $1"
+    },
+    "auxiliaryRadioCompareReason_LINK": {
+        "message": "the link carries only $1 channels"
+    },
+    "auxiliaryRadioCompareReason_ARM_SWITCH": {
+        "message": "ARM comes from a switch set at the RF module"
+    },
+    "auxiliaryRadioCompareReason_FC_OVERRIDE": {
+        "message": "a logic condition of the flight controller replaces $1"
+    },
+    "auxiliaryRadioCompareReason_RANGE_LOGIC": {
+        "message": "the mode needs several ranges at once"
+    },
+    "auxiliaryRadioCompareReason_PULSE": {
+        "message": "outside the range the receiver input accepts"
+    },
+    "auxiliaryRadioCompareReason_EDGE": {
+        "message": "too close to the edge of a range"
+    },
+    "auxiliaryRadioCompareReason_TEMPLATE_TYPE": {
+        "message": "$1 has another type on the radio than in the template"
+    },
+    "auxiliaryRadioCompareReason_TOO_COMPLEX": {
+        "message": "too many combinations"
+    },
     "auxiliaryRadioWizardAvatar": {
         "message": "Transmitter"
     },
     "auxiliaryRadioWizardAvatarHint": {
         "message": "Click a position to choose its mode. Positions with a lock are the fixed core: ARM, RTH and the stabilisation switch."
+    },
+    "auxiliaryRadioWizardAvatarHintKnob": {
+        "message": "Click a knob or slider to choose what it does."
+    },
+    "auxiliaryRadioWizardKnobSteps": {
+        "message": "$1 steps"
+    },
+    "auxiliaryRadioWizardKnobFunction_camber": {
+        "message": "Camber"
+    },
+    "auxiliaryRadioWizardKnobFunction_butterfly": {
+        "message": "Butterfly"
+    },
+    "auxiliaryRadioWizardKnobFunction_spoiler": {
+        "message": "Spoilers"
+    },
+    "auxiliaryRadioWizardKnobFunction_gear": {
+        "message": "Landing gear"
+    },
+    "auxiliaryRadioWizardKnobFunction_mast": {
+        "message": "Motor mast / EDF"
+    },
+    "auxiliaryRadioWizardKnobFunction_gimbalTilt": {
+        "message": "Gimbal tilt"
+    },
+    "auxiliaryRadioWizardKnobFunction_gimbalPan": {
+        "message": "Gimbal pan"
+    },
+    "auxiliaryRadioWizardKnobFunction_gimbalRoll": {
+        "message": "Gimbal roll"
+    },
+    "auxiliaryRadioWizardKnob_CORE_CHANNEL": {
+        "message": "CH$1 moves a servo, but it belongs to the fixed core (ARM, stabilisation, RTH). No knob or slider can feed it."
+    },
+    "auxiliaryRadioWizardKnob_HIGH_CHANNEL": {
+        "message": "CH$1 moves a servo, but the radio model ends at CH$2. No knob or slider can feed it."
+    },
+    "auxiliaryRadioWizardKnob_SERVO_RULES_UNREAD": {
+        "message": "The servo mixer rules could not be read, so the channels of the knobs and sliders cannot be checked."
+    },
+    "auxiliaryRadioWizardKnob_CONDITIONS_UNREAD": {
+        "message": "The logic conditions could not be read, so the channels of the knobs and sliders cannot be checked."
+    },
+    "auxiliaryRadioWizardKnob_UNVERIFIED": {
+        "message": "$1 is not verified on this radio, so it can not be used."
+    },
+    "auxiliaryRadioWizardKnob_NOT_READ": {
+        "message": "$1: no servo of this flight controller follows CH$2. $1 stays out of the model."
+    },
+    "auxiliaryRadioWizardKnob_CHANNEL_TAKEN": {
+        "message": "$1: CH$2 already has another source (switch, knob or slider)."
+    },
+    "auxiliaryRadioWizardKnob_CONDITION_READS": {
+        "message": "$1: CH$2 already belongs to Camber, Butterfly or an Override RC Channel logic condition."
+    },
+    "auxiliaryRadioWizardKnob_CONDITION_SHARED": {
+        "message": "$1: a logic condition in the Programming tab also reads CH$2."
+    },
+    "auxiliaryRadioWizardKnob_NO_FREE_CHANNEL": {
+        "message": "$1: no free channel for its steps, CH$2 - CH$3 are in use."
+    },
+    "auxiliaryRadioWizardKnob_ELRS_HYBRID": {
+        "message": "$1 (CH$2): ExpressLRS sends only $3 positions in switch mode Hybrid. Use Wide or Full Res for finer control."
+    },
+    "auxiliaryRadioWizardLink": {
+        "message": "Radio link channels"
+    },
+    "auxiliaryRadioWizardLink_8": {
+        "message": "8 (ELRS Full Res 8ch)"
+    },
+    "auxiliaryRadioWizardLink_12": {
+        "message": "12 (ELRS Hybrid, Wide, Full Res 12ch)"
+    },
+    "auxiliaryRadioWizardLink_16": {
+        "message": "16 (ELRS Full Res 16ch)"
+    },
+    "auxiliaryRadioWizardLink_center": {
+        "message": "$1: your radio link transmits only $2 channels. With ExpressLRS the channel stays at 1500 µs."
+    },
+    "auxiliaryRadioWizardLink_arm": {
+        "message": "$1: your radio link transmits only $2 channels. With ExpressLRS the channel follows ARM."
+    },
+    "auxiliaryRadioWizardLink_quality": {
+        "message": "$1: your radio link transmits only $2 channels. With ExpressLRS the channel follows the link quality."
+    },
+    "auxiliaryRadioWizardLink_rssi": {
+        "message": "$1: your radio link transmits only $2 channels. With ExpressLRS the channel follows the signal strength."
+    },
+    "auxiliaryRadioWizardStoredUnknown": {
+        "message": "The modes stored on the flight controller are not known, so the channels of the knobs and sliders cannot be checked. Press Save while disarmed."
+    },
+    "auxiliaryRadioWizardStoredMode": {
+        "message": "$1 would switch $2, still stored on CH$3 of the flight controller. Press Apply to Modes and Save first."
+    },
+    "auxiliaryRadioWizardStoredModeKept": {
+        "message": "$1 would switch $2, stored on CH$3 of the flight controller. This tab does not show that mode, so Apply to Modes keeps it."
+    },
+    "auxiliaryRadioWizardStoredOutdated": {
+        "message": "The modes stored on the flight controller do not match this model: switches, knobs and sliders would trigger other modes than shown here. Press Apply to Modes and Save first."
+    },
+    "auxiliaryRadioWizardSaveRefused": {
+        "message": "The mode ranges were not saved: the flight controller refused them. Disarm and press Save again."
+    },
+    "auxiliaryRadioWizardSaveAnyway": {
+        "message": "Save anyway"
+    },
+    "auxiliaryRadioWizardApplyRadio": {
+        "message": "This changes the modes stored on the flight controller. Put the EdgeTX model on the radio as well."
     },
     "auxiliaryRadioWizardAvatarFront": {
         "message": "Front"

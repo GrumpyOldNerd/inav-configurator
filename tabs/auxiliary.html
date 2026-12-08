@@ -36,6 +36,10 @@
                             <select id="radio-wizard-stage"></select>
                         </label>
                         <label>
+                            <span i18n="auxiliaryRadioWizardLink"></span>
+                            <select id="radio-wizard-link"></select>
+                        </label>
+                        <label>
                             <input type="checkbox" id="radio-wizard-voice" class="togglemedium" />
                             <span i18n="auxiliaryRadioWizardVoice"></span>
                         </label>
@@ -47,7 +51,8 @@
                     </div>
                     <div class="note radio-wizard-avatar-hint">
                         <div class="note_spacer">
-                            <p i18n="auxiliaryRadioWizardAvatarHint"></p>
+                            <p class="radio-wizard-avatar-hint-switch" i18n="auxiliaryRadioWizardAvatarHint"></p>
+                            <p i18n="auxiliaryRadioWizardAvatarHintKnob"></p>
                         </div>
                     </div>
                     <div class="radio-wizard-avatar"></div>
@@ -175,6 +180,38 @@
                         </div>
                         <ul class="radio-wizard-findings radio-wizard-sd-findings"></ul>
                     </div>
+                </div>
+            </div>
+            <div class="gui_box grey radio-wizard-compare" style="display: none">
+                <div class="gui_box_titlebar">
+                    <div class="spacer_box_title" i18n="auxiliaryRadioCompare"></div>
+                </div>
+                <div class="spacer_box">
+                    <div class="radio-wizard-options">
+                        <label>
+                            <span i18n="auxiliaryRadioCompareModel"></span>
+                            <select id="radio-wizard-compare-model"></select>
+                        </label>
+                        <label>
+                            <span i18n="auxiliaryRadioCompareReference"></span>
+                            <select id="radio-wizard-compare-reference"></select>
+                        </label>
+                    </div>
+                    <p class="radio-wizard-compare-status"></p>
+                    <ul class="radio-wizard-findings radio-wizard-compare-findings"></ul>
+                    <table class="radio-wizard-compare-table" style="display: none">
+                        <thead>
+                            <tr>
+                                <th i18n="auxiliaryRadioComparePosition"></th>
+                                <th i18n="auxiliaryRadioWizardChannel"></th>
+                                <th i18n="auxiliaryRadioCompareMicros"></th>
+                                <th i18n="auxiliaryRadioCompareActual"></th>
+                                <th class="radio-wizard-compare-expected" i18n="auxiliaryRadioCompareExpected"></th>
+                                <th i18n="auxiliaryRadioCompareResult"></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
                 </div>
             </div>
             <div class="clear-both"></div>

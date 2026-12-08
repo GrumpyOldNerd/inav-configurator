@@ -368,7 +368,7 @@ export function auditSvg(svg) {
         .map((el) => ({ owner: el.attr['data-el'] || group(el, 'radio-avatar-place').attr['data-el'], leader: el.cls.includes('radio-avatar-leader'), segs: segments(el) }));
     lines.forEach((l, i) => {
         if (l.segs.flat().some(([x, y]) => x < 0 || y < 0 || x > width || y > height)) found.push(`line of ${l.owner} beyond the canvas`);
-        items.filter((it) => it.owner !== l.owner && it.owner !== `callout ${l.owner}`).forEach((it) => {
+        items.filter((it) => ![l.owner, `callout ${l.owner}`, `analog ${l.owner}`].includes(it.owner)).forEach((it) => {
             if (it.under === l.owner) return;
             if (l.segs.some((s) => overlap(strip(s), it.pts) > 0.2)) found.push(`${l.leader ? 'leader' : 'link'} of ${l.owner} over ${it.owner} ${it.what}`);
         });

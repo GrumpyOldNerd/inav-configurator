@@ -7,7 +7,7 @@
 // built from; the markup is drawn by js/radioAvatarSvg.js, the tab only moves CSS classes.
 // Shape and places come from the drawing of the dropdown row (js/radioSetup/drawings).
 
-import { TEMPLATES, ACRO, isSwitch, positionEdges, isRangeActive, cellModes, radioById } from './radioSetup/index.js';
+import { TEMPLATES, ACRO, isSwitch, positionEdges, isRangeActive, cellModes, radioById, CHANNEL_RANGE_MIN, CHANNEL_RANGE_MAX } from './radioSetup/index.js';
 import { radioDrawing } from './radioSetup/drawings/index.js';
 import { decodeCell } from './radioWizardPanel.js';
 
@@ -23,6 +23,9 @@ export const LIVE_OUT_OF_RANGE = 'outOfRange';
 export const LIVE_NO_SIGNAL = 'noSignal';
 
 const KINDS = Object.freeze({ pot: 'pot', slider: 'slider' });
+
+// Plausible values of a proportional channel, the span of the mode ranges.
+const PROPORTIONAL_EDGES = Object.freeze([CHANNEL_RANGE_MIN, CHANNEL_RANGE_MAX]);
 
 // Position index whose range [edges[p], edges[p + 1]) holds the value, as INAV tests a mode range
 // (start inclusive, end exclusive, rc_modes.c:249-250). null when no position owns it.
@@ -150,7 +153,12 @@ function avatarBase(drawing, elements) {
 //   edges, positions [{ pos, label, value, text, modes, src, locked, editable }]; modes are box ids
 //   or ACRO; channels: every channel the switch feeds (a preset model shares switches between
 //   channels; a row may carry them as row.channels), else [channel].
-// readOnly: the cells are only shown (a preset model is selected), no position is editable.
+// A knob or slider of a view with knobs (view.knobs, js/radioWizardKnobs.js) also has editable, used,
+// value (its choice), functions and wanted (proportional channel, also when nothing reads it); once it
+// is assigned, positions: its steps, or one position without a range for a proportional one
+// (proportional: true). With positions it gets a callout like a switch.
+// readOnly: the switch cells are only shown (a preset model is selected), no position of a switch is
+// editable; its knobs are the pilot's own in every model.
 // radio: row of the dropdown whose drawing is used, default the row named like the template; a row
 // without a drawing gets a plain body with the places of the template's layout.
 export function buildAvatarModel(view, { readOnly = false, radio = view && view.transmitter, drawing = radioDrawing(radio) } = {}) {
@@ -172,7 +180,8 @@ export function buildAvatarModel(view, { readOnly = false, radio = view && view.
             verifyNote: unverified ? (element.verifyNote || '') : '',
         };
         if (out.kind !== 'switch') {
-            return out;
+            const knob = (view.knobs || []).find((k) => k.sw === element.name);
+            return knob ? { ...out, ...knobState(knob) } : out;
         }
         const row = rows.get(element.name);
         out.channel = row && row.channel ? row.channel : null;
@@ -208,6 +217,21 @@ export function buildAvatarModel(view, { readOnly = false, radio = view && view.
         name: row ? row.label : template.name,
         readOnly: Boolean(readOnly),
         displayOnly: false,
+    };
+}
+
+// What the avatar shows of an assignable knob (row of view.knobs); nothing is drawn differently until
+// it is assigned.
+function knobState(knob) {
+    const out = { editable: true, used: knob.channel !== null, value: knob.value, functions: knob.functions, wanted: knob.wanted };
+    if (!knob.cells.length) return out;
+    return {
+        ...out,
+        channel: knob.channel,
+        channels: knob.channel ? [knob.channel] : [],
+        proportional: !knob.steps,
+        edges: knob.edges || [],
+        positions: knob.cells.map((cell) => ({ ...cell, modes: cell.modes.slice(), editable: true })),
     };
 }
 
@@ -277,9 +301,16 @@ export function avatarElement(model, name) {
 // The cell a click on the avatar may change, or null: unknown switch or position (e.g. a click
 // on markup of a transmitter that is no longer selected) or a locked core cell. The change itself
 // goes through setCellOverride, which checks the lock again.
+// Knobs and sliders: without a position the choice of the knob itself ({ knob: true, pos: null }),
+// with one the mode of a step ({ knob: true, pos }).
 export function avatarPickTarget(model, sw, pos) {
     const element = avatarElement(model, sw);
     const p = Number(pos);
+    if (element && element.editable) {
+        if (pos === undefined || pos === null) return { knob: true, sw, pos: null, label: '', value: element.value };
+        const step = !element.proportional && Number.isInteger(p) && element.positions ? element.positions[p] : null;
+        return step ? { knob: true, sw, pos: p, label: step.label, value: step.value } : null;
+    }
     if (!element || element.kind !== 'switch' || !Number.isInteger(p) || p < 0 || p >= element.positions.length) {
         return null;
     }
@@ -290,7 +321,8 @@ export function avatarPickTarget(model, sw, pos) {
     return { sw, pos: p, label: cell.label, value: cell.value, text: cell.text };
 }
 
-// Live state of every switch that has a channel.
+// Live state of every switch, knob and slider that has a channel. Switches of a read-only model have
+// none: a preset channel carries several switches, so its value tells no single switch position.
 //   channels:        FC.RC.channels (index 0 = CH1)
 //   activeChannels:  FC.RC.active_channels
 //   isModeActive(id) true when the FC reports the box as active (FC.isModeBitSet)
@@ -298,18 +330,22 @@ export function avatarPickTarget(model, sw, pos) {
 // Per switch: { signal, us, pos, state, modes: [{ mode, state }] }. state of the active position:
 // 'on' when a mode of it is active on the FC, 'inRange' when it holds modes but none is active
 // (the value is inside the wizard's range, as the tab's inRange), 'free' when it holds none;
-// null when no position is active.
+// null when no position is active. A proportional knob has no position, only its value.
 export function avatarLiveState(model, { channels = [], activeChannels = 0, isModeActive = () => false, acroActive = false } = {}) {
     const out = {};
     const delivered = Number.isInteger(activeChannels) && activeChannels > 0 ? activeChannels : 0;
     model.elements.forEach((element) => {
-        if (element.kind !== 'switch' || !element.channel) return;
+        if (!element.channel || (model.readOnly && element.kind === 'switch')) return;
         if (element.channel > delivered) {
             out[element.name] = { signal: LIVE_NO_SIGNAL, us: null, pos: null, state: null, modes: [] };
             return;
         }
         const raw = Array.isArray(channels) ? channels[element.channel - 1] : undefined;
         const us = typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+        if (element.proportional && positionInEdges(PROPORTIONAL_EDGES, us) !== null) {
+            out[element.name] = { signal: LIVE_OK, us, pos: null, state: null, modes: [] };
+            return;
+        }
         const pos = positionInEdges(element.edges, us);
         if (pos === null) {
             out[element.name] = { signal: LIVE_OUT_OF_RANGE, us, pos: null, state: null, modes: [] };
