@@ -3,9 +3,9 @@
 // What an EdgeTX model sends: switch positions and knob values -> channel output, exactly as the radio
 // computes it. Pure: no DOM, no file system, no FC.
 //
-// Only what follows from the file and the positions alone is computed. Everything with a memory, a time,
-// an adjustable value or an unknown name throws Unevaluable with a reason, for the whole channel: a
-// channel is either known in every position or not at all.
+// Only what follows from the file and the positions alone is computed. Everything with a memory, a time or
+// an unknown name throws Unevaluable with a reason: for the whole channel when it is built, or for single
+// positions when they are computed (a value that keeps what an earlier position left there).
 //
 // EdgeTX v2.12.5, radio/src/...
 //   - Inputs: the first line of an input whose switch is on wins; a line that does not take this sign of
@@ -31,6 +31,9 @@
 //     source in weight/offset r_sourceNumVal (:470-489), logical switch definition r_logicSw (:2215-2280).
 //   - Special functions: OVERRIDE_CHANNEL replaces the output before the limits (functions.cpp:202-206,
 //     mixer.cpp:269-274), TRAINER "chans" all outputs (mixer.cpp:277-279), in the model and in radio.yml.
+//   - Flight modes: the first of 1-8 whose switch is on, else 0 (getFlightMode edgetx.cpp:531-540). A fade
+//     mixes two of them for a time (mixer.cpp:1170-1224, 1271-1294): not computed.
+//   - Global variables: see gvar().
 
 import { divRoundClosest, calc100toRESX } from './elrs.js';
 import { edgetxFunctionGroupValues } from './ranges.js';
@@ -39,7 +42,10 @@ import { isMap, text, int, indexed, listed } from './edgetxRead.js';
 const RESX = 1024;
 const MAX_INT32 = 2 ** 31 - 1;
 const MAX_MIXES = 64;                // x10:918 (YAML_ARRAY mixData), as presets.js
-const MAX_CHANNEL_CHAIN = 5;         // mixer passes, mixer.cpp:1138
+const MAX_CHANNEL_CHAIN = 5;         // mixer passes, mixer.cpp:1141
+const MAX_FUNCTIONS = 64;            // MAX_SPECIAL_FUNCTIONS, dataconstants.h:50, 69, 83
+const FLIGHT_MODES = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8]);      // dataconstants.h:46, 65, 79
+const GVAR_MAX = 1024;               // gvars.h:25
 const MIX_NUMBER_MAX = 500;          // MIX_WEIGHT_MAX gvars.h:67, the radio's menu goes no further
 const GV_FIRST = 1014;               // GV_RANGE_POS = 1024 - 1 - MAX_GVARS, gvars.h:56-60
 const LIMIT_STD_MAX = 1000;          // myeeprom.h:118
@@ -70,6 +76,9 @@ const CUSTOM_SWITCHES = Object.freeze({ gx12: Object.freeze(['SA', 'SD', 'SW1', 
 
 const STICKS = Object.freeze(['Rud', 'Ele', 'Thr', 'Ail']);
 
+// Widgets of the radio itself (gui/colorlcd/widgets/*.cpp); any other name is a Lua script
+const OWN_WIDGETS = Object.freeze(['ModelBmp', 'Outputs', 'Text', 'Timer', 'Value', 'Gauge', 'Radio Info', 'Date Time', 'Internal GPS']);
+
 // Sources every radio knows by name, whether they are computed here or not (r_mixSrcRaw :159-303): inputs 0-31,
 // logical switches 1-64, channels 0-31, trims 1-4 ...
 const ALWAYS_KNOWN = /^(MIN|MAX|I([12]?\d|3[01])|ls\(([1-9]|[1-5]\d|6[0-4])\)|ch\(([12]?\d|3[01])\)|T[1-4]|gv\([0-8]\)|tr\(\d\)|tele\([-+]?\d{1,2}\)|lua\(\d,\d\)|CYC[1-3])$/;
@@ -99,7 +108,7 @@ function expoCurve(x, k) {
     return k === 0 ? x : Math.sign(x) * y;
 }
 
-// Reads weight, offset: a plain number, or a source (global variable or any other).
+// Weight, offset where only a plain number is taken, no source (global variable or any other)
 function plainNumber(node, key) {
     const raw = text(node, key, '0');
     if (raw !== null && /^(-?GV?\d|!?gv\()/.test(raw)) no('GVAR', raw);
@@ -158,7 +167,8 @@ const SWITCH_POSITIONS = Object.freeze({ '3POS': THREE, '2POS': TWO, TOGGLE: BUT
 //   model, radio: parseEdgetxYaml() of the model file and of RADIO/radio.yml;  board: "board" of radio.yml
 //   start: first model channel of the RF module (moduleLink)
 // channel(n) (1-based) -> { controls, fed, output(state) }; throws Unevaluable. state: { control id: index in
-//   its positions, or the value of a knob }. output: -1024..1024 and beyond with wider limits.
+//   its positions, or the value of a knob }. output: -1024..1024 and beyond with wider limits; throws Unevaluable
+//   for a single state.
 // control(id) -> { id, type, positions } (type 'knob': no positions, KNOB_MIN..KNOB_MAX).
 // stick(n) -> { stick: 'Ail', reversed, travel } of a stick channel, travel() -> { controls, output(state) } as
 //   channel(), with state.stick = value of that stick; throws as well.  feeds(n): there is a mix line for channel n.
@@ -173,7 +183,7 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
     const limits = indexed(model, 'limitData');
     const logical = indexed(model, 'logicalSw');
     const flightModes = indexed(model, 'flightModeData');
-    const functions = [indexed(model, 'customFn'), indexed(radio, 'customFn')];
+    const functions = [indexed(radio, 'customFn'), indexed(model, 'customFn')];      // in the order they run, mixer.cpp:1236-1243
     if (!mixes || !expos || !limits || !logical || !flightModes || functions.includes(null) || mixes.length > MAX_MIXES || expos.length > MAX_MIXES
         || !mixes.concat(expos).every(isMap)) {
         no('UNKNOWN', 'file layout');
@@ -190,13 +200,16 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
     const hasKnob = (name) => (boardInfo ? boardInfo.knobs.includes(name) : isMap(potConfig(name)));
 
     // A name the radio does not know is loaded as "no source" (end of r_mixSrcRaw). Without a colour display,
-    // and on a board not looked up, the mixer stops there: every line from that one on is lost.
+    // and on a board not looked up, the mixer stops there: every line from that one on is lost. Loading sorts
+    // the lines by channel (storage_common.cpp:128-164), so a higher channel is lost wherever it stands in the file.
     const isSource = (raw) => {
         const name = String(raw).replace(/^!/, '');
         return ALWAYS_KNOWN.test(name) || STICKS.includes(name) || Object.hasOwn(types, name) || customNames.includes(name)
             || (customNames.length > 0 && /^GR[1-3]$/.test(name)) || Object.hasOwn(legacy, name) || hasKnob(name);
     };
-    const mixEnd = boardInfo && boardInfo.color ? -1 : mixes.findIndex((line) => !isSource(text(line, 'srcRaw', 'NONE')));
+    const sourceless = (line) => !isSource(text(line, 'srcRaw', 'NONE'));
+    const mixEnd = boardInfo && boardInfo.color ? -1 : mixes.findIndex(sourceless);
+    const lostFrom = mixEnd < 0 ? Infinity : Math.min(...mixes.filter(sourceless).map((line) => int(line, 'destCh')));
 
     const controls = new Map();
     const nodes = new Map();
@@ -205,22 +218,34 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
     let run = 0;           // number of the evaluation; every node is computed once per run
     let env = null;
 
-    const activeFunctions = functions.flatMap((list) => [...list.values()])
-        .filter((fn) => !['NONE', undefined].includes(text(fn, 'swtch', 'NONE')))
-        .map((fn) => ({ func: text(fn, 'func', 'OVERRIDE_CHANNEL'), def: follows(fn, 'def', 'func') || !fn.has('func') ? String(text(fn, 'def', '')).split(',') : ['?'] }));
+    const activeFunctions = functions.flatMap((list, own) => [...list].sort(([a], [b]) => a - b)
+        .filter(([, fn]) => !['NONE', undefined].includes(text(fn, 'swtch', 'NONE')))
+        .map(([index, fn]) => ({
+            own: own === 1, index, swtch: text(fn, 'swtch', 'NONE'), func: text(fn, 'func', 'OVERRIDE_CHANNEL'),
+            def: follows(fn, 'def', 'func') || !fn.has('func') ? String(text(fn, 'def', '')).split(',') : ['?'],
+        })));
     // func 0 is OVERRIDE_CHANNEL (x10:62-63); "<channel>,<value>,<on>" r_customFn :1778-1786, 2005-2009
     const overrides = activeFunctions.filter((fn) => fn.func === 'OVERRIDE_CHANNEL' && !(fn.def.length === 3 && fn.def[2] === '0')).map((fn) => fn.def[0]);
     const trainer = activeFunctions.filter((fn) => fn.func === 'TRAINER').map((fn) => fn.def[0]);
     const pushesCustom = activeFunctions.some((fn) => fn.func === 'PUSH_CUST_SWITCH');
 
-    // Flight mode 0 is the only one while no other has a switch (getFlightMode, edgetx.cpp:531-540)
-    const onlyMode0 = [...flightModes].every(([i, fm]) => i === 0 || text(fm, 'swtch', 'NONE') === 'NONE');
-    function everyFlightMode(node) {
-        const mask = text(node, 'flightModes', '0');
+    // Flight modes that can be active: 0, and those with a switch
+    const usedModes = FLIGHT_MODES.filter((i) => i === 0 || text(flightModes.get(i), 'swtch', 'NONE') !== 'NONE');
+    const onlyMode0 = usedModes.length === 1;
+    const fades = usedModes.find((i) => !onlyMode0 && ['fadeIn', 'fadeOut'].some((key) => int(flightModes.get(i), key) !== 0));
+
+    // Flight modes a line works in: true = all that can be active, false = none, else the list
+    function modesOf(line) {
+        const mask = text(line, 'flightModes', '0');
         if (mask === null || !/^[01]+$/.test(mask)) no('UNKNOWN', 'flightModes');
-        if (!mask.includes('1')) return true;
-        if (!onlyMode0) no('FLIGHT_MODE');
-        return mask[0] !== '1';      // first character = flight mode 0, r_flightModes :1728-1739
+        const on = usedModes.filter((i) => mask[i] !== '1');      // first character = flight mode 0, r_flightModes :1728-1739
+        return on.length === usedModes.length || (on.length > 0 && on);
+    }
+
+    // The same where it must not depend on the flight mode
+    function everyFlightMode(line) {
+        const on = modesOf(line);
+        return typeof on === 'boolean' ? on : no('FLIGHT_MODE');
     }
 
     // ---- controls ----------------------------------------------------------------------------------
@@ -325,6 +350,127 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         return n.value;
     };
 
+    // The active flight mode
+    function flightMode() {
+        return node('FM', () => {
+            if (fades !== undefined) no('TIME', `FM${fades}`);
+            const switched = usedModes.slice(1).map((i) => ({ i, on: condition(text(flightModes.get(i), 'swtch', 'NONE')) }));
+            return { compute: () => (switched.find((mode) => mode.on()) || { i: 0 }).i };
+        });
+    }
+
+    // Line -> () => boolean
+    function inFlightMode(line) {
+        const on = modesOf(line);
+        if (typeof on === 'boolean') return () => on;
+        const mode = flightMode();
+        return () => on.includes(valueOf(mode));
+    }
+
+    // Is a tab of special functions switched on? (FEATURE_ENABLED edgetx.cpp:2000, names x10:223-228; the old
+    // noGlobalFunctions storage_common.cpp:205-211)
+    function functionsOn(own) {
+        if (!own && flag(model, 'noGlobalFunctions')) return false;
+        const key = own ? 'modelSFDisabled' : 'radioGFDisabled';
+        const choice = text(model, key, 'GLOBAL');
+        if (!['GLOBAL', 'ON', 'OFF'].includes(choice)) no('UNKNOWN', key);
+        return choice === 'GLOBAL' ? !flag(radio, key) : choice === 'ON';
+    }
+
+    // Name of a Lua script that runs with this model, null = none: mixer scripts, function scripts, telemetry
+    // screens, widgets. Each can call model.setGlobalVariable (lua/api_model.cpp:1638-1648).
+    function luaScript() {
+        const within = (tree, key) => (isMap(tree) || Array.isArray(tree) ? [...tree.entries()] : [])
+            .flatMap(([k, v]) => (k === key ? [v] : within(v, key)));
+        const names = [
+            ...within(model.get('scriptsData'), 'file'),
+            ...activeFunctions.filter((fn) => ['PLAY_SCRIPT', 'RGB_LED'].includes(fn.func)).map((fn) => fn.def[0] || fn.func),
+            ...within(model.get('screens'), 'type').filter((type) => !['NONE', 'VALUES', 'BARS'].includes(type)),
+            ...['screenData', 'topbarData'].flatMap((key) => within(model.get(key), 'widgetName')).filter((name) => !OWN_WIDGETS.includes(name)),
+        ];
+        return names.find((name) => name !== '') || null;
+    }
+
+    // Global variable -> node with its whole number; scale: tenths of a percent per unit as weight or offset
+    // (getSourceNumFieldValue mixer.cpp:65-82).
+    //   - One value per flight mode; above GVAR_MAX it is a link to another mode's (getGVarFlightMode gvars.cpp:27-38).
+    //     Missing in the file: 0 in mode 0, a link to mode 0 in the others (sdcard_yaml.cpp:343-363).
+    //   - ADJUST_GVAR "<variable>,Cst,<value>,<on>" (r_customFn :1932-2009) writes its value again every 10 ms while
+    //     its switch is on, unlimited, to the place the active mode reads (functions.cpp:189-286, gvars.cpp:60-71).
+    //     The radio's functions run before the model's, each in the order of their numbers (mixer.cpp:1229-1245), and
+    //     the mixes before both: the last active one counts.
+    //   - No function on: the place keeps what is there. That is the stored value only when nothing ever writes
+    //     there. The flight mode follows a logical switch one run late (mixer.cpp:1170, 1223), so a function on
+    //     a logical switch or a switch can hit the place of every mode; only "FM<n>" names the mode itself.
+    //   - Steps, a source, another variable, a trim (functions.cpp:287-322, edgetx.cpp:969-1019), Lua: not computed.
+    //   - The radio's menu pulls a value outside the variable's limits back in as soon as it is shown
+    //     (validateSFGV edgetx.cpp:2151-2166): not computed.
+    function gvar(index) {
+        return node(`GV${index + 1}`, () => {
+            const name = `GV${index + 1}`;
+            const script = luaScript();
+            if (script) no('LUA', script);
+            const info = indexed(model, 'gvars');
+            if (!info) no('UNKNOWN', name);
+            const data = info.get(index);
+            const min = field(data, 'min', 0, 2 * GVAR_MAX) - GVAR_MAX;          // myeeprom.h:67-70
+            const max = GVAR_MAX - field(data, 'max', 0, 2 * GVAR_MAX);
+            const inside = (value) => (value === null || value < min || value > max ? no('GVAR_LIMITS', name) : value);
+
+            const writers = activeFunctions.filter((fn) => fn.func === 'ADJUST_GVAR' && !['OFF', '!ON'].includes(fn.swtch)
+                && !(fn.def.length > 3 && fn.def[fn.def.length - 1] === '0') && (!/^[0-8]$/.test(fn.def[0]) || Number(fn.def[0]) === index)
+                && functionsOn(fn.own)).map((fn) => {
+                if (fn.index >= MAX_FUNCTIONS || !/^[0-8]$/.test(fn.def[0])) no('UNKNOWN', 'ADJUST_GVAR');
+                if (fn.def[1] !== 'Cst') no('GVAR_CHANGED', name);
+                if (!/^-?\d{1,4}$/.test(fn.def[2]) || fn.def.length > 4 || (fn.def.length === 4 && fn.def[3] !== '1')) no('UNKNOWN', 'ADJUST_GVAR');
+                return { on: condition(fn.swtch), value: inside(Number(fn.def[2])), mode: /^FM\d$/.test(fn.swtch) ? Number(fn.swtch[2]) : null };
+            }).reverse();
+            // A fade can leave the logical switches of the new mode standing until it ends (mixer.cpp:1207-1220)
+            if (writers.length && fades !== undefined) no('TIME', `FM${fades}`);
+
+            const stored = FLIGHT_MODES.map((i) => {
+                const list = isMap(flightModes.get(i)) ? indexed(flightModes.get(i), 'gvars') : new Map();
+                if (!list) no('UNKNOWN', name);
+                if (!list.has(index)) return i ? GVAR_MAX + 1 : 0;
+                if (!text(list.get(index), 'val', '')) no('UNKNOWN', name);
+                return field(list.get(index), 'val', -GVAR_MAX, i ? GVAR_MAX + FLIGHT_MODES.length - 1 : GVAR_MAX);
+            });
+            const placeOf = (mode) => {
+                let at = mode;
+                for (let i = 0; i < FLIGHT_MODES.length && at > 0 && stored[at] > GVAR_MAX; i++) {
+                    const link = stored[at] - GVAR_MAX - 1;
+                    at = link >= at ? link + 1 : link;
+                }
+                return stored[at] > GVAR_MAX ? 0 : at;       // a circle of links ends at mode 0
+            };
+            const places = new Map(usedModes.map((i) => [i, placeOf(i)]));
+            const written = new Set(writers.flatMap((fn) => usedModes.filter((i) => fn.mode === null || fn.mode === i)).map((i) => places.get(i)));
+            const mode = new Set(places.values()).size > 1 ? flightMode() : null;
+            const hold = new Unevaluable('GVAR_HOLD', name);        // once, it can be thrown for thousands of positions
+            const compute = () => {
+                const last = writers.find((fn) => fn.on());
+                if (last) return last.value;
+                const place = places.get(mode ? valueOf(mode) : 0);
+                if (written.has(place)) throw hold;
+                return inside(stored[place]);
+            };
+            return { compute, scale: flag(data, 'prec') ? 1 : 10 };
+        });
+    }
+
+    // Weight, offset -> () => tenths of a percent, limited to +-max percent: a plain number or a global variable,
+    // "GV3", "-GV3" (older files), "gv(2)", "!gv(2)" (r_sourceNumVal :470-489)
+    function tenths(line, key, max) {
+        const m = /^(-?)GV([1-9])$|^(!?)gv\(([0-8])\)$/.exec(text(line, key, '0') || '');
+        if (!m) {
+            const value = clamp(plainNumber(line, key), -max, max) * 10;
+            return () => value;
+        }
+        const variable = gvar(m[2] ? Number(m[2]) - 1 : Number(m[4]));
+        const scale = m[1] || m[3] ? -variable.scale : variable.scale;
+        return () => clamp(valueOf(variable) * scale, -max * 10, max * 10);
+    }
+
     // Switch source -> () => boolean
     function condition(raw) {
         if (raw === null) no('UNKNOWN', 'switch');
@@ -352,8 +498,10 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         } else if ((m = /^L(\d{1,2})$/.exec(name))) {
             const n = logicalSwitch(Number(m[1]));
             on = () => valueOf(n);
-        } else if (/^FM\d$/.test(name)) {
-            no('FLIGHT_MODE', name);
+        } else if ((m = /^FM([0-8])$/.exec(name))) {
+            const number = Number(m[1]);
+            const mode = onlyMode0 ? null : flightMode();
+            on = () => (mode ? valueOf(mode) : 0) === number;
         } else if (/^T(rim|R\d)/.test(name)) {
             no('TRIM', name);
         } else if (/^T\d|^TELEMETRY/.test(name)) {
@@ -429,8 +577,9 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             trimOf = () => STICKS.indexOf(name);
         } else if (/^T\d$/.test(name)) {
             no('TRIM', name);
-        } else if (/^gv\(/.test(name)) {
-            no('GVAR', name);
+        } else if ((m = /^gv\(([0-8])\)$/.exec(name))) {
+            const n = gvar(Number(m[1]));         // its number as it is, whatever its decimals (mixer.cpp:498-500)
+            get = () => valueOf(n);
         } else if (/^lua\(/.test(name)) {
             no('LUA', name);
         } else if (/^tele\(/.test(name)) {
@@ -485,8 +634,12 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
                 FUNC_APOS: (a, b) => Math.abs(a) > b, FUNC_ANEG: (a, b) => Math.abs(a) < b,
             }[func];
             if (!test || !/^-?\d{1,4}$/.test(m[2])) no('UNKNOWN', name);
-            const y = calc100toRESX(Number(m[2]));
-            return { compute: () => and() && test(x(), y) };
+            // A global variable is compared with the number itself, "almost" means equal (switches.cpp:556-573); with "!" it is not
+            if (/^!gv/.test(m[1])) no('UNKNOWN', name);
+            const isGvar = /^gv/.test(m[1]);
+            const y = isGvar ? Number(m[2]) : calc100toRESX(Number(m[2]));
+            const check = isGvar && func === 'FUNC_VALMOSTEQUAL' ? (a, b) => a === b : test;
+            return { compute: () => and() && check(x(), y) };
         });
     }
 
@@ -499,7 +652,7 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
     }
 
     function mixLines(index) {
-        if (mixEnd >= 0 && mixes.some((line, i) => i >= mixEnd && int(line, 'destCh') === index)) no('MIX_END', text(mixes[mixEnd], 'srcRaw', 'NONE'));
+        if (mixEnd >= 0 && mixes.some((line, i) => (i >= mixEnd || index >= lostFrom) && int(line, 'destCh') === index)) no('MIX_END', text(mixes[mixEnd], 'srcRaw', 'NONE'));
         return linesOf(mixes, 'destCh', index, `CH${index + 1}`);
     }
 
@@ -510,7 +663,8 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             const end = expos.findIndex((line) => int(line, 'mode') === 0);
             const lines = linesOf(end < 0 ? expos : expos.slice(0, end), 'chn', number, name).map((line) => {
                 const raw = text(line, 'srcRaw', 'NONE');
-                const active = everyFlightMode(line);
+                const never = modesOf(line) === false;
+                const active = inFlightMode(line);
                 const swtch = condition(text(line, 'swtch', 'NONE'));
                 const { get, trimOf } = source(raw, 'input');
                 const curve = curveOf(line);
@@ -518,23 +672,23 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
                 // Only a stick brings its own trim (applyExpos :226-233)
                 const trim = own < 0 ? -own - 1 : (own === 0 && STICKS.includes(raw.replace('!', '')) ? trimOf() : -1);
                 const mode = int(line, 'mode');
-                const weight = clamp(plainNumber(line, 'weight'), -100, 100) * 10;
-                const offset = clamp(plainNumber(line, 'offset'), -100, 100) * 10;
-                return { active, swtch, get, curve, mode, weight, shift: divRoundClosest(calc100toRESX(offset), 10), trim };
-            }).filter((line) => line.active);
+                return { never, active, swtch, get, curve, mode, weight: tenths(line, 'weight', 100), offset: tenths(line, 'offset', 100), trim };
+            }).filter((line) => !line.never);
             let trim = -1;
+            const hold = new Unevaluable('INPUT_HOLD', name);
             const compute = () => {
                 let off = true;
                 for (const line of lines) {
-                    if (!line.swtch()) continue;
+                    if (!line.active() || !line.swtch()) continue;
                     const v = clamp(line.get(), -RESX, RESX);
                     off = false;
                     if (v < 0 ? line.mode & 1 : line.mode & 2) {
                         trim = line.trim;
-                        return divRoundClosest(line.curve(v) * line.weight, 1000) + line.shift;
+                        return divRoundClosest(line.curve(v) * line.weight(), 1000) + divRoundClosest(calc100toRESX(line.offset()), 10);
                     }
                 }
-                return off ? no('INPUT_HOLD', name) : 0;
+                if (off) throw hold;
+                return 0;
             };
             return { compute, trimmed: lines.some((line) => line.trim >= 0), trimOf: () => trim };
         });
@@ -545,7 +699,7 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         return node(`CH${index + 1}`, () => {
             let depth = 1;
             const lines = mixLines(index).map((line) => {
-                const active = everyFlightMode(line);
+                const active = inFlightMode(line);
                 const swtch = condition(text(line, 'swtch', 'NONE'));
                 const s = source(text(line, 'srcRaw', 'NONE'), 'mix');
                 depth = Math.max(depth, s.depth + 1);
@@ -561,16 +715,15 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
                 };
                 const mltpx = text(line, 'mltpx', 'ADD');
                 if (!['ADD', 'MUL', 'REPL'].includes(mltpx)) no('UNKNOWN', String(mltpx));
-                const weight = divRoundClosest(plainNumber(line, 'weight') * 10 * 256, 100);
-                const shift = divRoundClosest(calc100toRESX(plainNumber(line, 'offset') * 10), 10) * 256;
-                return { active, swtch, get, mltpx, weight, shift };
+                return { active, swtch, get, mltpx, weight: tenths(line, 'weight', RESX), offset: tenths(line, 'offset', RESX) };
             });
             if (depth > MAX_CHANNEL_CHAIN) no('LOOP', `CH${index + 1}`);
             const compute = () => {
                 let sum = 0;
                 lines.forEach((line, i) => {
-                    if (!line.active || !line.swtch()) return;
-                    const dv = divRoundClosest(line.get() * line.weight, 10) + line.shift;
+                    if (!line.active() || !line.swtch()) return;
+                    const weight = divRoundClosest(line.weight() * 256, 100);
+                    const dv = divRoundClosest(line.get() * weight, 10) + divRoundClosest(calc100toRESX(line.offset()), 10) * 256;
                     if (i === 0 || line.mltpx === 'REPL') {
                         sum = dv;
                     } else if (line.mltpx === 'MUL') {

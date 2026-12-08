@@ -35,6 +35,8 @@ const PULSE_MAX = 2115;
 const MAX_COMBINATIONS = 65536;      // per channel
 const MAX_EVALUATIONS = 400000;      // per comparison
 const MAX_ROWS = 64;                 // per channel
+const ORDERED_CONTROLS = 4;          // up to here the shortest table is looked for
+const ORDERED_CELLS = 1000;
 const KNOB_STATES = KNOB_MAX - KNOB_MIN + 1;
 
 // A knob that runs over a range border is near it for a moment, whatever is set. Up to a tenth of its travel
@@ -105,14 +107,19 @@ function system({ evaluator, start = 0, ranges, linkChannels, blocked = () => nu
                 const base = blocked(number) || tryTo(() => evaluator.channel(start + number));
                 channels.set(number, base.reason ? base : {
                     ...base,
-                    // { us: [min, max], ids, sets: what may be on, near a border more than one } or with reason
+                    // What a state gives: { output, us: [min, max], ids, sets: what may be on, near a border more than
+                    // one }, also with reason; us null: the output itself is not evaluable
+                    in(state) {
+                        const output = tryTo(() => base.output(state));
+                        return output.reason ? { output: null, us: null, ids: [], sets: [], ...output } : this.at(output);
+                    },
                     at(output) {
                         if (!memo.has(output)) {
                             const us = receivedMicros(output, number, linkChannels);
                             const active = (v) => own.filter((r) => isRangeActive(r.range, v)).map((r) => r.id);
                             const key = (v) => [...new Set(active(v))].sort((a, b) => a - b).join();
                             const result = {
-                                us: [Math.min(...us), Math.max(...us)], ids: [...new Set(active(us[0]))].sort((a, b) => a - b),
+                                output, us: [Math.min(...us), Math.max(...us)], ids: [...new Set(active(us[0]))].sort((a, b) => a - b),
                                 sets: [...new Set(us.flatMap((v) => [v - EDGE_US, v, v + EDGE_US].map(key)))],
                             };
                             if (own.length && (result.us[0] < PULSE_MIN || result.us[1] > PULSE_MAX)) result.reason = 'PULSE';
@@ -194,6 +201,9 @@ function markPassages(controls, cells) {
     });
 }
 
+// Cells of one outcome have all a value or all none
+const hull = (a, b) => a && [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
+
 // Outcome numbers per combination -> few rows: [{ outcome, us, parts }], parts = positions per control as
 // sorted lists of [first, last] states, null = all of them. Knobs are first cut where the outcome changes.
 function summarize(controls, cells) {
@@ -216,15 +226,14 @@ function summarize(controls, cells) {
         list.forEach((cell, i) => {
             const k = Math.floor(i / stride) % size;
             const to = (Math.floor(i / (stride * size)) * (n + 1) + segment[k]) * stride + (i % stride);
-            if (!merged[to]) merged[to] = { outcome: cell.outcome, us: cell.us.slice() };
-            merged[to].us = [Math.min(merged[to].us[0], cell.us[0]), Math.max(merged[to].us[1], cell.us[1])];
+            merged[to] = { outcome: cell.outcome, us: merged[to] ? hull(merged[to].us, cell.us) : cell.us };
         });
         spans[d] = Array.from({ length: n + 1 }, (_, s) => [segment.indexOf(s), segment.lastIndexOf(s)]);
         sizes = sizes.map((s, j) => (j === d ? n + 1 : s));
         list = merged;
     });
 
-    let rows = list.map((cell, i) => {
+    const single = list.map((cell, i) => {
         let rest = i;
         const parts = sizes.map((s) => {
             const p = rest % s;
@@ -233,20 +242,21 @@ function summarize(controls, cells) {
         });
         return { ...cell, parts };
     });
-    sizes.forEach((_, d) => {
+    // Joins the positions of one control after the other; which one comes first can change the number of rows
+    const joined = (order) => order.reduce((rows, d) => {
         const byRest = new Map();
         rows.forEach((row) => {
             const key = row.outcome + '|' + row.parts.map((p, j) => (j === d ? '' : p.join())).join('|');
             const same = byRest.get(key);
-            if (!same) {
-                byRest.set(key, row);
-                return;
-            }
-            same.parts[d] = same.parts[d].concat(row.parts[d]).sort((a, b) => a - b);
-            same.us = [Math.min(same.us[0], row.us[0]), Math.max(same.us[1], row.us[1])];
+            byRest.set(key, !same ? row : {
+                ...same, us: hull(same.us, row.us), parts: same.parts.map((p, j) => (j === d ? p.concat(row.parts[d]).sort((a, b) => a - b) : p)),
+            });
         });
-        rows = [...byRest.values()];
-    });
+        return [...byRest.values()];
+    }, single);
+    const orders = (rest) => (rest.length < 2 ? [rest] : rest.flatMap((d) => orders(rest.filter((x) => x !== d)).map((tail) => [d, ...tail])));
+    const all = sizes.map((_, d) => d);
+    const rows = (sizes.length <= ORDERED_CONTROLS && single.length <= ORDERED_CELLS ? orders(all) : [all]).map(joined).reduce((best, next) => (next.length < best.length ? next : best));
     return rows.map((row) => ({
         ...row, parts: row.parts.map((p, d) => (p.length === sizes[d] ? null : p.map((i) => spans[d][i]))),
     }));
@@ -321,7 +331,7 @@ function compareChannel({ channel, fed, actual, expected, budget, names }) {
     const modes = refIds.length > 0 || expIds.length > 0;
     if (!a.fed && !modes && !knob) return [];
 
-    const controls = a.controls.slice();
+    const controls = a.controls.slice().sort((x, y) => (x.id < y.id ? -1 : 1));
     if (meant) {
         const wrong = checkTypes(e.controls, actual, expected);
         if (wrong) return unknown(wrong);
@@ -329,40 +339,44 @@ function compareChannel({ channel, fed, actual, expected, budget, names }) {
     }
     const hasKnob = controls.some((c) => c.type === 'knob');
     const raw = [];
-    const done = tryTo(() => ({
-        ok: eachCombination(controls, budget, (i, state) => {
-            const output = a.output(state);
-            const now = a.at(output);
-            const wanted = meant ? e.output(state) : null;
-            const want = meant ? e.at(wanted) : null;
-            const reason = now.reason || (want && want.reason) || null;
-            raw.push({ output, now, wanted, want, reason: want && want.reason === 'PULSE' ? 'PULSE' : reason, passage: '' });
-        }),
-    }));
-    if (done.reason) return unknown(done);
-    if (!done.ok) return unknown({ reason: 'TOO_COMPLEX' });
+    const done = eachCombination(controls, budget, (i, state) => {
+        const now = a.in(state);
+        const want = meant ? e.in(state) : null;
+        // Without a value there is nothing to say about the position; else a pulse INAV drops comes first
+        const first = [now, want].find((r) => r && r.reason && !r.us) || [want, now].find((r) => r && r.reason === 'PULSE')
+            || [now, want].find((r) => r && r.reason) || {};
+        raw.push({
+            output: now.output, now, wanted: want && want.output, want, reason: first.reason || null, detail: first.detail || '',
+            us: now.us && (!want || want.us) ? now.us : null, passage: '',
+        });
+    });
+    if (!done) return unknown({ reason: 'TOO_COMPLEX' });
+    // The same reason everywhere: one row, as for a channel that cannot be built
+    if (raw.every((cell) => !cell.us && cell.reason === raw[0].reason && cell.detail === raw[0].detail)) return unknown(raw[0]);
     markPassages(controls, raw);
     const outcomes = [];
     const numbers = new Map();
-    const cells = raw.map(({ output, now, wanted, want, reason, passage }) => {
+    const cells = raw.map(({ output, now, wanted, want, reason, detail, us, passage }) => {
         // A channel without modes only counts as the same with the same value
         const equal = modes || wanted === output;
-        const outcome = passage ? { ids: [], expected: [], passage } : { ids: now.ids, expected: want ? want.ids : [], equal, reason };
-        const key = passage || [now.ids, outcome.expected, equal, reason, hasKnob || !modes ? '' : output].join('|');
+        let outcome = { ids: now.ids, expected: want ? want.ids : [], equal, reason, detail };
+        if (passage) outcome = { ids: [], expected: [], passage };
+        else if (!us) outcome = { ids: refIds, expected: want && want.us ? want.ids : expIds, equal: false, reason, detail };
+        const key = passage || [outcome.ids, outcome.expected, outcome.equal, reason, detail, us && !hasKnob && modes ? output : '', Boolean(us)].join('|');
         if (!numbers.has(key)) numbers.set(key, outcomes.push(outcome) - 1);
-        return { outcome: numbers.get(key), us: now.us };
+        return { outcome: numbers.get(key), us };
     });
 
     const rows = summarize(controls, cells);
     if (rows.length > MAX_ROWS) return unknown({ reason: 'TOO_COMPLEX' });
     return rows.map((row) => {
-        const { ids, expected: want, equal, reason = null, passage } = outcomes[row.outcome];
+        const { ids, expected: want, equal, reason = null, detail = '', passage } = outcomes[row.outcome];
         let status = 'same';
         if (passage) status = 'passage';
         else if (reason) status = 'unknown';
         else if (!expected) status = 'shown';
         else if (ids.join() !== want.join() || !equal) status = ids.length || (knob && !equal) ? 'different' : 'none';
-        return { channel, where: whereText(controls, row.parts, names), us: row.us, ids, expected: want, status, reason, detail: '' };
+        return { channel, where: whereText(controls, row.parts, names), us: row.us, ids, expected: want, status, reason, detail };
     });
 }
 
@@ -373,16 +387,14 @@ function alwaysOn(id, actual, budget) {
     const controls = new Map(known.flatMap((c) => c.controls).map((c) => [c.id, c]));
     let off = false;
     let unsure = false;
-    const done = tryTo(() => ({
-        ok: eachCombination([...controls.values()], budget, (_, state) => {
-            const now = known.map((c) => c.at(c.output(state)));
-            if (now.some((r) => !r.reason && r.ids.includes(id))) return true;
-            if (now.some((r) => r.reason)) unsure = true;
-            else off = true;
-            return !off;
-        }),
-    }));
-    if (done.ok !== true) return null;
+    const done = eachCombination([...controls.values()], budget, (_, state) => {
+        const now = known.map((c) => c.in(state));
+        if (now.some((r) => !r.reason && r.ids.includes(id))) return true;
+        if (now.some((r) => r.reason)) unsure = true;
+        else off = true;
+        return !off;
+    });
+    if (!done) return null;
     if (off) return known.length < all.length ? null : false;
     return unsure ? null : true;
 }

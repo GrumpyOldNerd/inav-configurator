@@ -3111,6 +3111,15 @@
     "auxiliaryRadioCompareReason_GVAR": {
         "message": "global variable ($1)"
     },
+    "auxiliaryRadioCompareReason_GVAR_CHANGED": {
+        "message": "a special function changes the global variable $1 in steps or from a source"
+    },
+    "auxiliaryRadioCompareReason_GVAR_HOLD": {
+        "message": "global variable $1 keeps its last value here"
+    },
+    "auxiliaryRadioCompareReason_GVAR_LIMITS": {
+        "message": "a value of the global variable $1 is outside its limits"
+    },
     "auxiliaryRadioCompareReason_UNKNOWN": {
         "message": "unknown setting ($1)"
     },
@@ -3145,7 +3154,7 @@
         "message": "depends on a stick ($1)"
     },
     "auxiliaryRadioCompareReason_LUA": {
-        "message": "Lua script"
+        "message": "Lua script ($1)"
     },
     "auxiliaryRadioCompareReason_TRAINER": {
         "message": "trainer input"
@@ -3154,7 +3163,7 @@
         "message": "logical switch $1 has a memory"
     },
     "auxiliaryRadioCompareReason_TIME": {
-        "message": "delay or slow ($1)"
+        "message": "delay, slow or fade ($1)"
     },
     "auxiliaryRadioCompareReason_INPUT_HOLD": {
         "message": "input $1 keeps its last value"

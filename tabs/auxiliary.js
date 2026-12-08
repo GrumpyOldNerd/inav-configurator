@@ -642,6 +642,7 @@ let radioWizardSdSeq = 0;
 //   text: its content; code: why there is none
 const radioWizardCompare = { hash: null, models: [], file: '', text: null, code: null, reference: COMPARE_REFERENCES[0] };
 let radioWizardCompareSeq = 0;
+let radioWizardCompareLast = { key: null, result: null };
 // mode_range_logic_operator of the FC ('OR', 'AND'), null = not read; min_check, null = not known
 let radioWizardRangeLogic = null;
 let radioWizardMinCheck = null;
@@ -2154,14 +2155,20 @@ function runRadioWizardCompare(computed) {
             ranges: (computed.preset ? computed.edgetx : computed.view).fcRanges, hasErrors: errors.length > 0,
         };
     }
-    return compareRadioModel({
+    const input = {
         modelText: compare.text, radioText: radioWizardSd.info.radioYml, reference: compare.reference, wizard: wizard,
         fc: {
             ranges: radioWizardStoredRanges, rcmap: rcMapToString(FC.RC_MAP), rangeLogic: radioWizardRangeLogic,
             conditions: glider.loading ? null : glider.conditions, minCheck: radioWizardMinCheck,
         },
         linkChannels: radioWizardLink.channels,
-    });
+    };
+    // Every render comes here; only new data is worth a new evaluation
+    const key = JSON.stringify(input);
+    if (radioWizardCompareLast.key !== key) {
+        radioWizardCompareLast = { key: key, result: compareRadioModel(input) };
+    }
+    return radioWizardCompareLast.result;
 }
 
 function renderRadioWizardCompare(computed) {

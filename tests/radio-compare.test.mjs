@@ -223,7 +223,7 @@ describe('against the flight controller only the flight controller counts', () =
     });
 
     test('a second channel of the mode that is not evaluable could hold it on', () => {
-        const modelText = OWN.replace('srcRaw: SA', 'srcRaw: gv(0)');
+        const modelText = OWN.replace('srcRaw: SA', 'srcRaw: T1');
         const ranges = OWN_RANGES.concat(range(ARM, 7, 1700, 2100));
         assert.deepEqual(verdict(own({ modelText, fc: { ranges } })), ['open', [[ARM, 'unknown', 'warn']]]);
         // without a mode on it that channel does not matter
@@ -450,20 +450,17 @@ describe('not evaluable is never "same", unreachable or "match"', () => {
         'LOOP ': armBy('ch(4)'),
         TELEMETRY: armBy('tele(1)'),
         LUA: armBy('lua(0,1)'),
-        GVAR: armBy('gv(0)'),
         TRIM: armBy('T1'),
         STICK: armBy('Thr'),
         TRAINER: armBy('tr(1)'),
         SOURCE: armBy('NewThing'),
         OVERRIDE: HORUS.yaml + 'customFn:\r\n   0:\r\n      swtch: "SA2"\r\n      func: OVERRIDE_CHANNEL\r\n      def: "4,100,1"\r\n',
-        'GVAR ': replaced(line(4, 'SF'), line(4, 'SF').replace('100', 'GV1')),
-        'GVAR  ': replaced(line(4, 'SF'), line(4, 'SF').replace('100', '"gv(0)"')),
-        'GVAR   ': replaced('   4:\r\n', '   4:\r\n      max: 1020\r\n'),
+        GVAR_CHANGED: armBy('gv(0)', 'customFn:\r\n   0:\r\n      swtch: "SA2"\r\n      func: ADJUST_GVAR\r\n      def: "0,IncDec,10,1"\r\n'),
+        GVAR: replaced('   4:\r\n', '   4:\r\n      max: 1020\r\n'),
         CURVE: replaced('   4:\r\n', '   4:\r\n      curve: 1\r\n'),
         LIMITS: replaced('   4:\r\n', '   4:\r\n      ppmCenter: 20\r\n'),
         'TIME ': replaced(line(4, 'SF'), line(4, 'SF', '   delayUp: 5\r\n')),
-        FLIGHT_MODE: replaced(line(4, 'SF'), line(4, 'SF', '   flightModes: 010000000\r\n')) + 'flightModeData:\r\n   1:\r\n      swtch: "SA2"\r\n',
-        INPUT_HOLD: armBy('I4', 'expoData:\r\n -\r\n   mode: 3\r\n   srcRaw: SF\r\n   chn: 4\r\n   weight: 100\r\n   swtch: "SA0"\r\n'),
+        'TIME  ': replaced(line(4, 'SF'), line(4, 'SF', '   flightModes: 010000000\r\n')) + 'flightModeData:\r\n   1:\r\n      swtch: "SA2"\r\n      fadeIn: 5\r\n',
         ARM_SWITCH: HORUS.yaml + 'moduleData:\r\n   0:\r\n      type: TYPE_CROSSFIRE\r\n      mod:\r\n         crsf:\r\n            crsfArmingMode: 1\r\n',
     };
     for (const [code, modelText] of Object.entries(cases)) {
@@ -480,6 +477,16 @@ describe('not evaluable is never "same", unreachable or "match"', () => {
             }
         });
     }
+
+    test('ARM: an input that keeps its last value, only where it does', () => {
+        const modelText = armBy('I4', 'expoData:\r\n -\r\n   mode: 3\r\n   srcRaw: SF\r\n   chn: 4\r\n   weight: 100\r\n   swtch: "SA0"\r\n');
+        const [result, fc] = [compare({ modelText }), againstFc({ modelText })];
+        assert.deepEqual([result.result, fc.result], ['open', 'open']);
+        assert.deepEqual(rowsOf(fc, 5).map((r) => [r.where, r.us && r.us[0], r.status, r.reason, r.ids]), [
+            ['SA Up + SF Up', 989, 'shown', null, []], ['SA Mid/Down', null, 'unknown', 'INPUT_HOLD', [ARM]], ['SA Up + SF Down', 2000, 'shown', null, [ARM]],
+        ]);
+        assert.equal(rowsOf(result, 5).filter((r) => r.status === 'unknown').every((r) => r.reason === 'INPUT_HOLD' && r.us === null), true);
+    });
 
     test('the same elsewhere in the file does not matter', () => {
         const modelText = HORUS.yaml + logical('FUNC_STICKY', 'SF2,SF0')
@@ -693,6 +700,16 @@ describe('evaluation, values by hand', () => {
         const knob = compare({ modelText: modelText.replace('srcRaw: SF', 'srcRaw: LS') });
         assert.equal(rowsOf(knob, 5).some((r) => r.where.startsWith('LS ') && r.status === 'different'), true);
     });
+    test('a source the radio does not know counts by channel, not by its place in the file', () => {
+        const row = (destCh, src) => ` -\n   destCh: ${destCh}\n   srcRaw: ${src}\n   weight: 100\n`;
+        const model = parseEdgetxYaml('mixData:\n' + row(0, 'Ail') + row(4, 'SA') + row(6, 'SC') + row(5, 'SL1'));
+        const on = (board) => createEvaluator({ model, radio: parseEdgetxYaml(radioYml(board === 'x10' ? 'horus' : board)), board });
+        const lost = (e) => e instanceof Unevaluable && e.reason === 'MIX_END';
+        assert.throws(() => on('pocket').channel(7), lost);
+        assert.throws(() => on('pocket').channel(6), lost);
+        assert.deepEqual(on('pocket').channel(5).controls.map((c) => c.id), ['SA']);
+        assert.deepEqual(on('x10').channel(7).controls.map((c) => c.id), ['SC']);
+    });
     test('a source the radio does not know: without a colour display the mixer stops there (mixer.cpp:867-872)', () => {
         const row = (destCh, src) => ` -\n   destCh: ${destCh}\n   srcRaw: ${src}\n   weight: 100\n`;
         const reasons = (transmitter, src, board) => {
@@ -715,7 +732,8 @@ describe('evaluation, values by hand', () => {
         ['P1', 'S1', 'SL5', 'NewThing'].forEach((src) => assert.deepEqual(reasons('horus', src, 'nv14'), stopped, src));
         // known sources do not stop it, computed or not
         ['P1', 'POT1', '"!SB"', 'MAX'].forEach((src) => assert.deepEqual(reasons('pocket', src), ['', '', '', '', '', ''], src));
-        assert.deepEqual(reasons('pocket', 'gv(0)'), ['', 'GVAR', '', '', '', '']);
+        assert.deepEqual(reasons('pocket', 'gv(0)'), ['', '', '', '', '', '']);
+        assert.deepEqual(reasons('pocket', 'T1'), ['', 'TRIM', '', '', '', '']);
         ['SL1', 'SL2', 'P2', 'SW3'].forEach((src) => assert.equal(reasons('gx12', src)[2], '', src));
         // with a colour display only the line itself is lost
         ['SL5', 'P4', 'EXT3', 'NewThing', 'NONE'].forEach((src) => assert.deepEqual(reasons('horus', src), ['', SOURCE, '', '', '', ''], src));
@@ -733,6 +751,305 @@ describe('evaluation, values by hand', () => {
         assert.deepEqual(at(wizard.yaml), ['1', '2', '3', '4', '5', '6']);
         assert.deepEqual(at(replaced('v: 1', 'v: 0', wizard.yaml)), ['1', '2', '3', '4', '5', '6', 'Off']);
         assert.throws(() => at(wizard.yaml.slice(0, wizard.yaml.indexOf('customSwitches:'))), Unevaluable);
+    });
+});
+
+// Own models: CH5 (or CH6) is MAX with a global variable as weight, as many models put their flight modes on one channel.
+// By hand, default limits: 90 % -> weight 2304 -> 235930 -> 922; 60 % -> 614; 30 % -> 307; 100 % -> 1024; the same below zero
+describe('global variables', () => {
+    const RADIO = 'board: x10\nswitchConfig:\n' + ['SA', 'SB', 'SC', 'SD'].map((name) => `   ${name}:\n      type: 3POS\n`).join('');
+    const block = (key, list) => `${key}:\n` + Object.entries(list).map(([i, rows]) => `   ${i}:\n` + rows.map((row) => `      ${row}\n`).join('')).join('');
+    const fn = (swtch, def, func = 'ADJUST_GVAR') => [`swtch: "${swtch}"`, `func: ${func}`, `def: "${def}"`];
+    const functions = (list) => block('customFn', list);
+    const logic = (...list) => block('logicalSw', list.map(([func, def, ...rest]) => [`func: ${func}`, `def: "${def}"`, ...rest]));
+    const gvals = (...values) => ['gvars:', ...values.flatMap((v, i) => (v === null ? [] : [`   ${i}:`, `      val: ${v}`]))];
+    const modes = (list) => block('flightModeData', list);
+    const on = (weight, src = 'MAX', rest = '') => `mixData:\n -\n   destCh: 4\n   srcRaw: "${src}"\n   weight: ${weight}\n${rest}`;
+    // Output per state, the reason where there is none; one string when the channel cannot be built
+    const outputs = (text, id = 'SA', { radio = RADIO, states = [0, 1, 2].map((i) => ({ SA: 0, SB: 0, SC: 0, SD: 0, [id]: i })) } = {}) => {
+        const why = (get) => {
+            try {
+                return get();
+            } catch (e) {
+                if (!(e instanceof Unevaluable)) throw e;
+                return `${e.reason} ${e.detail}`;
+            }
+        };
+        const channel = why(() => createEvaluator({ model: parseEdgetxYaml(text), radio: parseEdgetxYaml(radio), board: 'x10' }).channel(5));
+        return typeof channel === 'string' ? channel : states.map((state) => why(() => channel.output(state)));
+    };
+    const HOLD = 'GVAR_HOLD GV1';
+    // -100 with SA up, 0 in the middle, 100 down
+    const SET = { 4: fn('SA0', '0,Cst,-100,1'), 5: fn('SA1', '0,Cst,0,1'), 6: fn('SA2', '0,Cst,100,1') };
+
+    describe('seven values on three switches', () => {
+        // SD down 90 %; SB down -90 %; SD up -60 %; SB up -30 %; all in the middle: SA 0, 30, 60 %
+        const LOGIC = logic(['FUNC_AND', 'SD2,ON'], ['FUNC_AND', 'SB2,!SD2'], ['FUNC_AND', 'SD0,!SB2'], ['FUNC_AND', 'SB0,SD1'],
+            ['FUNC_AND', 'SB1,SD1', 'andsw: "SA0"'], ['FUNC_AND', 'SB1,SD1', 'andsw: "SA1"'], ['FUNC_AND', 'SB1,SD1', 'andsw: "SA2"']);
+        const VALUES = [90, -90, -60, -30, 0, 30, 60];
+        const OUTPUTS = [922, -922, -614, -307, 0, 307, 614];
+        const meant = ({ SA, SB, SD }) => {
+            if (SD === 2) return 0;
+            if (SB === 2) return 1;
+            if (SD === 0) return 2;
+            return SB === 0 ? 3 : 4 + SA;
+        };
+        const model = (prec, change = (x) => x) => change(on('GV3').replace('destCh: 4', 'destCh: 5') + LOGIC
+            + functions(Object.fromEntries(VALUES.map((v, i) => [20 + i, fn(`L${i + 1}`, `2,Cst,${v * (prec ? 10 : 1)},1`)])))
+            + block('gvars', { 2: ['name: "Pos"', `min: ${prec ? 124 : 924}`, `max: ${prec ? 124 : 924}`, 'popup: 0', `prec: ${prec}`, 'unit: 0'] })
+            + modes({ 0: ['swtch: "NONE"', ...gvals(0, 0, prec ? 600 : 60)], 1: ['swtch: "L4"'], 2: ['swtch: "!L1"', 'fadeIn: 0'] }));
+        const range = (id, channel, start, end) => ({ id, auxChannelIndex: channel - 5, range: { start, end } });
+        const { HORIZON, NAV_COURSE_HOLD, BEEPER } = BOX;
+        const RANGES = [range(NAV_RTH, 6, 1900, 2100), range(MANUAL, 6, 900, 1100), range(NAV_POSHOLD, 6, 1125, 1250), range(NAV_COURSE_HOLD, 6, 1300, 1400),
+            range(HORIZON, 6, 1600, 1700), range(ANGLE, 6, 1750, 1850)];
+        const inFc = (modelText, ranges = RANGES) => againstFc({ modelText, linkChannels: 16, fc: { ranges } });
+
+        test('each of the 27 positions gives the value of its function, whole numbers and one decimal', () => {
+            for (const prec of [0, 1]) {
+                const channel = createEvaluator({ model: parseEdgetxYaml(model(prec)), radio: parseEdgetxYaml(RADIO), board: 'x10' }).channel(6);
+                assert.deepEqual(channel.controls.map((c) => c.id).sort(), ['SA', 'SB', 'SD']);
+                for (let i = 0; i < 27; i++) {
+                    const state = { SA: i % 3, SB: Math.floor(i / 3) % 3, SD: Math.floor(i / 9) };
+                    assert.equal(channel.output(state), OUTPUTS[meant(state)], JSON.stringify(state));
+                }
+            }
+        });
+
+        test('the table: one row per value, switches in order', () => {
+            const rows = rowsOf(inFc(model(1)), 6);
+            assert.deepEqual(rows.map((r) => [r.where, r.ids, r.status]), [
+                ['SB Up/Mid + SD Up', [NAV_POSHOLD], 'shown'],
+                ['SB Down + SD Up/Mid', [MANUAL], 'shown'],
+                ['SB Up + SD Mid', [NAV_COURSE_HOLD], 'shown'],
+                ['SA Up + SB Mid + SD Mid', [], 'shown'],
+                ['SA Mid + SB Mid + SD Mid', [HORIZON], 'shown'],
+                ['SA Down + SB Mid + SD Mid', [ANGLE], 'shown'],
+                ['SD Down', [NAV_RTH], 'shown'],
+            ]);
+            // CRSF 992 +- value * 4 / 5 -> 501, 255, 747, 992, 1237, 1483, 1729; * 1024 / 1639 + 881
+            [1194, 1040, 1347, 1500, 1653, 1807, 1961].forEach((us, i) => assert.equal(rows[i].us[0] <= us && us <= rows[i].us[1] && rows[i].us[1] - rows[i].us[0] < 2, true, `${us} ${rows[i].us}`));
+            const whole = inFc(model(0));
+            assert.deepEqual([whole.modes, whole.counts.open], [[], 0]);
+        });
+
+        test('a mode between the values is not reached; one function missing leaves only its positions open', () => {
+            assert.deepEqual(inFc(model(0), RANGES.concat(range(BEEPER, 6, 1420, 1460))).modes, [{ id: BEEPER, channels: [6], status: 'unreachable', level: 'error' }]);
+            const result = inFc(model(0, (text) => replaced('swtch: "L3"', 'swtch: "OFF"', text)), RANGES.concat(range(BEEPER, 6, 1420, 1460)));
+            assert.deepEqual(rowsOf(result, 6).filter((r) => r.status !== 'shown').map((r) => [r.where, r.us, r.status, r.reason, r.detail]), [['SB Up/Mid + SD Up', null, 'unknown', 'GVAR_HOLD', 'GV3']]);
+            assert.equal(rowsOf(result, 6).length, 7);
+            // what only that position could reach is not "unreachable"
+            assert.deepEqual(result.modes.map((m) => [m.id, m.status]), [[NAV_POSHOLD, 'unknown'], [BEEPER, 'unknown']]);
+        });
+    });
+
+    test('no function on: that position keeps what was there before', () => {
+        const { 4: up, 6: down } = SET;
+        assert.deepEqual(outputs(on('GV1') + functions({ 4: up, 6: down })), [-1024, HOLD, 1024]);
+        assert.deepEqual(outputs(on('GV1') + functions(SET)), [-1024, 0, 1024]);
+        // also when every function has the stored value, or when the only one is never on for long
+        assert.deepEqual(outputs(on('GV1') + functions({ 4: fn('SA0', '0,Cst,50,1') }) + modes({ 0: gvals(50) })), [512, HOLD, HOLD]);
+        assert.deepEqual(outputs(on('GV1') + functions({ 4: fn('L1', '0,Cst,50,1') }) + logic(['FUNC_AND', 'SA0,SA2'])), [HOLD, HOLD, HOLD]);
+        const modelText = replaced(line(4, 'SF'), line(4, 'MAX').replace('100', 'GV1')) + functions({ 4: fn('L1', '0,Cst,50,1') }) + logic(['FUNC_AND', 'SA0,SA2']);
+        assert.deepEqual(rowsOf(againstFc({ modelText }), 5).map((r) => [r.where, r.us, r.ids, r.status, r.reason, r.detail]), [['', null, [ARM], 'unknown', 'GVAR_HOLD', 'GV1']]);
+        // a line that is off does not ask for it
+        assert.deepEqual(outputs(on('GV1', 'MAX', '   swtch: "!SA1"\n') + functions({ 4: up, 6: down })), [-1024, 0, 1024]);
+    });
+
+    test('that position is never "same" against the wizard and keeps ARM open against the FC', () => {
+        const arm = (list) => replaced(line(4, 'SF'), line(4, 'MAX').replace('100', 'GV1')) + functions(list);
+        const both = { 0: fn('SF0', '0,Cst,-100,1'), 1: fn('SF2', '0,Cst,100,1') };
+        assert.equal(compare({ modelText: arm(both) }).result, 'match');
+        for (const missing of [0, 1]) {
+            const modelText = arm({ [1 - missing]: both[1 - missing] });
+            const [result, fc] = [compare({ modelText }), againstFc({ modelText })];
+            assert.deepEqual(rowsOf(result, 5).map((r) => [r.where, r.status, r.reason]).sort(), [['SF Down', missing ? 'unknown' : 'same', missing ? 'GVAR_HOLD' : null], ['SF Up', missing ? 'same' : 'unknown', missing ? null : 'GVAR_HOLD']]);
+            assert.deepEqual([result.result, fc.result], ['open', 'open']);
+            // never seen on, or never seen off
+            assert.deepEqual(fc.modes, [{ id: ARM, channels: [5], status: 'unknown', level: 'warn' }]);
+            assert.deepEqual(rowsOf(result, 5).find((r) => r.status === 'unknown').expected, missing ? [ARM] : []);
+        }
+    });
+
+    test('several functions on: the highest number counts, whatever the order in the file', () => {
+        const always = fn('ON', '0,Cst,20,1');
+        const down = fn('SA2', '0,Cst,80,1');
+        // 20 % -> 512 -> 52429 -> 205; 80 % -> 2048 -> 209715 -> 819
+        assert.deepEqual(outputs(on('GV1') + functions({ 3: always, 10: down })), [205, 205, 819]);
+        assert.deepEqual(outputs(on('GV1') + functions({ 3: down, 10: always })), [205, 205, 205]);
+        const text = (first, second) => `customFn:\n   ${first[0]}:\n${first[1].map((x) => `      ${x}\n`).join('')}   ${second[0]}:\n${second[1].map((x) => `      ${x}\n`).join('')}`;
+        assert.deepEqual(outputs(on('GV1') + text([10, down], [3, always])), [205, 205, 819]);
+        assert.deepEqual(outputs(on('GV1') + text([9, down], [10, always])), [205, 205, 205]);
+    });
+
+    test('functions that are switched off do not count', () => {
+        const stored = modes({ 0: gvals(50) });
+        for (const def of ['0,Cst,-100,0', '0,IncDec,10,0', '0,Src,SB,0']) assert.deepEqual(outputs(on('GV1') + stored + functions({ 0: fn('SA0', def) })), [512, 512, 512], def);
+        for (const swtch of ['OFF', '!ON', 'NONE']) assert.deepEqual(outputs(on('GV1') + stored + functions({ 0: fn(swtch, '0,Cst,-100,1') })), [512, 512, 512], swtch);
+        // the older form without the last number is on
+        assert.deepEqual(outputs(on('GV1') + stored + functions({ 0: fn('ON', '0,Cst,0') })), [0, 0, 0]);
+        // the whole tab, in the model or in the radio settings
+        const set = on('GV1') + stored + functions(SET);
+        assert.deepEqual(outputs(set + 'modelSFDisabled: OFF\n'), [512, 512, 512]);
+        assert.deepEqual(outputs(set + 'modelSFDisabled: GLOBAL\n', 'SA', { radio: `${RADIO}modelSFDisabled: 1\n` }), [512, 512, 512]);
+        assert.deepEqual(outputs(set + 'modelSFDisabled: ON\n', 'SA', { radio: `${RADIO}modelSFDisabled: 1\n` }), [-1024, 0, 1024]);
+        assert.equal(outputs(set + 'modelSFDisabled: 1\n'), 'UNKNOWN modelSFDisabled');
+    });
+
+    test('functions of the radio settings change it as well, before those of the model', () => {
+        const radio = RADIO + functions({ 63: fn('SA2', '0,Cst,60,1') });
+        const at = (text, setting = '') => outputs(on('GV1') + text, 'SA', { radio: radio + setting });
+        assert.deepEqual(at(''), [HOLD, HOLD, 614]);
+        assert.deepEqual(at(functions(SET)), [-1024, 0, 1024]);
+        assert.deepEqual(at(functions({ 0: fn('!SA2', '0,Cst,30,1') })), [307, 307, 614]);
+        for (const off of ['noGlobalFunctions: 1\n', 'radioGFDisabled: OFF\n']) assert.deepEqual(at(off), [0, 0, 0], off);
+        assert.deepEqual(at('', 'radioGFDisabled: 1\n'), [0, 0, 0]);
+        assert.deepEqual(at('radioGFDisabled: ON\n', 'radioGFDisabled: 1\n'), [HOLD, HOLD, 614]);
+        assert.equal(outputs(on('GV1') + functions(SET), 'SA', { radio: RADIO + functions({ 0: fn('SB2', '0,IncDec,1,1') }) }), 'GVAR_CHANGED GV1');
+    });
+
+    test('changed in steps, from a source, by a memory or by a script: not evaluable at all', () => {
+        const also = (entry, rest = '') => outputs(on('GV1') + functions({ ...SET, 0: entry }) + rest);
+        for (const def of ['0,IncDec,10,1', '0,IncDec,-10', '0,Src,SB,1', '0,SrcRaw,SB,1', '0,Src,T1,1', '0,Src,lua(0,0)', '0,GVar,gv(1),1', '0,C,50,1']) {
+            assert.equal(also(fn('SB2', def)), 'GVAR_CHANGED GV1', def);
+        }
+        assert.deepEqual(also(fn('SB2', '1,IncDec,10,1')), [-1024, 0, 1024]);         // another variable
+        for (const def of ['x,Cst,10,1', '0,Cst,ten,1', '0,Cst,10,1,1', '0,Cst,10,x', '']) assert.equal(also(fn('SB2', def)), 'UNKNOWN ADJUST_GVAR', def);
+        assert.equal(outputs(on('GV1') + functions({ ...SET, 64: fn('SB2', '0,Cst,1,1') })), 'UNKNOWN ADJUST_GVAR');
+        assert.equal(also(fn('L1', '0,Cst,10,1'), logic(['FUNC_STICKY', 'SB2,SB0'])), 'MEMORY L1');
+        assert.equal(also(fn('L1', '0,Cst,10,1'), logic(['FUNC_AND', 'SB2,ON', 'duration: 5'])), 'TIME L1');
+        assert.equal(also(fn('TrimThrUp', '0,Cst,10,1')), 'TRIM TrimThrUp');
+        assert.equal(also(fn('TELEMETRY_STREAMING', '0,Cst,10,1')), 'TELEMETRY TELEMETRY_STREAMING');
+        assert.equal(also(fn('ONE', '0,Cst,10,1')), 'SOURCE ONE');
+        // its own switch hangs on the variable
+        assert.equal(also(fn('L1', '0,Cst,10,1'), logic(['FUNC_VPOS', 'gv(0),5'])), 'LOOP GV1');
+    });
+
+    test('a Lua script can change it', () => {
+        const zones = (name) => `zones:\n            0:\n               widgetName: "${name}"\n`;
+        const screen = (name) => `screenData:\n   0:\n      LayoutId: "Layout1x1"\n      layoutData:\n         ${zones(name)}`;
+        const top = (name) => `topbarData:\n   ${zones(name)}`;
+        for (const [rest, name] of [
+            ['scriptsData:\n   0:\n      file: "mix"\n      name: ""\n', 'mix'], [screen('Map'), 'Map'], [top('Map'), 'Map'],
+            ['screens:\n   1:\n      type: SCRIPT\n', 'SCRIPT'],
+        ]) {
+            assert.equal(outputs(on('GV1') + functions(SET) + rest), `LUA ${name}`, rest);
+            assert.equal(outputs(on('GV1') + rest), `LUA ${name}`, rest);
+            assert.deepEqual(outputs(on(100, 'SA') + rest), [-1024, 0, 1024]);
+        }
+        for (const func of ['PLAY_SCRIPT', 'RGB_LED']) {
+            const script = { 1: fn('SB2', 'tune,1,1x', func) };
+            assert.equal(outputs(on('GV1') + functions({ ...SET, ...script })), 'LUA tune');
+            assert.equal(outputs(on('GV1') + functions(SET), 'SA', { radio: RADIO + functions(script) }), 'LUA tune');
+        }
+        const own = screen('Outputs') + top('Radio Info') + 'scriptsData:\n   0:\n      file: ""\nscreens:\n   0:\n      type: VALUES\n';
+        assert.deepEqual(outputs(on('GV1') + functions(SET) + own), [-1024, 0, 1024]);
+    });
+
+    test('decimals, sign, limits', () => {
+        const data = (prec, limits = 0) => block('gvars', { 0: [`min: ${limits}`, `max: ${limits}`, `prec: ${prec}`] });
+        const one = (weight, value, rest) => outputs(on(weight) + functions({ 0: fn('ON', `0,Cst,${value},1`) }) + rest)[0];
+        // 45.5 % -> 455 tenths -> 1165 -> 119296 -> 466; 45 tenths -> 4.5 % -> 115 -> 11776 -> 46; 45 % -> 1152 -> 117965 -> 461
+        assert.equal(one('GV1', 455, data(1)), 466);
+        assert.equal(one('GV1', 45, data(1)), 46);
+        assert.equal(one('GV1', 45, data(0)), 461);
+        ['-GV1', '"!gv(0)"'].forEach((weight) => assert.equal(one(weight, 455, data(1)), -466));
+        assert.equal(one('"gv(0)"', 455, data(1)), 466);
+        // as offset: 45.5 % -> 4659 -> 466
+        assert.deepEqual(outputs(on('0', 'MAX', '   offset: GV1\n') + functions({ 0: fn('ON', '0,Cst,455,1') }) + data(1))[0], 466);
+        // the channel stops at 100 %, the variable does not: half of 160 % is 80 %
+        assert.equal(outputs(on('GV1', 'SB') + ' -\n   destCh: 4\n   srcRaw: MAX\n   weight: 50\n   mltpx: MUL\n' + functions({ 0: fn('ON', '0,Cst,160,1') }) + data(0), 'SB')[2], 819);
+        // limits stored as distance from -1024 and 1024: 924 = -100 and 100
+        assert.equal(one('GV1', 100, data(0, 924)), 1024);
+        assert.equal(outputs(on('GV1') + functions({ 0: fn('ON', '0,Cst,101,1') }) + data(0, 924)), 'GVAR_LIMITS GV1');
+        assert.deepEqual(outputs(on('GV1') + modes({ 0: gvals(-101) }) + data(0, 924)), ['GVAR_LIMITS GV1', 'GVAR_LIMITS GV1', 'GVAR_LIMITS GV1']);
+        assert.equal(outputs(on('GV1') + block('gvars', { 0: ['prec: 2'] })), 'UNKNOWN prec');
+        ['GV0', 'GV10', '"gv(9)"'].forEach((weight) => assert.match(outputs(on(weight)), /^GVAR /, weight));
+    });
+
+    test('as source: its number as it is; in a logical switch compared as it is', () => {
+        const prec = block('gvars', { 0: ['prec: 1'] });
+        assert.deepEqual(outputs(on(100, 'gv(0)') + functions(SET) + prec), [-100, 0, 100]);
+        assert.deepEqual(outputs(on(100, '!gv(0)') + functions(SET)), [100, 0, -100]);
+        const ls = (func, def) => outputs(on(100, 'ls(1)') + functions(SET) + logic([func, def]));
+        assert.deepEqual(ls('FUNC_VEQUAL', 'gv(0),100'), [-1024, -1024, 1024]);
+        assert.deepEqual(ls('FUNC_VPOS', 'gv(0),99'), [-1024, -1024, 1024]);
+        assert.deepEqual(ls('FUNC_VALMOSTEQUAL', 'gv(0),99'), [-1024, -1024, -1024]);
+        assert.deepEqual(ls('FUNC_GREATER', 'gv(0),SB'), [1024, 1024, 1024]);           // SB up = -1024
+        assert.equal(ls('FUNC_VPOS', '!gv(0),5'), 'UNKNOWN L1');
+        // in an input, limited to 100 %: 50 % of SB
+        const expo = (weight) => `expoData:\n -\n   srcRaw: SB\n   chn: 3\n   mode: 3\n   weight: ${weight}\n`;
+        assert.deepEqual(outputs(on(100, 'I3') + expo('GV1') + modes({ 0: gvals(50) }), 'SB'), [-512, 0, 512]);
+        assert.deepEqual(outputs(on(50, 'I3') + expo('-GV1') + modes({ 0: gvals(300) }), 'SB'), [512, 0, -512]);
+    });
+
+    describe('flight modes', () => {
+        test('each has its own value or a link; missing is a link to mode 0', () => {
+            const at = (one, two, rest = '') => outputs(on('GV1') + modes({ 0: gvals(90), 1: ['swtch: "SA1"', ...one], 2: ['swtch: "SA2"', ...two] }) + rest);
+            assert.deepEqual(at(gvals(60), gvals(30)), [922, 614, 307]);
+            assert.deepEqual(at([], gvals(30)), [922, 922, 307]);
+            // the link counts without the mode itself: in mode 2, 1025 is mode 0 and 1026 mode 1; in mode 1, 1026 is mode 2
+            assert.deepEqual(at(gvals(60), gvals(1026)), [922, 614, 614]);
+            assert.deepEqual(at(gvals(1026), gvals(30)), [922, 307, 307]);
+            assert.deepEqual(at(gvals(1026), gvals(1026)), [922, 922, 922]);           // a circle ends at mode 0
+            assert.equal(at(gvals(1033), gvals(30)), 'UNKNOWN val');
+            assert.equal(outputs(on('GV1') + modes({ 0: gvals(1025) })), 'UNKNOWN val');
+            // the lowest number wins
+            assert.deepEqual(outputs(on('GV1') + modes({ 0: gvals(90), 1: ['swtch: "!SA0"', ...gvals(60)], 2: ['swtch: "SA2"', ...gvals(30)] })), [922, 614, 614]);
+        });
+
+        test('a function writes where the active mode reads, and nowhere else', () => {
+            const OWN = { 0: gvals(90), 1: ['swtch: "SA1"', ...gvals(60)], 2: ['swtch: "SA2"', ...gvals(1026)] };
+            const by = (swtch, list = OWN, rest = '') => outputs(on('GV1') + modes(list) + functions({ 0: fn(swtch, '0,Cst,30,1') }) + rest);
+            // only in mode 1: mode 0 keeps its stored value, mode 2 reads what mode 1 left
+            assert.deepEqual(by('FM1'), [922, 307, HOLD]);
+            assert.deepEqual(by('FM2'), [922, HOLD, 307]);
+            assert.deepEqual(by('FM0'), [307, 614, 614]);
+            assert.deepEqual(by('FM5'), [922, 614, 614]);                              // has no switch, is never active
+            // on a switch or a logical switch it can hit the mode before
+            assert.deepEqual(by('SA1'), [HOLD, 307, HOLD]);
+            assert.deepEqual(by('L1', OWN, logic(['FUNC_AND', 'SA1,ON'])), [HOLD, 307, HOLD]);
+            // all modes share one value
+            assert.deepEqual(by('FM1', { 0: gvals(90), 1: ['swtch: "SA1"'], 2: ['swtch: "SA2"'] }), [HOLD, 307, HOLD]);
+            assert.deepEqual(by('ON'), [307, 307, 307]);
+        });
+
+        test('lines for some modes only, a mode as switch', () => {
+            const two = { 1: ['swtch: "SB2"'], 2: ['swtch: "SA2"'] };
+            const line2 = (mask) => on(100, 'MAX') + ` -\n   destCh: 4\n   srcRaw: MIN\n   weight: 100\n   mltpx: REPL\n   flightModes: ${mask}\n`;
+            assert.deepEqual(outputs(line2('110000000') + modes(two)), [1024, 1024, -1024]);
+            assert.deepEqual(outputs(line2('001000000') + modes(two)), [-1024, -1024, 1024]);
+            assert.deepEqual(outputs(line2('000111111') + modes({ ...two, 3: ['swtch: "NONE"'] })), [-1024, -1024, -1024]);
+            assert.deepEqual(outputs(line2('111111111') + modes(two)), [1024, 1024, 1024]);
+            assert.deepEqual(outputs(on(100, 'MAX', '   swtch: "FM2"\n') + modes(two)), [0, 0, 1024]);
+            assert.deepEqual(outputs(on(100, 'MAX', '   swtch: "!FM0"\n') + modes(two)), [0, 0, 1024]);
+            assert.deepEqual(outputs(on(100, 'MAX', '   swtch: "FM0"\n')), [1024, 1024, 1024]);
+            // an input without a line for the active mode keeps its value
+            const expo = 'expoData:\n -\n   srcRaw: MAX\n   chn: 3\n   mode: 3\n   weight: 50\n   flightModes: 100000000\n';
+            assert.deepEqual(outputs(on(100, 'I3') + expo + modes(two)), ['INPUT_HOLD I3', 'INPUT_HOLD I3', 512]);
+        });
+
+        test('a mode with a memory, a fade, or one that hangs on itself', () => {
+            const own = (...rest) => ({ 0: gvals(90), 1: ['swtch: "L1"', ...rest, ...gvals(60)] });
+            const sticky = logic(['FUNC_STICKY', 'SA2,SA0']);
+            assert.equal(outputs(on('GV1') + modes(own()) + sticky), 'MEMORY L1');
+            assert.equal(outputs(on('GV1') + modes(own()) + logic(['FUNC_VPOS', 'gv(0),70'])), 'LOOP GV1');
+            const plain = logic(['FUNC_AND', 'SA2,ON']);
+            for (const fade of ['fadeIn: 3', 'fadeOut: 3']) {
+                assert.equal(outputs(on('GV1') + modes(own(fade)) + plain), 'TIME FM1', fade);
+                assert.equal(outputs(on('GV1') + modes({ 1: ['swtch: "L1"', fade] }) + plain + functions(SET)), 'TIME FM1', fade);
+                // nothing hangs on the mode
+                assert.deepEqual(outputs(on('GV1') + modes({ 0: gvals(90), 1: ['swtch: "L1"', fade] }) + plain), [922, 922, 922], fade);
+            }
+            assert.deepEqual(outputs(on('GV1') + modes({ 0: gvals(90), 1: ['swtch: "L1"'] }) + sticky), [922, 922, 922]);
+        });
+    });
+
+    test('the shortest table: joined first along the switch that needs fewer rows', () => {
+        // ARM with SA up and SB up/down, with SA middle and SB middle/down. Along SA first: SB up, middle and down differ
+        const text = on(100, 'MIN') + ' -\n   destCh: 4\n   srcRaw: MAX\n   weight: 100\n   mltpx: REPL\n   swtch: "L3"\n'
+            + logic(['FUNC_AND', 'SA0,!SB1'], ['FUNC_AND', 'SA1,!SB0'], ['FUNC_OR', 'L1,L2']);
+        const rows = rowsOf(againstFc({ modelText: text, linkChannels: 16, fc: { ranges: [{ id: ARM, auxChannelIndex: 0, range: { start: 1700, end: 2100 } }] } }), 5);
+        assert.deepEqual(rows.filter((r) => r.ids.includes(ARM)).map((r) => r.where), ['SA Up + SB Up/Down', 'SA Mid + SB Mid/Down']);
     });
 });
 
@@ -820,7 +1137,7 @@ test('every code has its text', () => {
     const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
     const source = ['js/radioSetup/edgetxEval.js', 'js/radioWizardCompare.js'].map((f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
     const codes = (pattern) => [...new Set([...source.matchAll(pattern)].map((m) => m[1]))];
-    const reasons = codes(/(?:\bno\(|reason: |reason = )'([A-Z_]+)'/g).concat('LUA');
+    const reasons = codes(/(?:\bno\(|new Unevaluable\(|reason: |reason = )'([A-Z_]+)'/g).concat('LUA');
     assert.equal(reasons.length > 25, true);
     const blocked = codes(/blockedBy\('([A-Z_]+)'/g).concat('NO_TEMPLATE', 'OTHER_RADIO', 'WIZARD_ERRORS', 'FAILED');
     const keys = [
