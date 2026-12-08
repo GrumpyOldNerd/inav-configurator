@@ -691,6 +691,6 @@ export {
     driveTarget, servoRange, preflight, restoreMismatches, mspResult, closePlan, safetyNote, DRIVE_OFFSET_US, DRIVE_OFFSETS_US,
     oscillateTarget, OSCILLATE_PERIOD_MS, poseTargets, ControlPose,
     bootedSince, continuePage, BOOT_TOLERANCE_S, motorRestoreWrites, provisionalNeeded, motorRulePayload,
-    holdRecoveryPlan, usedRules, readArmed,
+    holdRecoveryPlan, usedRules, readArmed, sameLogicCondition,
     logicBeforeRun, logicRestoreWrites, finalServoConfigs, nextOpenPosition, reopenEmpty,
 };

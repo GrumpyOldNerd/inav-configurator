@@ -240,6 +240,9 @@ function assignChannels(b) {
     return channels;
 }
 
+// platform_type, mixer.h:37-41; js/model.js has the same for the tabs
+const PLATFORM = { MULTIROTOR: 0, AIRPLANE: 1, TRICOPTER: 3 };
+
 // Fill defaults, clamp ranges, hand out RC channels. Never throws.
 function normalizeBuild(input) {
     const d = defaultBuild();
@@ -987,6 +990,7 @@ function gimbalAxisChoices(surfaces, assignment, pos, skipped = []) {
 
 // Logic condition operations and operand types, src/main/programming/logic_condition.h:34-81, :100-108
 const LC = {
+    OP_EQUAL: 1,
     OP_GREATER_THAN: 2,
     OP_LOWER_THAN: 3,
     OP_LOW: 4,                  // operand A < 1333 (logic_condition.c:130-132)
@@ -995,11 +999,17 @@ const LC = {
     OP_AND: 7,
     OP_NOR: 11,
     OP_NOT: 12,
+    OP_STICKY: 13,              // true from operand A on until B (logic_condition.c:166-178)
+    OP_MUL: 16,
     OP_OVERRIDE_THROTTLE: 29,
+    OP_RC_CHANNEL_OVERRIDE: 38, // operand A: 1-based channel, B: us (logic_condition.c:438-444)
     OP_DELAY: 48,
     OPERAND_VALUE: 0,
     OPERAND_RC_CHANNEL: 1,      // 1-based channel number, logic_condition.c:1117-1121
+    OPERAND_FLIGHT: 2,
     OPERAND_LC: 4,
+    FLIGHT_IS_ARMED: 17,
+    FLIGHT_ACTIVE_MIXER_PROFILE: 38,
 };
 
 const MOTOR_LOCK = { THRESHOLD_US: 1700, DELAY_MS: 2000, COUNT: 4 };
@@ -1057,6 +1067,7 @@ const wantedLogicRoles = (b) => [...(hasCamberSwitch(b) ? CAMBER_ROLES : []), ..
 const operand = {
     value: (v) => [LC.OPERAND_VALUE, v],
     channel: (channel) => [LC.OPERAND_RC_CHANNEL, channel],
+    flight: (value) => [LC.OPERAND_FLIGHT, value],
     lc: (index) => [LC.OPERAND_LC, index],
 };
 
@@ -1347,10 +1358,14 @@ export {
     wizardLogicConditions,
     planLogicConditions,
     logicRoleMatches,
+    logicCondition,
+    operand,
+    isFreeLogicCondition,
     sameLogicCondition,
     EMPTY_LOGIC_CONDITION,
     isTwin,
     isMast,
+    PLATFORM,
     drivesFor,
     presetFor,
     presetAirframe,

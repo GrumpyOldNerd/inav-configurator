@@ -2328,6 +2328,60 @@
     "auxiliaryAutoChannelSelect": {
         "message": "AUTO"
     },
+    "auxiliaryVtol_fixedWing": {
+        "message": "FIXED WING"
+    },
+    "auxiliaryVtol_multirotor": {
+        "message": "MULTIROTOR"
+    },
+    "auxiliaryVtol_hold": {
+        "message": "MULTIROTOR POS/ALT HOLD"
+    },
+    "auxiliaryVtolHelp_fixedWing": {
+        "message": "First position of the VTOL switch. Coming from multirotor, the transition runs first, then the airplane profile (mixer profile 1) takes over."
+    },
+    "auxiliaryVtolHelp_multirotor": {
+        "message": "Second position of the VTOL switch: multirotor profile (mixer profile 2) with ANGLE. Coming from fixed wing, the transition runs on the way. A navigation mode on another switch (loiter, cruise, altitude hold) keeps the airplane profile until it is off."
+    },
+    "auxiliaryVtolHelp_hold": {
+        "message": "Third position of the VTOL switch: multirotor holding position and altitude, altitude only without a GPS fix. Coming from fixed wing, it starts to hold once the multirotor profile is active. MANUAL on another switch prevents it. The flight controller does not arm in this position, and as with every navigation mode it wants a GPS fix to arm."
+    },
+    "auxiliaryVtolNotSaved": {
+        "message": "Not saved, the flight controller is unchanged."
+    },
+    "auxiliaryVtolRestoreFailed": {
+        "message": "Not saved, and the previous state could not be restored. Do not fly: reconnect, check the VTOL switch and save again."
+    },
+    "auxiliaryVtolTooManyRanges": {
+        "message": "The flight controller holds $1 mode ranges at most."
+    },
+    "auxiliaryVtolProblem_ARMED": {
+        "message": "The flight controller is armed."
+    },
+    "auxiliaryVtolProblem_MODES_AND": {
+        "message": "The VTOL switch needs mode_range_logic_operator = OR. It is set to AND."
+    },
+    "auxiliaryVtolProblem_NO_CHANNEL": {
+        "message": "Not saved: select the channel of the VTOL switch."
+    },
+    "auxiliaryVtolProblem_PROFILES": {
+        "message": "The VTOL switch needs an airplane in mixer profile 1 and a multirotor or tricopter in mixer profile 2."
+    },
+    "auxiliaryVtolProblem_NO_FREE_CHANNEL": {
+        "message": "The VTOL switch needs a second receiver channel that nothing else uses. All channels are in use."
+    },
+    "auxiliaryVtolProblem_NO_FREE_LOGIC_CONDITIONS": {
+        "message": "The VTOL switch needs $1 logic conditions, $2 are free."
+    },
+    "auxiliaryVtolProblem_NO_FREE_MODE_RANGES": {
+        "message": "The VTOL switch needs $1 mode ranges, $2 are free."
+    },
+    "auxiliaryVtolProblem_MODE_ALREADY_USED": {
+        "message": "The VTOL switch controls $1 itself: delete its ranges."
+    },
+    "logicWizardOwner_modes_vtolSwitch": {
+        "message": "Modes tab: VTOL switch"
+    },
     "auxiliaryButtonSave": {
         "message": "Save"
     },
@@ -8798,5 +8852,14 @@
     },
     "servoWizardStepInfo_apply": {
         "message": "Save and reboot."
+    },
+    "servoWizardPart_modes": {
+        "message": "modes"
+    },
+    "servoWizardPart_profile": {
+        "message": "active profile"
+    },
+    "servoWizardVtolDiffers": {
+        "message": "The flight controller does not have what was expected ($1)."
     }
 }

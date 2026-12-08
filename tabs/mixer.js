@@ -54,6 +54,7 @@ mixerTab.initialize = function (callback, scrollPosition) {
         mspHelper.loadOutputMappingExt,
         mspHelper.loadTimerOutputModes,
         mspHelper.loadLogicConditions,
+        mspHelper.loadModeRanges,
         mspHelper.loadEzTune,
     ]);
     loadChainer.setExitPoint(loadHtml);
