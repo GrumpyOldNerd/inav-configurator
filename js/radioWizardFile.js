@@ -30,7 +30,7 @@
 
 import {
     TEMPLATES, PROFILES, RADIOS, radioById, radioTemplateId, sanitizeKnobs, isCustomRadioId, normalizeCustomRadios,
-    findRadio, newRadioId, RADIO_NAME_MAX, PRESETS,
+    findRadio, newRadioId, RADIO_NAME_MAX, PRESETS, isEthosRadio,
 } from './radioSetup/index.js';
 import { isObject, canonical, same, normalizeName } from './radioSetup/util.js';
 import { RADIO_WIZARD_MODEL_ASSIGNMENT, wizardModelPreset } from './radioWizard.js';
@@ -57,11 +57,11 @@ export function modelFileName(name) {
 }
 
 // The file of the model shown (state as js/radioWizardCustom.js takes it, after saveCustom() under its name), null
-// without a template. radios: the pilot's own radios (store entries); videoSystem, linkChannels as the tab shows them;
+// without a template and for an Ethos row (radios.js ETHOS_RADIOS: nothing is saved for it). radios: the pilot's own radios (store entries); videoSystem, linkChannels as the tab shows them;
 // positions: the moved places of this template (js/radioAvatarPositions.js positionsOf()), {} / null = none.
 export function modelFileData(state, { radios = [], videoSystem = null, linkChannels = null, version = null, positions = null } = {}) {
     const id = radioTemplateId(state.transmitter);
-    if (!id || !TEMPLATES[id]) return null;
+    if (!id || !TEMPLATES[id] || isEthosRadio(state.transmitter) || TEMPLATES[id].ethos) return null;
     const preset = wizardModelPreset(state.model);
     const own = isCustomRadioId(id) ? radios.find((r) => r.id === id) || null : null;
     const names = preset ? state.setup.presetNames : state.setup.names;
@@ -165,7 +165,7 @@ function freeRadioName(radios, name) {
 
 // Where the model of a file goes: { ok: true, transmitter (row of the dropdown), templateId, addRadio } or
 // { ok: false, code, params } (as parseModelFile(), and UNKNOWN_TRANSMITTER $1 = the file's transmitter,
-// NO_PRESETS = a preset on a radio of the pilot's own).
+// NO_PRESETS = a preset on a radio of the pilot's own, ETHOS $1 = the file names an Ethos row, radios.js ETHOS_RADIOS).
 //   built-in transmitter:  the file's row if it still has that template, else the first row with it
 //   radio of the pilot's own: the one with the same elements, core and radio.yml (the file's id first, then any);
 //                          none: addRadio = the file's radio to add (its id, or a new one when that is taken; its
@@ -183,6 +183,8 @@ export function resolveModelFile(file, radios = [], now = Date.now()) {
         const addRadio = { ...entry, id: newId, name: freeRadioName(radios, entry.name) };
         return { ok: true, transmitter: newId, templateId: newId, addRadio };
     }
+    // An Ethos row is shown only: no model is loaded onto it (no file of it can be saved either, modelFileData())
+    if (isEthosRadio(id) || isEthosRadio(template) || (TEMPLATES[template] && TEMPLATES[template].ethos)) return fail('ETHOS', [id]);
     // a built-in template or the one made for a row without one (js/radioSetup/rowTemplates.js, custom and generated)
     if (isCustomRadioId(template) || !TEMPLATES[template] || (TEMPLATES[template].custom && !TEMPLATES[template].generated)) {
         return fail('UNKNOWN_TRANSMITTER', [id]);

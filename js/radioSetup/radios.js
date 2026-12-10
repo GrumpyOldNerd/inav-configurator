@@ -158,13 +158,62 @@ export const RADIOS = deepFreeze([
 // Row preselected when nothing valid is stored (the X10/TX16S template, as before the list).
 export const DEFAULT_RADIO_ID = 'horus';
 
+// Ethos transmitters (FrSky, and KAVAN radios running Ethos), in the dropdown as work in progress: the wizard reads and
+// writes no Ethos model yet. Each row draws its avatar and gets a template without a model file (rowTemplates.js
+// ethosTemplate()); everything that loads, saves or writes is refused while one is chosen (isEthosRadio()).
+// Columns as RADIOS, with template, family and color null and no variants (no EdgeTX board, so radioForBoard() never
+// finds them, the SD card check accepts none and radioModelBoard() is null), plus
+//   system    'ethos'
+//   targets   the Ethos firmware targets the row stands for, as the Ethos 26.2.0 release names them (components.json of
+//             https://github.com/FrSkyRC/ETHOS-Feedback-Community/releases/tag/26.2.0)
+//   switches  physical switches (TOGGLE = momentary button), then the function buttons as SWn:FS; pots: pots and
+//             sliders, POT where no centre detent is documented. Names and types from the radios' manuals and the
+//             labelled figures of the Ethos User Manual; the source of each drawing (drawings/) says what is assumed.
+// Left out: VX10 and VX10-HD (surface radios); Horus X10, X10 Express and X12S stay EdgeTX rows above (their last
+// Ethos release is 1.5).
+// Order: maker, then name.
+const X20_SWITCHES = [...POS3_8, 'SI:TOGGLE', 'SJ:TOGGLE'];
+const X14_SWITCHES = ['SA:3POS', 'SB:3POS', 'SC:3POS', 'SD:3POS', 'SE:TOGGLE', 'SF:2POS', 'SG:TOGGLE', 'SH:TOGGLE', 'SW1:FS', 'SW2:FS', 'SW3:FS', 'SW4:FS'];
+const X20_POTS = ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER', 'SL3:SLIDER'];
+
+function ethos(id, maker, label, targets, switches, pots) {
+    return { ...radio(id, maker, label, null, null, null, [], switches, pots), system: 'ethos', targets };
+}
+
+export const ETHOS_RADIOS = deepFreeze([
+    ethos('x18', 'FrSky', 'FrSky Tandem X18/X18S/X18SE/X18R/X18RS', ['X18', 'X18S', 'X18R', 'X18RS'],
+        [...X20_SWITCHES, ...FS6], ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER']),
+    ethos('x20pro', 'FrSky', 'FrSky Tandem X20 Pro/Pro AW', ['X20PRO', 'X20PROAW'],
+        [...X20_SWITCHES, 'SK:2POS', 'SL:2POS', ...FS6], X20_POTS),
+    ethos('x20', 'FrSky', 'FrSky Tandem X20/X20S/X20 HD', ['X20', 'X20S', 'X20HD', 'X20SHD'],
+        [...X20_SWITCHES, ...FS6], X20_POTS),
+    ethos('x20r', 'FrSky', 'FrSky Tandem X20R/X20RS', ['X20R', 'X20RS'],
+        [...X20_SWITCHES, ...FS6], X20_POTS),
+    ethos('xe', 'FrSky', 'FrSky Tandem XE/XE RS', ['XE', 'XES', 'XERS', 'XERSHD'],
+        ['SA:3POS', 'SB:2POS', 'SD:3POS', 'SE:3POS', 'SH:TOGGLE', 'SI:3POS', 'SK:3POS', 'SL:3POS', ...FS6],
+        ['P1:POT', 'P2:POT', 'P3:POT', 'P4:POT', 'SL1:SLIDER', 'SL2:SLIDER', 'SL3:SLIDER', 'SL4:SLIDER']),
+    ethos('twxlite', 'FrSky', 'FrSky Twin X Lite/S/RII', ['TWXLITE', 'TWXLITES', 'TWXLITERII', 'TWXLITEP'],
+        ['SA:3POS', 'SB:3POS', 'SC:2POS', 'SD:2POS', 'SE:TOGGLE', 'SF:TOGGLE', 'SW1:FS', 'SW2:FS', 'SW3:FS', 'SW4:FS'], ['SL1:SLIDER', 'SL2:SLIDER']),
+    ethos('x14', 'FrSky', 'FrSky Twin X14/X14S/X14RS, Turnigy T14', ['X14', 'X14S', 'X14RS', 'T14'],
+        X14_SWITCHES, ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER']),
+    ethos('kavan_v15', 'KAVAN', 'KAVAN V15', ['V15'],
+        X14_SWITCHES, ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER']),
+    ethos('kavan_v20', 'KAVAN', 'KAVAN V20/V20 Pro', ['V20', 'V20PRO'],
+        [...X20_SWITCHES, ...FS6], X20_POTS),
+]);
+
+// A row of ETHOS_RADIOS: shown, nothing loaded, saved or written for it
+export function isEthosRadio(id) {
+    return ETHOS_RADIOS.some((r) => r.id === id);
+}
+
 // Rows of the pilot's own radios (customRadios.js registerCustomRadios()): { id, maker: '', label, template (= id),
 // family, color, variants (the board of its radio.yml, or none), switches: [], pots: [], custom: true }. They are no
 // part of RADIOS (the EdgeTX targets above) but are found by id like its rows.
 let customRows = Object.freeze([]);
 
-// Rows of RADIOS without a template of their own for which rowTemplates.js registerRowTemplates() made one: its id is
-// the row's id. The column template of RADIOS stays null for them (it names the hand-made templates only).
+// Rows of RADIOS and ETHOS_RADIOS without a template of their own for which rowTemplates.js registerRowTemplates() made
+// one: its id is the row's id. The column template of RADIOS stays null for them (it names the hand-made templates only).
 let generatedIds = new Set();
 
 export function setGeneratedTemplateIds(ids) {
@@ -176,7 +225,7 @@ export function setCustomRadioRows(rows) {
 }
 
 export function radioById(id) {
-    return RADIOS.find((r) => r.id === id) || customRows.find((r) => r.id === id) || null;
+    return RADIOS.find((r) => r.id === id) || ETHOS_RADIOS.find((r) => r.id === id) || customRows.find((r) => r.id === id) || null;
 }
 
 // Row of a board as RADIO/radio.yml names it (case-insensitive, surrounding blanks ignored), or

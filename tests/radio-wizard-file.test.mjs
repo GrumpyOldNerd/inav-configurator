@@ -352,7 +352,7 @@ describe('Save Model in the tab', () => {
             radioWizardNotice: async (title, what) => { h.notices.push(what); },
             radioWizardAsk: async (what) => { h.asks.push(what.intro); return answer; },
             setRadioWizardAssignment: (s) => { h.set = s; }, GUI: { log: (line) => h.logs.push(line) },
-            ...placesScope(positions), radioWizardTemplateId: () => templateId,
+            ...placesScope(positions), radioWizardTemplateId: () => templateId, radioWizardEthosShown: () => false,
         };
         await evaluate([source('radioWizardMovablePositions'), source('radioWizardCancelOr'), source('saveRadioWizardCustom')], scope, 'saveRadioWizardCustom')('Save Model');
         return h;
@@ -435,7 +435,7 @@ describe('Load Model from File in the tab', () => {
             setRadioWizardLink: (v) => { h.link = v; }, $: () => ({ val: () => {} }),
             setRadioWizardAssignment: (s) => { h.set = s; }, GUI: { log: (line) => h.logs.push(line) },
             filePositionsDiffer, ...placesScope(positions),
-            saveRadioWizardPositions: (next) => { h.positions = next; },
+            saveRadioWizardPositions: (next) => { h.positions = next; }, radioWizardEthosShown: () => false,
         };
         await evaluate([source('radioWizardMovablePositions'), source('radioWizardCancelOr'), source('radioWizardAskDiscard'), source('loadRadioWizardFromFile')], scope, 'loadRadioWizardFromFile')('Load Model from File');
         return h;
@@ -551,7 +551,7 @@ describe('Load Model from File in the tab: the places', () => {
             setRadioWizardRadios: () => {}, fillRadioWizardTransmitters: () => {}, setRadioWizardLink: () => {}, $: () => ({ val: () => {} }),
             setRadioWizardAssignment: (s) => { h.set = s; }, GUI: { log: () => {} },
             filePositionsDiffer, ...placesScope(positions),
-            saveRadioWizardPositions: (next) => { h.positions = next; },
+            saveRadioWizardPositions: (next) => { h.positions = next; }, radioWizardEthosShown: () => false,
         };
         await evaluate([source('radioWizardMovablePositions'), source('radioWizardCancelOr'), source('radioWizardAskDiscard'), source('loadRadioWizardFromFile')], scope, 'loadRadioWizardFromFile')('Load Model from File');
         return h;

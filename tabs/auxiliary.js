@@ -28,7 +28,7 @@ import {
     planOsdLayouts, OSD_NONE, OSD_SCREENS, decodeOsdLayoutCounts, decodeOsdLayout,
     DEFAULT_RADIO_ID, CUSTOM_RADIO_STORE_KEY, CUSTOM_RADIO_DRAFT_STORE_KEY, isCustomRadio, normalizeCustomRadios, registerCustomRadios,
     customRadioStoreValue, transcribeRows, registerRowTemplates, templateWithoutPresets, moveRadioElement, PRESETS,
-    FIRST_AUX_CHANNEL,
+    FIRST_AUX_CHANNEL, ETHOS_RADIOS, isEthosRadio,
 } from './../js/radioSetup/index.js';
 import {
     AVATAR_POSITIONS_STORE_KEY, normalizeAvatarPositions, positionsOf, setElementPlace, movablePositions, withMovablePositions,
@@ -891,6 +891,13 @@ function radioWizardTemplateId() {
     return radioWizardState ? radioTemplateId(radioWizardState.transmitter) : null;
 }
 
+// An Ethos row (js/radioSetup/radios.js ETHOS_RADIOS) is chosen: avatar, switch table and Model dropdown are shown, but
+// nothing is loaded, saved or written; its buttons are locked (renderRadioWizard()) and each of their actions refuses
+// it as well.
+function radioWizardEthosShown() {
+    return Boolean(radioWizardState) && isEthosRadio(radioWizardState.transmitter);
+}
+
 // Fold-out parts (js/radioWizard.js RADIO_WIZARD_EXPANDABLE): toggle arrow as in the API reference
 // of the JavaScript Programming tab (tabs/javascript_programming.html, .js "API Reference toggle"),
 // the switch table hidden while the transmitter has no template. animate: slide as that toggle does.
@@ -1046,24 +1053,29 @@ function radioWizardNoPresetOnCustom() {
     }
 }
 
-// The Transmitter dropdown: the list of radios.js, then the group of the pilot's own radios by name with "New custom
-// radio..." at the end. The saved radio being edited with changes carries "(unsaved changes)". Filled again only when
-// the list changed, so it does not close while it is open.
+// The Transmitter dropdown: the list of radios.js, the group of its Ethos rows (work in progress), then the group of the
+// pilot's own radios by name with "New custom radio..." at the end. The saved radio being edited with changes carries
+// "(unsaved changes)". Filled again only when the list changed, so it does not close while it is open.
 function fillRadioWizardTransmitters() {
     const edit = radioWizardRadioEditor ? radioWizardRadioEditor.edit() : null;
     const changed = edit && edit.savedId && draftUnsaved(edit, radioWizardRadios) ? edit.savedId : null;
     const listed = RADIOS.map(function (tx) { return [tx.id, tx.label]; });
+    const ethos = ETHOS_RADIOS.map(function (tx) { return [tx.id, tx.label]; });
     const own = radioWizardRadios.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }); })
         .map(function (radio) {
             return [radio.id, radio.id === changed ? radioWizardPlainMessage('auxiliaryRadioWizardCustomChanged', [radio.name]) : radio.name];
         })
         .concat([[NEW_RADIO_VALUE, radioWizardPlainMessage('auxiliaryRadioWizardRadioNew')]]);
     const $transmitter = $('#radio-wizard-transmitter');
-    const options = JSON.stringify([listed, own]);
+    const options = JSON.stringify([listed, ethos, own]);
     if ($transmitter.data('options') !== options) {
         $transmitter.empty().data('options', options);
         listed.forEach(function ([value, label]) {
             $transmitter.append($('<option>').val(value).text(label));
+        });
+        const $ethos = $('<optgroup>').attr('label', i18n.getMessage('auxiliaryRadioWizardEthosGroup')).appendTo($transmitter);
+        ethos.forEach(function ([value, label]) {
+            $ethos.append($('<option>').val(value).text(label));
         });
         const $group = $('<optgroup>').attr('label', i18n.getMessage('auxiliaryRadioWizardRadioGroup')).appendTo($transmitter);
         own.forEach(function ([value, label]) {
@@ -1193,9 +1205,9 @@ function initRadioWizardRadios() {
 }
 
 // The table to set up a radio of the pilot's own without radio.yml by hand (transcribeRows()), in the columns of the
-// switch table; hidden for every other radio.
+// switch table; hidden for every other radio, also for an Ethos row (no model file either, but nothing to apply).
 function renderRadioWizardTranscribe(computed) {
-    const rows = computed && computed.edgetx.noFile ? transcribeRows(TEMPLATES[radioWizardTemplateId()], computed.view) : null;
+    const rows = computed && computed.edgetx.noFile && !radioWizardEthosShown() ? transcribeRows(TEMPLATES[radioWizardTemplateId()], computed.view) : null;
     $('.tab-auxiliary .radio-wizard-transcribe').toggle(rows !== null);
     const $body = $('.tab-auxiliary .radio-wizard-transcribe tbody').empty();
     if (!rows) {
@@ -1704,7 +1716,8 @@ function radioWizardCompute(cardFiles) {
         return {
             view: view,
             edgetx: checked.edgetx,
-            plan: plan,
+            // An Ethos row: nothing goes to the FC (Apply and its check before the write, unchanged(), read plan.ok)
+            plan: radioWizardEthosShown() ? { ...plan, ok: false } : plan,
             adjust: adjust,
             osd: osd,
             fcFindings: modelFindings.filter(function (f) { return !RADIO_WIZARD_FILE_FINDINGS.includes(f.code); }).concat(servoFindings, plan.findings, adjust.findings, osd ? osd.findings : []),
@@ -1803,11 +1816,16 @@ function renderRadioWizard() {
     const lock = function (button, locked) {
         $('.tab-auxiliary ' + button).toggleClass('disabled', locked).attr('aria-disabled', String(locked));
     };
-    lock('.radio-wizard-apply-fc', !computed || !computed.plan.ok || !computed.adjust.ok);
-    lock('.radio-wizard-apply-radio', !computed || !computed.edgetx.ok);
-    lock('.radio-wizard-load', !computed);
+    // An Ethos row: all five buttons of the model row shown and locked, with the note why
+    const ethos = radioWizardEthosShown();
+    $('.tab-auxiliary .radio-wizard-ethos').toggle(ethos);
+    lock('.radio-wizard-apply-fc', ethos || !computed || !computed.plan.ok || !computed.adjust.ok);
+    lock('.radio-wizard-apply-radio', ethos || !computed || !computed.edgetx.ok);
+    lock('.radio-wizard-load', ethos || !computed);
+    lock('.radio-wizard-load-file', ethos);
+    lock('.radio-wizard-custom-save', ethos);
     // A radio of the pilot's own without radio.yml: no file to load or write, the table to set it up by hand instead
-    $('.tab-auxiliary .radio-wizard-sd').toggle(typeof window.electronAPI.radioSdInspect === 'function' && !(computed && computed.edgetx.noFile));
+    $('.tab-auxiliary .radio-wizard-sd').toggle(typeof window.electronAPI.radioSdInspect === 'function' && (ethos || !(computed && computed.edgetx.noFile)));
     $('.tab-auxiliary .radio-wizard-radio-edit').toggle(isCustomRadio(radioWizardState.transmitter));
     // The mode "Edit Physical Switch Positions" ends where there is nothing to move (its buttons: drawRadioWizardAvatar())
     const templateId = radioWizardTemplateId();
@@ -1906,6 +1924,9 @@ async function chooseRadioWizardModel(value) {
 // the save dialog, a model changed while it was open or a file that cannot be written: nothing is saved. Nothing
 // goes to the radio.
 async function saveRadioWizardCustom(title) {
+    if (radioWizardEthosShown()) {
+        return;
+    }
     const name = function () {
         return customNameText(radioWizardAssignment());
     };
@@ -1949,6 +1970,9 @@ async function saveRadioWizardCustom(title) {
         radios: radioWizardRadios, videoSystem: video, linkChannels: radioWizardLink.channels, version: window.electronAPI.appGetVersion(),
         positions: radioWizardMovablePositions(radioWizardTemplateId()),
     });
+    if (!data) {
+        return;
+    }
     const written = await writeModelFile(window.electronAPI, {
         name: plan.name,
         text: serializeModelFile(data),
@@ -1977,7 +2001,7 @@ async function saveRadioWizardCustom(title) {
 // made on. A radio of the pilot's own that is not here is added on Yes; changes that would be lost go only on Yes.
 // Changes only the wizard (and the link channels of this FC); nothing goes to the FC or the radio.
 async function loadRadioWizardFromFile(title) {
-    if (radioWizardRadioEditor && radioWizardRadioEditor.isOpen()) {
+    if ((radioWizardRadioEditor && radioWizardRadioEditor.isOpen()) || radioWizardEthosShown()) {
         return;
     }
     const read = await readModelFile(window.electronAPI, {
@@ -2562,7 +2586,7 @@ function setRadioWizardSliders(ranges) {
 // tab's own save, with a preset then the video system and the reboot it needs (steps and every way they
 // can end: js/radioWizardApply.js).
 async function applyRadioWizardToFc(title) {
-    const computed = radioWizardCompute();
+    const computed = radioWizardEthosShown() ? null : radioWizardCompute();
     if (!computed || !computed.plan.ok || (computed.adjust && !computed.adjust.ok)) {
         return;
     }
@@ -2915,7 +2939,8 @@ async function askRadioWizardCard(title, templateId) {
 
 // The model for this card and whether it may be written; null once the tab is left.
 function radioWizardCardPlan(info) {
-    const computed = radioWizardShown ? radioWizardCompute(info.ok ? info.modelFiles : []) : null;
+    // An Ethos row has no model to write (radioWizardEthosShown())
+    const computed = radioWizardShown && !radioWizardEthosShown() ? radioWizardCompute(info.ok ? info.modelFiles : []) : null;
     if (!computed) {
         return null;
     }
@@ -2943,6 +2968,9 @@ function radioWizardSdMismatchText(compare) {
 // "Apply Settings to Radio": connect -> confirmation (target, backup folder, list file, differences) ->
 // backup and write with read-back (runCardWrite() in js/radioWizardCard.js) -> how to select the model.
 async function applyRadioWizardToRadio(title) {
+    if (radioWizardEthosShown()) {
+        return;
+    }
     const root = await askRadioWizardCard(title, radioWizardTemplateId());
     if (!root) {
         return;
@@ -3183,6 +3211,9 @@ function writeRadioWizardOsd(plan, written, planned) {
 // switch moves which channel, the FC's stored ranges which mode that is (js/radioWizardLoad.js). Changes
 // only the wizard; nothing goes to the FC or the card.
 async function loadRadioWizardFromRadio(title) {
+    if (radioWizardEthosShown()) {
+        return;
+    }
     const root = await askRadioWizardCard(title, null);
     if (!root) {
         return;

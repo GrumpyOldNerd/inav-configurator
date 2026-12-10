@@ -12,7 +12,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { RADIOS, radioById, TEMPLATES } from '../js/radioSetup/index.js';
+import { RADIOS, ETHOS_RADIOS, radioById, TEMPLATES } from '../js/radioSetup/index.js';
 import { RADIO_DRAWINGS, radioDrawing } from '../js/radioSetup/drawings/index.js';
 import { buildAvatarModel, buildRadioAvatarModel, avatarLiveState } from '../js/radioAvatar.js';
 import { renderAvatarSvg, avatarGeometry, SHAPE_ROLES } from '../js/radioAvatarSvg.js';
@@ -27,13 +27,16 @@ const fileOf = (id) => `${id.replace(/\+/g, '_')}.js`;
 const count = (text, needle) => text.split(needle).length - 1;
 const has = (findings, pattern) => assert.ok(findings.some((f) => pattern.test(f)), `${pattern} not in ${JSON.stringify(findings)}`);
 
+// Every row of the Transmitter dropdown: the EdgeTX rows, then the Ethos rows (shown as work in progress)
+const ROWS = RADIOS.concat(ETHOS_RADIOS);
+
 describe('index of the drawings', () => {
     test('one file and one entry per row of the dropdown', () => {
-        assert.deepEqual(Object.keys(RADIO_DRAWINGS), RADIOS.map((r) => r.id));
-        assert.deepEqual(readdirSync(DIR).sort(), RADIOS.map((r) => fileOf(r.id)).concat('index.js').sort());
+        assert.deepEqual(Object.keys(RADIO_DRAWINGS), ROWS.map((r) => r.id));
+        assert.deepEqual(readdirSync(DIR).sort(), ROWS.map((r) => fileOf(r.id)).concat('index.js').sort());
         // Each entry is its own file, not a neighbour's.
         const index = readFileSync(new URL('index.js', DIR), 'utf8');
-        RADIOS.forEach((r) => {
+        ROWS.forEach((r) => {
             const name = `r_${r.id.replace(/\+/g, '_')}`;
             assert.ok(index.includes(`import ${name} from './${fileOf(r.id)}';`), r.id);
             assert.match(index, new RegExp(`'?${r.id.replace(/\+/g, '\\+')}'?: ${name},`), r.id);
@@ -48,7 +51,7 @@ describe('index of the drawings', () => {
     });
 
     test('files are data only: no import, no code, no markup', () => {
-        RADIOS.forEach((r) => {
+        ROWS.forEach((r) => {
             const text = readFileSync(new URL(fileOf(r.id), DIR), 'utf8');
             assert.doesNotMatch(text, /\bimport\b|=>|\bfunction\b|\brequire\b|data:|<svg|<path/, r.id);
             assert.equal(count(text, 'export '), 1, r.id);
@@ -57,7 +60,7 @@ describe('index of the drawings', () => {
 });
 
 describe('every drawing', () => {
-    RADIOS.filter((r) => RADIO_DRAWINGS[r.id]).forEach((row) => {
+    ROWS.filter((r) => RADIO_DRAWINGS[r.id]).forEach((row) => {
         test(`${row.id}: data complete, nothing overlaps, no text but element names`, () => {
             assert.deepEqual(auditAvatar(row).findings, []);
         });

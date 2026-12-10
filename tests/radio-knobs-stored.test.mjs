@@ -221,6 +221,7 @@ describe('tab: what the wizard and Save say about the FC', () => {
                 radioWizardVideo: null, radioWizardVideoWriter: { isBusy: () => false }, glider: { busy: false }, isArmed: () => false, runFcApply, modeRangesChanged: () => false,
                 radioWizardSliderRanges: () => [], gliderChanged: () => false, radioWizardFindingTexts: () => [], radioWizardPlainMessage: (key) => key,
                 radioWizardAsk: async (o) => { shown = o.notes; return null; }, MSPCodes: {}, MSP: { blockedWriteSource: () => false },
+                radioWizardEthosShown: () => false,
             }, ['radioWizardWriteBlocked', 'radioWizardCancelOr', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation', 'finishRadioWizardFcApply'])();
             return shown;
         };

@@ -2589,6 +2589,9 @@
     "auxiliaryRadioWizardNoTemplate": {
         "message": "No template for this transmitter yet."
     },
+    "auxiliaryRadioWizardEthos": {
+        "message": "Ethos support is work in progress: the radio is shown, models cannot be loaded or saved yet."
+    },
     "auxiliaryRadioWizardModel": {
         "message": "Model"
     },
@@ -2679,6 +2682,9 @@
     "auxiliaryRadioWizardModelFile_UNKNOWN_TRANSMITTER": {
         "message": "The model file was made for a transmitter this configurator does not know ($1)."
     },
+    "auxiliaryRadioWizardModelFile_ETHOS": {
+        "message": "The model file names an Ethos radio ($1). Ethos models cannot be loaded yet."
+    },
     "auxiliaryRadioWizardModelFile_NO_PRESETS": {
         "message": "The model file uses a preset on a radio of your own; such radios have no presets."
     },
@@ -2693,6 +2699,9 @@
     },
     "auxiliaryRadioWizardRadioGroup": {
         "message": "Custom radios"
+    },
+    "auxiliaryRadioWizardEthosGroup": {
+        "message": "Ethos (work in progress)"
     },
     "auxiliaryRadioWizardRadioNew": {
         "message": "New custom radio…"

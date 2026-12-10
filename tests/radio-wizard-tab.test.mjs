@@ -85,7 +85,7 @@ function fcTab({ video = 0, displayPort = false, types = VIDEO_TYPES, blocked = 
             setSetting: async (_, value) => { sent.push(`video ${types[value]}`); fc.video = value; return true; },
         },
         radioWizardShown: true, showRadioWizardVideo: () => {}, radioWizardPlainMessage: text, modeRangesChanged: () => false, radioWizardSliderRanges: () => [],
-        gliderChanged: () => glider, glider: { busy: false }, radioWizardCompute: () => ({ plan: { ok: true, ranges: [] }, preset: 'flightNav', outdated: false, fcFindings: [] }),
+        radioWizardEthosShown: () => false, gliderChanged: () => glider, glider: { busy: false }, radioWizardCompute: () => ({ plan: { ok: true, ranges: [] }, preset: 'flightNav', outdated: false, fcFindings: [] }),
         radioWizardTab: { knownIds: [], saveModes: (done) => { sent.push('modes'); done({ status: 'saved' }); } },
         radioWizardProgress: () => ({ close() {} }), setRadioWizardSliders: () => {}, radioWizardFindingTexts: () => [],
         radioWizardAsk: async (o) => { seen.push({ rows: o.rows.map((r) => r[1]), findings: o.findings }); return true; },
@@ -236,7 +236,7 @@ describe('the OSD layouts ALT 1-3 of a preset', () => {
                 setSetting: async (_, value) => { sent.push(`video ${VIDEO_TYPES[value]}`); fc.video = value; return true; },
             },
             radioWizardShown: true, showRadioWizardVideo: () => {}, radioWizardPlainMessage: text, i18n: { getMessage: text }, modeRangesChanged: () => false,
-            radioWizardSliderRanges: () => [], gliderChanged: () => false, glider: { busy: false }, renderRadioWizard: () => {},
+            radioWizardSliderRanges: () => [], gliderChanged: () => false, glider: { busy: false }, renderRadioWizard: () => {}, radioWizardEthosShown: () => false,
             IDS: ids, ADJUST: adjust, adjustmentName: () => 'ROLL FF', FIRST_AUX_CHANNEL: 5,
             writeRadioWizardAdjustments: async () => { sent.push('adjust'); return { status: 'saved', reason: null }; },
             planOsdLayouts, OSD_NONE, OSD_SCREENS, decodeOsdLayoutCounts, decodeOsdLayout, encodeLayoutItem, writeOsdLayouts,
@@ -354,7 +354,7 @@ describe('what the dialogs and the locks say about the model', () => {
             radioWizardPlainMessage: text, i18n: { getMessage: text }, planAdjustments, radioWizardArming: arming, radioWizardAdjustments: adjustments,
             planOsdLayouts, radioWizardOsd: osd, radioWizardVideo: video,
             // the core proposal of the FC's platform: no FC here, the fixed-wing proposal
-            CONFIGURATOR: { connectionValid: false }, PROFILES, platformProfile, wizardPlatform,
+            CONFIGURATOR: { connectionValid: false }, PROFILES, platformProfile, wizardPlatform, radioWizardEthosShown: () => false,
         },
         '(() => { const c = radioWizardCompute(); return { ...c, texts: radioWizardFindingTexts(c.radioFindings, false), errors: radioWizardFindingTexts(c.radioFindings, true) }; })()');
     const codes = (findings) => [...new Set(findings.map((f) => f.code))].sort();

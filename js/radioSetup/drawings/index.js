@@ -1,6 +1,6 @@
 'use strict';
 
-// Avatar drawings of the transmitters in the dropdown (radios.js), one file per row: its id with
+// Avatar drawings of the transmitters in the dropdown (radios.js RADIOS and ETHOS_RADIOS), one file per row: its id with
 // '+' written as '_'. Pure data in units of 1 % of the housing width, drawn by js/radioAvatarSvg.js.
 // null = not drawn yet. Own simplified line drawings, no logos, lettering or brand ornaments.
 //
@@ -77,6 +77,15 @@ import r_tx15 from './tx15.js';
 import r_tx16s from './tx16s.js';
 import r_tx16smk3 from './tx16smk3.js';
 import r_zorro from './zorro.js';
+import r_x18 from './x18.js';
+import r_x20pro from './x20pro.js';
+import r_x20 from './x20.js';
+import r_x20r from './x20r.js';
+import r_xe from './xe.js';
+import r_twxlite from './twxlite.js';
+import r_x14 from './x14.js';
+import r_kavan_v15 from './kavan_v15.js';
+import r_kavan_v20 from './kavan_v20.js';
 import { deepFreeze } from '../util.js';
 
 export const RADIO_DRAWINGS = deepFreeze({
@@ -125,6 +134,16 @@ export const RADIO_DRAWINGS = deepFreeze({
     tx16s: r_tx16s,
     tx16smk3: r_tx16smk3,
     zorro: r_zorro,
+    // the Ethos rows (radios.js ETHOS_RADIOS)
+    x18: r_x18,
+    x20pro: r_x20pro,
+    x20: r_x20,
+    x20r: r_x20r,
+    xe: r_xe,
+    twxlite: r_twxlite,
+    x14: r_x14,
+    kavan_v15: r_kavan_v15,
+    kavan_v20: r_kavan_v20,
 });
 
 // Drawing of a row of the dropdown, null for an unknown row or one that is not drawn yet.

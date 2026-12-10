@@ -28,11 +28,13 @@
 //              stabilisation gets no template (rowTemplateProblems()). Without a latching switch left for RTH it gets
 //              one all the same: core.RTH null, no RTH proposed, validate.js NO_RTH warns (RTH is only a warning;
 //              e.g. Jumper T-Pro: SA ARM, SB stabilisation, SC / SD are push buttons).
+// The Ethos rows (radios.js ETHOS_RADIOS) get such a template as well (ethosTemplate()), for the avatar, the switch table
+// and the Model dropdown, but edgetx null: no model file, no board, no SD card (customRadios.js noModelFile).
 
 import { TEMPLATES } from './templates.js';
 import { PROFILES } from './profiles.js';
 import { TEMPLATE_RADIO_BOARDS } from './radioSd.js';
-import { RADIOS, setGeneratedTemplateIds } from './radios.js';
+import { RADIOS, ETHOS_RADIOS, setGeneratedTemplateIds } from './radios.js';
 import { customRadioTemplate, customRadioProfile, coreProblems, boardSchema, elementNameProblem, normalizeElements } from './customRadios.js';
 import { radioDrawing } from './drawings/index.js';
 import { deepFreeze } from './util.js';
@@ -108,8 +110,19 @@ export function rowTemplateProblems(id) {
 // ROW_PLACES because the drawing has no place for them, and shownButtons: the EdgeTX names of its function buttons,
 // drawn but not assignable), or null when it gets none.
 export function rowTemplate(row, drawing = radioDrawing(row.id)) {
-    if (!row || row.template || !row.variants.length) return null;
-    const entry = rowEntry(row, drawing);
+    if (!row || row.template || !row.variants.length || row.system === 'ethos') return null;
+    return generatedTemplate(row, rowEntry(row, drawing), drawing, {}, 'EdgeTX hw_defs, see there');
+}
+
+// Template of an Ethos row (radios.js ETHOS_RADIOS) as rowTemplate() makes it, but without a model file (edgetx null:
+// noModelFile, the wizard reads and writes no Ethos model yet) and with ethos: true; null for any other row.
+export function ethosTemplate(row, drawing = radioDrawing(row.id)) {
+    if (!row || row.system !== 'ethos') return null;
+    const entry = { id: row.id, name: row.label, elements: rowElements(row, drawing), core: {}, edgetx: null };
+    return generatedTemplate(row, entry, drawing, { ethos: true }, 'Ethos, see there');
+}
+
+function generatedTemplate(row, entry, drawing, extra, inventorySource) {
     if (rowCoreProblems(entry.elements).length) return null;
     const base = customRadioTemplate(entry);
     const placed = (name) => {
@@ -119,11 +132,12 @@ export function rowTemplate(row, drawing = radioDrawing(row.id)) {
     return deepFreeze({
         ...base,
         generated: true,
+        ...extra,
         rowPlaced: entry.elements.map((e) => e.name).filter((name) => !placed(name)),
         // drawn where the drawing has them, never assigned (see above)
         shownButtons: rowFunctionButtons(row),
         sources: {
-            inventory: `The row ${row.id} of radios.js (EdgeTX hw_defs, see there); function buttons only drawn`,
+            inventory: `The row ${row.id} of radios.js (${inventorySource}); function buttons only drawn`,
             layout: drawing ? 'The drawing of the row; elements without a place there in rows' : 'In rows, for the pilot to place',
         },
     });
@@ -133,19 +147,20 @@ export function rowTemplate(row, drawing = radioDrawing(row.id)) {
 
 let registered = [];
 
-// Makes the templates of every row without one: TEMPLATES, PROFILES, TEMPLATE_RADIO_BOARDS (all variant boards) and
-// radios.js radioTemplateId(). Those registered before are removed first. Call before customRadios.js
-// registerCustomRadios() and before the stores of the wizard are read (they keep only what belongs to a template).
-// Returns the ids registered.
+// Makes the templates of every row without one, the EdgeTX rows (RADIOS) first, then the Ethos rows (ETHOS_RADIOS,
+// ethosTemplate()): TEMPLATES, PROFILES, TEMPLATE_RADIO_BOARDS (all variant boards; none for an Ethos row, so the SD
+// card check accepts no card for it) and radios.js radioTemplateId(). Those registered before are removed first. Call
+// before customRadios.js registerCustomRadios() and before the stores of the wizard are read (they keep only what
+// belongs to a template). Returns the ids registered.
 export function registerRowTemplates() {
     unregisterRowTemplates();
-    RADIOS.forEach((row) => {
+    RADIOS.concat(ETHOS_RADIOS).forEach((row) => {
         if (row.template || TEMPLATES[row.id]) return;
-        const template = rowTemplate(row);
+        const template = row.system === 'ethos' ? ethosTemplate(row) : rowTemplate(row);
         if (!template) return;
         TEMPLATES[row.id] = template;
         PROFILES[row.id] = customRadioProfile({ elements: rowElements(row), core: {} });
-        TEMPLATE_RADIO_BOARDS[row.id] = Object.freeze(row.variants.map((v) => v.board));
+        if (row.variants.length) TEMPLATE_RADIO_BOARDS[row.id] = Object.freeze(row.variants.map((v) => v.board));
         registered.push(row.id);
     });
     setGeneratedTemplateIds(registered);
