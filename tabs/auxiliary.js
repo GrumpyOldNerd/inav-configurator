@@ -242,6 +242,13 @@ auxiliaryTab.initialize = function (callback) {
         let modeSelectionRange = "";
 
         for (var modeIndex = 0; modeIndex < LOCAL_AUX_CONFIG.length; modeIndex++) {
+            var modeId = LOCAL_AUX_CONFIG_IDS[modeIndex];
+            var vtolSwitchHere = LOCAL_AUX_CONFIG[modeIndex] === "MIXER PROFILE 2" && vtolSwitch.shows();
+            var hiddenMode = vtolSwitch.hidesMode(modeId);
+            if (hiddenMode && !vtolSwitchHere) {
+                continue;
+            }
+
             // Get current mode category
             for (modeSelectionRange in modeSections) {
                 if (modeSections[modeSelectionRange].indexOf(LOCAL_AUX_CONFIG[modeIndex]) != -1) {
@@ -256,7 +263,13 @@ auxiliaryTab.initialize = function (callback) {
                 modeTableBodyElement.append(newSection);
             }
 
-            var modeId = LOCAL_AUX_CONFIG_IDS[modeIndex];
+            if (vtolSwitchHere) {
+                vtolSwitch.render(modeTableBodyElement);
+            }
+            if (hiddenMode) {
+                continue;
+            }
+
             var newMode = createMode(modeIndex, modeId);
             modeTableBodyElement.append(newMode);
 
@@ -274,10 +287,6 @@ auxiliaryTab.initialize = function (callback) {
                 }
 
                 addRangeToMode(newMode, modeRange.auxChannelIndex, range)
-            }
-
-            if (LOCAL_AUX_CONFIG[modeIndex] === "MIXER PROFILE 2") {
-                vtolSwitch.render(newMode);
             }
 
         }

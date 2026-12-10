@@ -15,8 +15,9 @@ import FC from './../js/fc';
 import GUI from './../js/gui';
 import i18n from './../js/localization';
 import interval from './../js/intervals';
+import { mixer } from './../js/model';
 import { SW_LIMITS } from './../js/servoWizardGenerator.js';
-import { VTOL_BOX, VTOL_SWITCH_DEFAULTS, vtolModeRanges, sameRange, sameSwitch, readVtolSwitch, applyVtolSwitch, differs } from './../js/vtolSwitch.js';
+import { VTOL_BOX, VTOL_SWITCH_DEFAULTS, vtolModeRanges, isUsedRange, changesProfile, sameRange, sameSwitch, readVtolSwitch, applyVtolSwitch, differs } from './../js/vtolSwitch.js';
 import { LC_COUNT } from './../js/servoWizardLcOwners.js';
 import servoWizard, { mspCall, loadLogicConditions, readLogicConditionsPlain, writeLogicConditionSlots } from './servoWizard.js';
 
@@ -37,6 +38,17 @@ let saving = false;
 
 // The firmware has this mode only with a second mixer profile (fc_msp_box.c)
 const hasHoverProfile = () => FC.AUX_CONFIG_IDS.includes(VTOL_BOX.MIXER_PROFILE_2);
+
+// A VTOL: its switch on the FC, the hover profile active, or a VTOL preset in the active profile.
+// The preset belongs to the mixer profile: a VTOL hovering at connect reports its multirotor preset.
+// Valid after load(); the radio wizard asks this without shows().
+const isVtolAircraft = () => hasHoverProfile()
+    && (!!current || FC.CONFIG.mixer_profile === 1 || !!mixer.getById(FC.MIXER_CONFIG.appliedMixerPreset)?.vtol);
+
+const owns = (range) => !!current && vtolModeRanges(current).some((own) => sameRange(own, range));
+
+// The plain profile modes have no row: a VTOL gets the switch. A mode the FC uses keeps its row.
+const hidesMode = (id) => changesProfile({ id }) && !FC.MODE_RANGES.some((r) => r.id === id && isUsedRange(r) && !owns(r));
 
 const $boxes = () => $('.tab-auxiliary .vtol-switch');
 const modeOn = (name) => FC.AUX_CONFIG.includes(name) && FC.isModeEnabled(name);
@@ -173,6 +185,30 @@ async function write(wanted, others) {
     }
 }
 
+// Saves others (the ranges of all other modes, without those of owns()) with the switch: the one
+// in the boxes, or wanted ({ channel from 1, low, high } or null) from a wizard, against what the
+// FC holds now. Resolves to null when saved, else to the text of the problem.
+async function save(others, ...given) {
+    const wanted = given.length ? given[0] : wantedSwitch();
+    if (wanted && !(wanted.channel >= SW_LIMITS.RC_CHANNEL_MIN)) return i18n.getMessage('auxiliaryVtolProblem_NO_CHANNEL');
+    saving = true;
+    GUI.connect_lock = true; // no tab change, no disconnect
+    try {
+        if (given.length) {
+            conditions = await readConditions();
+            current = readVtolSwitch(conditions, await readRanges());
+        }
+        await write(wanted, others);
+        return null;
+    } catch (e) {
+        console.error(e);
+        return [i18n.getMessage(e.restoreFailed ? 'auxiliaryVtolRestoreFailed' : 'auxiliaryVtolNotSaved'), reasonText(e)].join('\n\n');
+    } finally {
+        GUI.connect_lock = false;
+        saving = false;
+    }
+}
+
 // Texts of the problems applyVtolSwitch() refuses with
 function problemTexts(problems) {
     const params = ({ needed, free, id }) => [needed ?? FC.AUX_CONFIG[FC.AUX_CONFIG_IDS.indexOf(id)] ?? '', free ?? ''];
@@ -194,6 +230,7 @@ const vtolSwitch = {
         conditions = [];
         if (!hasHoverProfile()) return;
         try {
+            await mspCall(MSPCodes.MSP2_INAV_MIXER); // the preset of the active profile, not the one another tab read
             conditions = await readConditions();
             current = readVtolSwitch(conditions, FC.MODE_RANGES);
         } catch (e) {
@@ -201,11 +238,12 @@ const vtolSwitch = {
         }
     },
 
-    // The boxes, before the row of MIXER PROFILE 2
-    render($before) {
-        if (!conditions.length) return;
+    shows: () => conditions.length > 0 && isVtolAircraft(),
+
+    // The boxes, at the end of $body
+    render($body) {
         BOXES.forEach(({ key }) => {
-            const $box = $('#tab-auxiliary-templates .mode').clone().addClass('vtol-switch').insertBefore($before);
+            const $box = $('#tab-auxiliary-templates .mode').clone().addClass('vtol-switch').appendTo($body);
             $box.find('.name').text(i18n.getMessage(`auxiliaryVtol_${key}`));
             $box.find('.info').attr('title', i18n.getMessage(`auxiliaryVtolHelp_${key}`));
             $box.find('a.addRange').on('click', () => addSwitch(VTOL_SWITCH_DEFAULTS, -1));
@@ -213,7 +251,8 @@ const vtolSwitch = {
         if (current) addSwitch(current, current.channel - SW_LIMITS.RC_CHANNEL_MIN);
     },
 
-    owns: (range) => !!current && vtolModeRanges(current).some((own) => sameRange(own, range)),
+    owns,
+    hidesMode,
 
     // on: what the aircraft does, inRange: what the switch asks for. Returns whether there is a switch.
     update() {
@@ -229,27 +268,10 @@ const vtolSwitch = {
         return true;
     },
 
-    // Saves others (the ranges of all other modes) with the switch. Resolves to null when saved,
-    // else to the text of the problem.
-    async save(others) {
-        const wanted = wantedSwitch();
-        if (wanted && !(wanted.channel >= SW_LIMITS.RC_CHANNEL_MIN)) return i18n.getMessage('auxiliaryVtolProblem_NO_CHANNEL');
-        saving = true;
-        GUI.connect_lock = true; // no tab change, no disconnect
-        try {
-            await write(wanted, others);
-            return null;
-        } catch (e) {
-            console.error(e);
-            return [i18n.getMessage(e.restoreFailed ? 'auxiliaryVtolRestoreFailed' : 'auxiliaryVtolNotSaved'), reasonText(e)].join('\n\n');
-        } finally {
-            GUI.connect_lock = false;
-            saving = false;
-        }
-    },
+    save,
 
     isSaving: () => saving,
 };
 
-export { hasHoverProfile, vtolSwitchIo, problemTexts, reasonText };
+export { hasHoverProfile, isVtolAircraft, vtolSwitchIo, problemTexts, reasonText };
 export default vtolSwitch;

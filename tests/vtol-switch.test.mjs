@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cut, read } from './helpers/cut.mjs';
 import { EMPTY_LOGIC_CONDITION } from '../js/servoWizardGenerator.js';
-import { VTOL_BOX as BOX, readVtolSwitch, planVtolSwitch, helperChannel, applyVtolSwitch, freeChannels, sameSwitch, differs } from '../js/vtolSwitch.js';
+import { VTOL_BOX as BOX, readVtolSwitch, planVtolSwitch, helperChannel, applyVtolSwitch, freeChannels, sameSwitch, differs, changesProfile, isUsedRange } from '../js/vtolSwitch.js';
 
 const emptyFc = () => ({ conditions: Array.from({ length: 64 }, () => ({ ...EMPTY_LOGIC_CONDITION })), ranges: [], maxRanges: 40 });
 const write = (fc, plan) => {
@@ -378,6 +378,42 @@ test('Modes tab: a save that does not change the switch reads nothing more than 
     assert.deepEqual(await save({ ...own }), ['apply', 'resume']);
     assert.deepEqual(await save({ ...own, low: 1250 }), ['rules', 'adjustments', 'apply', 'conditions', 'resume']);
     assert.deepEqual(await save(null), ['apply', 'conditions', 'resume']);
+});
+
+test('Modes tab: a wizard saves its switch against what the FC holds now, the tab the one in its boxes', async () => {
+    const boxes = { channel: 8, low: 1300, high: 1700 };
+    const save = async (...given) => {
+        const calls = [];
+        const result = await cut(read('tabs/vtolSwitch.js'), 'async function save(', {
+            wantedSwitch: () => boxes, SW_LIMITS: { RC_CHANNEL_MIN: 5 }, GUI: {}, i18n: { getMessage: (key) => key }, reasonText: () => '',
+            conditions: [], current: null, saving: false,
+            readConditions: async () => calls.push('conditions'), readRanges: async () => calls.push('ranges'), readVtolSwitch: () => null,
+            write: async (wanted, others) => calls.push(['write', wanted, others]) })(['others'], ...given);
+        return { result, calls };
+    };
+    assert.deepEqual(await save(), { result: null, calls: [['write', boxes, ['others']]] });
+    const wizard = { channel: 6, low: 1250, high: 1750 };
+    assert.deepEqual(await save(wizard), { result: null, calls: ['conditions', 'ranges', ['write', wizard, ['others']]] });
+    assert.deepEqual((await save(null)).calls.at(-1), ['write', null, ['others']]);   // removes the switch
+    assert.deepEqual(await save({ channel: NaN }), { result: 'auxiliaryVtolProblem_NO_CHANNEL', calls: [] });
+});
+
+test('Modes tab: the switch only on a VTOL, the profile modes only where the FC uses them', () => {
+    const src = read('tabs/vtolSwitch.js');
+    const vtol = (current, mixerProfile, preset, ids = [BOX.MIXER_PROFILE_2]) => cut(src, 'const isVtolAircraft', {
+        current, hasHoverProfile: () => ids.includes(BOX.MIXER_PROFILE_2), mixer: { getById: (id) => ({ 38: { vtol: 'tiltY3' }, 14: {} })[id] },
+        FC: { CONFIG: { mixer_profile: mixerProfile }, MIXER_CONFIG: { appliedMixerPreset: preset } } }, ';\n')();
+    assert.equal(vtol(null, 0, 14), false);                  // airplane on a board with two profiles
+    assert.equal(vtol(null, 0, 38), true);                   // VTOL preset in the airplane profile
+    assert.equal(vtol(null, 1, 3), true);                    // hovering at connect: the multirotor preset
+    assert.equal(vtol({ channel: 8 }, 0, 14), true);         // a switch on the FC never disappears
+    assert.equal(vtol({ channel: 8 }, 0, 38, []), false);    // one mixer profile: no such mode
+    const own = { id: BOX.MIXER_PROFILE_2, auxChannelIndex: 4, range: { start: 1300, end: 2100 } };
+    const hides = (ranges) => (id) => cut(src, 'const hidesMode', { FC: { MODE_RANGES: ranges }, owns: (r) => r === own, changesProfile, isUsedRange }, ';\n')(id);
+    const empty = { id: BOX.MIXER_TRANSITION, auxChannelIndex: 0, range: { start: 900, end: 900 } };
+    assert.deepEqual([BOX.MIXER_PROFILE_2, BOX.MIXER_TRANSITION, BOX.ANGLE].map(hides([own, empty])), [true, true, false]);
+    const byHand = { id: BOX.MIXER_TRANSITION, auxChannelIndex: 2, range: { start: 1700, end: 2100 } };
+    assert.deepEqual([BOX.MIXER_PROFILE_2, BOX.MIXER_TRANSITION].map(hides([own, byHand])), [true, false]);
 });
 
 test('logic conditions are read from the FC with their flags', async () => {
