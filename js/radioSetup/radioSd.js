@@ -128,7 +128,7 @@ function finding(level, code, text, key, params) {
 // Returns { blocked, needsConfirm, findings, mismatches: [{ sw, expected, actual, used }] }.
 //   blocked:      board unknown, not the template's or not the model's, or a used switch would send values the
 //                 model does not expect (a 3POS type where the template has two positions, a switch set to NONE)
-//                 -> no write. 6POS elements are not checked: their setup on the radio is the pilot's (owner 9.12.)
+//                 -> no write. 6POS elements are not checked: their setup on the radio is the pilot's
 //   needsConfirm: a used switch differs otherwise or is missing, or radio.yml has no switchConfig -> write only
 //                 after the pilot confirmed the listed differences
 export function compareRadioWithTemplate(template, radio, { usedSwitches = [], modelBoards = null } = {}) {

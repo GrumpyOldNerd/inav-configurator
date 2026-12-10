@@ -1,5 +1,5 @@
 /**
- * The core of the Modes & Radio Wizard is only filled in, never locked (Henrik 10.12.2026), the channel of a switch is the
+ * The core of the Modes & Radio Wizard is only filled in, never locked, the channel of a switch is the
  * pilot's to choose in a Custom model, "Reverse Switch Direction", and the wizard on a multirotor. Expected values by hand
  * from js/radioSetup/profiles.js (Horus: SF Down ARM, SA ANGLE / ACRO / MANUAL, SD Down RTH; GX12: SA + SG pressed ARM),
  * js/radioSetup/edgetxBasics.js (arm lock: L1 throttle down, L2 "!<ARM position>,L1") and inav fc_msp_box.c.
@@ -10,7 +10,7 @@ import {
     TEMPLATES, PROFILES, BOX, ACRO, generatePresetModel, platformProfile, wizardPlatform, sanitizeKnobs, channelMap,
 } from '../js/radioSetup/index.js';
 import {
-    buildWizardView, setCellOverride, normalizeWizardSetup, channelChoices, presetsOffered, sanitizeChannelPins, setChannelPin,
+    setCellOverride, normalizeWizardSetup, channelChoices, presetsOffered, sanitizeChannelPins, setChannelPin,
 } from '../js/radioWizardPanel.js';
 import { assignmentModel, presetModel } from '../js/radioWizardKnobs.js';
 import { openControl, applyControl, reverseValues, presetEditVerdict } from '../js/radioWizardEdit.js';

@@ -17,23 +17,24 @@ import CONFIGURATOR from './../js/data_storage';
 import { videoSystemChoices, needsMspDisplayPort, hasMspDisplayPort, hasLegacyDjiPort } from './../js/osdVideoSystems';
 import {
     RADIO_WIZARD_STORE_KEY, RADIO_WIZARD_EXPANDED_STORE_KEY, normalizeWizardState, normalizeWizardExpanded, modeListShown,
-    RADIO_WIZARD_MODEL_STORE_KEY, RADIO_WIZARD_MODELS, RADIO_WIZARD_MODEL_ASSIGNMENT, normalizeWizardModel, wizardModelPreset,
+    RADIO_WIZARD_MODEL_STORE_KEY, RADIO_WIZARD_MODEL_ASSIGNMENT, normalizeWizardModel, wizardModelPreset,
 } from './../js/radioWizard';
 import {
     VIDEO_SYSTEM_SETTING, isArmed, compareVideoSystem, encodeVideoSystem, videoSystemLocks, modeRangesChanged, createVideoSystemWriter,
 } from './../js/radioWizardVideo';
 import {
     TEMPLATES, PROFILES, EDGETX_BOARDS, RADIOS, ACRO, radioTemplateId, radioForBoard, normalizeKnobs, modeById, wizardPlatform, platformProfile,
-    radioModelBoard, modelBoard, modelRadioBoards, armingOf, planAdjustments, encodeAdjustmentRangeWrite, adjustmentName, MAX_ADJUSTMENT_RANGES,
+    radioModelBoard, modelBoard, modelRadioBoards, armingOf, planAdjustments, encodeAdjustmentRangeWrite, MAX_ADJUSTMENT_RANGES,
     planOsdLayouts, OSD_NONE, OSD_SCREENS, decodeOsdLayoutCounts, decodeOsdLayout,
     DEFAULT_RADIO_ID, CUSTOM_RADIO_STORE_KEY, CUSTOM_RADIO_DRAFT_STORE_KEY, isCustomRadio, normalizeCustomRadios, registerCustomRadios,
-    customRadioStoreValue, transcribeRows, registerRowTemplates, templateWithoutPresets, moveRadioElement,
+    customRadioStoreValue, transcribeRows, registerRowTemplates, templateWithoutPresets, moveRadioElement, PRESETS,
+    FIRST_AUX_CHANNEL,
 } from './../js/radioSetup/index.js';
 import {
     AVATAR_POSITIONS_STORE_KEY, normalizeAvatarPositions, positionsOf, setElementPlace, movablePositions, withMovablePositions,
-    positionEditKind, positionEditActive, togglePositionEdit,
+    positionEditKind, positionEditActive, togglePositionEdit, draggable, dragPlace,
 } from './../js/radioAvatarPositions';
-import { createAvatarDrag } from './../js/radioWizardAvatarDrag';
+import { createPointerDrag, svgPoint } from './../js/radioWizardPointerDrag';
 import { encodeLayoutItem } from './../js/osdLayouts';
 import { FLIGHT_MODES } from './../js/flightModes.js';
 import { parseRadioYaml, compareRadioWithTemplate, sdWritePlan, modelPlacement } from './../js/radioSetup/radioSd.js';
@@ -61,13 +62,13 @@ import { createRadioEditor } from './../js/radioWizardRadioEditor';
 import { runFcApply, writeAdjustmentRanges, writeOsdLayouts } from './../js/radioWizardApply';
 import { loadRadioModel, skippedParams } from './../js/radioWizardLoad';
 import { buildAvatarModel, buildRadioAvatarModel, avatarElement, createAvatarLive, LIVE_NO_SIGNAL, LIVE_OUT_OF_RANGE } from './../js/radioAvatar';
-import { renderAvatarSvg, positionSymbols, lockIcon } from './../js/radioAvatarSvg';
+import { renderAvatarSvg, positionSymbols } from './../js/radioAvatarSvg';
 import { readPerFc, writePerFc } from './../js/fcIdentity';
 import dialog from './../js/dialog';
 import { radioWizardDialog, radioWizardConfirm } from './../js/radioWizardDialog';
 import {
     SERVO_WIZARD_BUILDS_KEY, MAX_LOGIC_CONDITIONS, TRIGGER_MIN, TRIGGER_MAX, TRIGGER_STEP, CAMBER_MIN_GAP,
-    BUTTERFLY_MIN_WIDTH, FIRST_AUX_CHANNEL, rolesFromBuild, readTriggers, camberZone, butterflyActive, camberDisplay,
+    BUTTERFLY_MIN_WIDTH, rolesFromBuild, readTriggers, camberZone, butterflyActive, camberDisplay,
     validateTriggers, planTriggerWrites, sameReading, encodeLogicConditionWrite, runTriggerSave, withTimeout,
     CAMBER_BOXES, CAMBER_BOX_HANDLES, camberBoxRanges, moveCamberLimit, liveState, logicConditionRcChannels, triggerRcChannels,
 } from './../js/gliderTriggers';
@@ -627,6 +628,7 @@ auxiliaryTab.initialize = function (callback) {
             .prop("checked", !!hideUnusedModesStore)
             .trigger('change');
 
+        servoRulesRead = null;   // the servo rules are read again for this opening of the tab
         initRadioWizard({
             addRangeToMode: addRangeToMode, knownIds: LOCAL_AUX_CONFIG_IDS, auxChannelCount: auxChannelCount, modes: shownModes, saveModes: saveModes,
         });
@@ -812,7 +814,7 @@ function saveRadioWizardPositions(positions) {
 
 // What "Edit Physical Switch Positions" moves on this template (js/radioAvatarPositions.js positionEditKind()): 'own' a
 // radio of the pilot's own (into its definition), 'rows' the elements of a row's generated template its drawing has no
-// place for, null = no button (a drawing of a real radio: its places are fixed, Henrik 10.12.2026)
+// place for, null = no button (a drawing of a real radio: its places are fixed)
 function radioWizardPositionKind(templateId) {
     return templateId && TEMPLATES[templateId] ? positionEditKind(TEMPLATES[templateId]) : null;
 }
@@ -822,7 +824,7 @@ function radioWizardMovablePositions(templateId) {
     return templateId && TEMPLATES[templateId] ? movablePositions(radioWizardPositions, TEMPLATES[templateId]) : {};
 }
 
-// An element let go in the mode "Edit Physical Switch Positions" (js/radioWizardAvatarDrag.js): place { face, x, y } 0..1.
+// An element let go in the mode "Edit Physical Switch Positions" (initRadioWizard()): place { face, x, y } 0..1.
 // A radio of the pilot's own takes it into its definition (the face / x / y its editor and the model file carry), a
 // generated template's element in the rows into the positions store.
 function moveRadioWizardElement(name, place) {
@@ -851,10 +853,7 @@ async function resetRadioWizardPositions(title) {
     const answer = await radioWizardAsk({
         title: title,
         intro: radioWizardPlainMessage('auxiliaryRadioWizardPositionsResetConfirm'),
-        buttons: [
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardPositionsResetYes'), value: true, main: true },
-        ],
+        buttons: radioWizardCancelOr('reset'),
     });
     if (answer !== true || !radioWizardShown || radioWizardTemplateId() !== templateId) {
         return;
@@ -937,11 +936,23 @@ let radioWizardServoChannels = null;
 let radioWizardKnobServoChannels = null;
 let radioWizardKnobFunctions = {};
 
+// The FC's servo mixer rules, read (only read) once per opening of the tab for the radio wizard and the glider boxes;
+// done runs when they are in FC.SERVO_RULES
+let servoRulesRead = null;
+function readServoMixRules(done) {
+    if (!servoRulesRead) {
+        servoRulesRead = new Promise(function (resolve) {
+            mspHelper.loadServoMixRules(resolve);
+        });
+    }
+    servoRulesRead.then(done);
+}
+
 function loadRadioWizardServoChannels() {
     radioWizardServoChannels = null;
     radioWizardKnobServoChannels = null;
     radioWizardKnobFunctions = {};
-    mspHelper.loadServoMixRules(function () {
+    readServoMixRules(function () {
         const plain = function (rule) {
             return { used: rule.isUsed(), target: Number(rule.getTarget()), input: Number(rule.getInput()) };
         };
@@ -1114,16 +1125,11 @@ function initRadioWizardRadios() {
         $root: $('.tab-auxiliary .radio-wizard-radio-editor').empty(),
         text: radioWizardPlainMessage,
         avatarTexts: function () {
-            return {
-                title: i18n.getMessage('auxiliaryRadioWizardAvatar'),
-                free: i18n.getMessage('auxiliaryRadioWizardCellFree'),
+            return radioWizardAvatarTexts({
                 locked: i18n.getMessage('auxiliaryRadioWizardAvatarLocked'),
                 notMixed: '',
-                unverified: i18n.getMessage('auxiliaryRadioWizardAvatarUnverified'),
-                modeName: radioWizardModeName,
                 proportional: function () { return ''; },
-                unplaced: function (list) { return radioWizardPlainMessage('auxiliaryRadioWizardAvatarUnplaced', [list]); },
-            };
+            });
         },
         ask: radioWizardAsk,
         notice: radioWizardNotice,
@@ -1250,11 +1256,11 @@ function initRadioWizard(tab) {
     $('#radio-wizard-model').on('change', function () {
         chooseRadioWizardModel($(this).val());
     });
+    // While typing only the Model dropdown follows the name; it is stored when the field is left (change)
     $('#radio-wizard-custom-name').on('input', function () {
         radioWizardSetup = setCustomName(radioWizardAssignment(), $(this).val()).setup;
-        saveRadioWizardSetup();
         renderRadioWizardCustom();
-    });
+    }).on('change', saveRadioWizardSetup);
     [
         ['.radio-wizard-custom-save', saveRadioWizardCustom],
         ['.radio-wizard-load-file', loadRadioWizardFromFile],
@@ -1284,17 +1290,32 @@ function initRadioWizard(tab) {
     const controlOf = function (element) {
         return String($(element).attr('data-sw'));
     };
-    // In the mode "Edit Physical Switch Positions" every movable element is dragged to its place instead and a click opens
-    // nothing (js/radioWizardAvatarDrag.js)
+    // In the mode "Edit Physical Switch Positions" every movable element (js/radioAvatarPositions.js draggable()) is
+    // grabbed on its symbol, knob or slider (not on its callout) and let go where it belongs, on the same face or the
+    // other one; a click opens nothing
     const editingPositions = function () {
         return positionEditActive(radioWizardPositionEdit, radioWizardTemplateId());
     };
-    radioWizardAvatarDrag = createAvatarDrag({
-        $avatar: $('.tab-auxiliary .radio-wizard-avatar'),
-        model: function () { return radioWizardAvatarLive.model; },
-        moved: moveRadioWizardElement,
+    const $avatar = $('.tab-auxiliary .radio-wizard-avatar');
+    radioWizardAvatarDrag = createPointerDrag({
+        $area: $avatar,
+        selector: '.radio-avatar-switch[data-sw], .radio-avatar-analog[data-el], .radio-avatar-hit[data-sw]',
+        ns: '.radioWizardAvatarDrag',
+        start: function (target, e) {
+            const name = $(target).attr('data-sw') || $(target).attr('data-el');
+            const svg = target.closest('svg.radio-avatar-svg');
+            return svg && draggable(radioWizardAvatarLive.model, name) ? { name: name, from: svgPoint(svg, e.clientX, e.clientY) } : null;
+        },
+        end: function (info, clientX, clientY) {
+            const svg = document.elementFromPoint(clientX, clientY)?.closest('svg.radio-avatar-svg');
+            const to = svg && $avatar[0].contains(svg) ? svgPoint(svg, clientX, clientY) : null;
+            const place = to ? dragPlace(radioWizardAvatarLive.model, info.name, info.from, to) : null;
+            if (place) {
+                moveRadioWizardElement(info.name, place);
+            }
+        },
     });
-    $('.tab-auxiliary .radio-wizard-avatar')
+    $avatar
         .on('click', '.editable', function () {
             if (radioWizardAvatarDrag.consumeClick() || editingPositions()) {
                 return;
@@ -1313,7 +1334,7 @@ function initRadioWizard(tab) {
             $('.tab-auxiliary .radio-wizard-avatar .editable[data-sw="' + controlOf(this) + '"]').toggleClass('hover', e.type === 'mouseenter');
         });
 
-    // "Edit Physical Switch Positions" / "Done": the mode on and off (Henrik 10.12.2026: no lock in the dialogs). The
+    // "Edit Physical Switch Positions" / "Done": the mode on and off (no lock in the dialogs). The
     // buttons stand between the front and the shoulder drawing and are drawn with them (drawRadioWizardAvatar())
     $('.tab-auxiliary .radio-wizard-avatar').on('click', '.radio-wizard-positions-edit', function (e) {
         e.preventDefault();
@@ -1434,6 +1455,25 @@ async function radioWizardAsk(options, setUp) {
     const answer = await dialogHandle.closed;
     radioWizardTabDialog = null;
     return answer;
+}
+
+// The buttons of a question: Cancel (null) and the main button with its locale key
+function radioWizardCancelOr(key, value = true) {
+    return [
+        { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
+        { label: radioWizardPlainMessage(key), value: value, main: true },
+    ];
+}
+
+// "Discard changes?" before a step that loses unsaved changes (lostChanges() of js/radioWizardCustom.js); true = Yes
+async function radioWizardAskDiscard(title, lost) {
+    const answer = await radioWizardAsk({
+        title: title,
+        intro: lost && lost.name ? radioWizardPlainMessage('auxiliaryRadioWizardCustomDiscardChanges', [lost.name])
+            : radioWizardPlainMessage('auxiliaryRadioWizardCustomDiscardUnsaved'),
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardCustomDiscard'),
+    });
+    return answer === true;
 }
 
 // How an action ended. error: shown in the error colour; rows, notes, buttons as for radioWizardDialog()
@@ -1846,20 +1886,11 @@ function renderRadioWizardCustom() {
 async function chooseRadioWizardModel(value) {
     const choice = chooseModel(radioWizardAssignment(), value);
     if (choice.discards) {
-        const lost = lostChanges(radioWizardAssignment(), choice.state);
-        const answer = await radioWizardAsk({
-            title: i18n.getMessage('auxiliaryRadioWizardModel'),
-            intro: lost && lost.name ? radioWizardPlainMessage('auxiliaryRadioWizardCustomDiscardChanges', [lost.name])
-                : radioWizardPlainMessage('auxiliaryRadioWizardCustomDiscardUnsaved'),
-            buttons: [
-                { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-                { label: radioWizardPlainMessage('auxiliaryRadioWizardCustomDiscard'), value: true, main: true },
-            ],
-        });
+        const yes = await radioWizardAskDiscard(i18n.getMessage('auxiliaryRadioWizardModel'), lostChanges(radioWizardAssignment(), choice.state));
         if (!radioWizardShown) {
             return;
         }
-        if (answer !== true) {
+        if (!yes) {
             renderRadioWizardCustom();
             return;
         }
@@ -1883,7 +1914,7 @@ async function saveRadioWizardCustom(title) {
         return;
     }
     if (!plan.ok) {
-        await radioWizardNotice(title, { error: radioWizardPlainMessage('auxiliaryRadioWizardCustomName_' + plan.code, plan.params) });
+        await radioWizardNotice(title, { error: radioWizardPlainMessage('auxiliaryRadioWizardName_' + plan.code, plan.params) });
         return;
     }
     // The saved model being worked on, without changes: the dropdown keeps it as it is, only the file is written
@@ -1892,10 +1923,7 @@ async function saveRadioWizardCustom(title) {
         const answer = await radioWizardAsk({
             title: title,
             intro: radioWizardPlainMessage('auxiliaryRadioWizardCustomOverwrite', [plan.overwrites]),
-            buttons: [
-                { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-                { label: radioWizardPlainMessage('auxiliaryRadioWizardCustomOverwriteYes'), value: true, main: true },
-            ],
+            buttons: radioWizardCancelOr('auxiliaryRadioWizardRadioOverwriteYes'),
         });
         if (answer !== true || !radioWizardShown) {
             return;
@@ -1974,10 +2002,7 @@ async function loadRadioWizardFromFile(title) {
         const answer = await radioWizardAsk({
             title: title,
             intro: radioWizardPlainMessage('auxiliaryRadioWizardModelFileAddRadio', [target.addRadio.name]),
-            buttons: [
-                { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-                { label: radioWizardPlainMessage('auxiliaryRadioWizardModelFileAddRadioYes'), value: true, main: true },
-            ],
+            buttons: radioWizardCancelOr('auxiliaryRadioWizardModelFileAddRadioYes'),
         });
         if (answer !== true || !radioWizardShown) {
             return;
@@ -2001,21 +2026,13 @@ async function loadRadioWizardFromFile(title) {
     const first = loaded();
     const lost = lostChanges(first.before, first.state);
     if (lost) {
-        const answer = await radioWizardAsk({
-            title: title,
-            intro: lost.name ? radioWizardPlainMessage('auxiliaryRadioWizardCustomDiscardChanges', [lost.name])
-                : radioWizardPlainMessage('auxiliaryRadioWizardCustomDiscardUnsaved'),
-            buttons: [
-                { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-                { label: radioWizardPlainMessage('auxiliaryRadioWizardCustomDiscard'), value: true, main: true },
-            ],
-        });
-        if (answer !== true || !radioWizardShown) {
+        const yes = await radioWizardAskDiscard(title, lost);
+        if (!yes || !radioWizardShown) {
             return;
         }
     }
     // Places of the elements in the file that differ from those set here: taken over only on Yes, the model loads either way.
-    // Only those of a generated template's elements in the rows count; a drawing's places are fixed (Henrik 10.12.2026).
+    // Only those of a generated template's elements in the rows count; a drawing's places are fixed.
     const targetTemplate = TEMPLATES[target.templateId];
     const filePlaces = targetTemplate && file.positions ? movablePositions({ [target.templateId]: file.positions }, targetTemplate) : {};
     let positions = null;
@@ -2073,9 +2090,7 @@ function renderRadioWizardTable(view, preset) {
             $td.append($('<span>').addClass('radio-wizard-position').text(cell.label));
             // ARM on a button pair: "ARM (with SG)"
             const shown = radioWizardCellText(cell.value) + (cell.pair ? ' (' + radioWizardPlainMessage('auxiliaryRadioWizardAvatarWithPair', [cell.pair]) + ')' : '');
-            if (cell.locked) {
-                $td.addClass('radio-wizard-locked').append($('<span>').addClass('radio-wizard-core').text(shown));
-            } else if (preset) {
+            if (preset) {
                 $td.append($('<span>').text(shown));
             } else {
                 $td.append(radioWizardModeSelect(cell.value).data({ sw: row.sw, pos: cell.pos }));
@@ -2234,6 +2249,18 @@ function radioWizardPositionButtons(buttons) {
     return $bar;
 }
 
+// The texts of an avatar (renderAvatarSvg()): those both avatars share, plus the given ones
+function radioWizardAvatarTexts(own) {
+    return {
+        title: i18n.getMessage('auxiliaryRadioWizardAvatar'),
+        free: i18n.getMessage('auxiliaryRadioWizardCellFree'),
+        unverified: i18n.getMessage('auxiliaryRadioWizardAvatarUnverified'),
+        modeName: radioWizardModeName,
+        unplaced: function (list) { return radioWizardPlainMessage('auxiliaryRadioWizardAvatarUnplaced', [list]); },
+        ...own,
+    };
+}
+
 // Replaces the avatar by the given model, front and shoulder; null = no avatar. positionButtons: the buttons of
 // "Edit Physical Switch Positions" after the first face (radioWizardPositionButtons()), null = none.
 function drawRadioWizardAvatar(model, positionButtons = null) {
@@ -2241,21 +2268,15 @@ function drawRadioWizardAvatar(model, positionButtons = null) {
     if (!model) {
         return;
     }
-    const texts = {
-        title: i18n.getMessage('auxiliaryRadioWizardAvatar'),
-        free: i18n.getMessage('auxiliaryRadioWizardCellFree'),
-        locked: i18n.getMessage('auxiliaryRadioWizardAvatarLocked'),
+    const texts = radioWizardAvatarTexts({
         notMixed: i18n.getMessage('auxiliaryRadioWizardAvatarNotMixed'),
         chainHint: i18n.getMessage('auxiliaryRadioWizardAvatarChain'),
         shownOnly: i18n.getMessage('auxiliaryRadioWizardAvatarShownOnly'),
         shownOnlyNote: i18n.getMessage('auxiliaryRadioWizardAvatarShownOnlyNote'),
         chainLine: radioWizardChainLine,
         withPair: function (sw) { return radioWizardPlainMessage('auxiliaryRadioWizardAvatarWithPair', [sw]); },
-        unverified: i18n.getMessage('auxiliaryRadioWizardAvatarUnverified'),
-        modeName: radioWizardModeName,
         proportional: function (element) { return radioWizardChannelText(element.wanted); },
-        unplaced: function (list) { return radioWizardPlainMessage('auxiliaryRadioWizardAvatarUnplaced', [list]); },
-    };
+    });
     const faceTitles = {
         front: i18n.getMessage('auxiliaryRadioWizardAvatarFront'),
         top: i18n.getMessage('auxiliaryRadioWizardAvatarTop'),
@@ -2274,7 +2295,7 @@ function drawRadioWizardAvatar(model, positionButtons = null) {
 // Draws the avatar of the current view anew (front and shoulder) and binds the live state to it;
 // nothing of a previous transmitter or model survives, only the focus of the keyboard. An open dialog has
 // its own copy of everything. presetShown: the switches have no live state (avatarLiveState()).
-// "Edit Physical Switch Positions" only where something can be moved (radioWizardPositionKind(), Henrik 10.12.2026).
+// "Edit Physical Switch Positions" only where something can be moved (radioWizardPositionKind()).
 function renderRadioWizardAvatar(view, presetShown) {
     const focused = $(document.activeElement).closest('.radio-wizard-avatar .editable').attr('data-sw');
     const focusedButton = $(document.activeElement).is('.radio-wizard-avatar .radio-wizard-positions-edit');
@@ -2325,17 +2346,13 @@ async function openRadioWizardControl(sw) {
     };
     const values = {};
     let draft = control.knobs;
-    let editable = true;
     let channel;
     if (control.kind === 'switch') {
         const symbols = positionSymbols(element);
-        editable = control.cells.some(function (cell) { return !cell.locked; });
         const selects = {};
         control.cells.forEach(function (cell) {
-            const $choice = cell.locked
-                ? $('<span class="radio-wizard-control__locked">').append($('<span>').text(radioWizardCellText(cell.value)))
-                    .append('<svg width="12" height="14">' + lockIcon(0, 0) + '</svg>')
-                : radioWizardModeSelect(cell.value).attr('aria-label', sw + ' ' + cell.label).on('change', function () { values[cell.pos] = $(this).val(); });
+            const $choice = radioWizardModeSelect(cell.value).attr('aria-label', sw + ' ' + cell.label)
+                .on('change', function () { values[cell.pos] = $(this).val(); });
             selects[cell.pos] = $choice;
             addRow(symbols[cell.pos], cell.label, $choice).attr('data-pos', cell.pos);
         });
@@ -2361,12 +2378,12 @@ async function openRadioWizardControl(sw) {
                 .append($channel).insertBefore($rows);
         }
         // Reverse Switch Direction: the choices of the positions in reverse order, taken with OK as one change
-        if (control.reversible && editable) {
+        if (control.reversible) {
             $('<div class="btn default_btn narrow">').append($('<a href="#">').text(i18n.getMessage('auxiliaryRadioWizardControlReverse')).on('click', function (event) {
                 event.preventDefault();
                 const reversed = reverseValues(control, values);
                 Object.keys(reversed).forEach(function (pos) {
-                    if (selects[pos] && selects[pos].is('select')) {
+                    if (selects[pos]) {
                         if (!selects[pos].find('option').filter(function () { return $(this).val() === reversed[pos]; }).length) {
                             selects[pos].append($('<option>').val(reversed[pos]).text(radioWizardCellText(reversed[pos])));
                         }
@@ -2396,9 +2413,6 @@ async function openRadioWizardControl(sw) {
         addSteps();
     }
     const notes = element.unverified ? [radioWizardPlainMessage('auxiliaryRadioWizardKnob_UNVERIFIED', [sw])] : [];
-    if (control.kind === 'switch' && control.cells.some(function (cell) { return cell.locked; })) {
-        notes.push(radioWizardPlainMessage('auxiliaryRadioWizardControlLocked'));
-    }
     radioWizardControlLive = function (states) {
         const state = states[sw];
         $live.text(state ? radioWizardLiveText(state) : '');
@@ -2407,13 +2421,11 @@ async function openRadioWizardControl(sw) {
         });
     };
     updateRadioWizardAvatar();
-    const ok = { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogOk'), value: true, main: true };
-    const buttons = editable ? [{ label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null }, ok] : [ok];
     const answer = await radioWizardAsk({
         title: sw,
         body: $box,
         notes: notes,
-        buttons: buttons,
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardDialogOk'),
     });
     radioWizardControlLive = null;
     if (!radioWizardShown) {
@@ -2463,10 +2475,7 @@ async function takeRadioWizardPresetEdit(sw, next) {
         title: sw,
         body: $('<p class="modal__text radio-wizard-dialog__error">').text(radioWizardPlainMessage('auxiliaryRadioWizardPresetEditMisfit')),
         notes: texts,
-        buttons: [
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardPresetEditCustom'), value: true, main: true },
-        ],
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardPresetEditCustom'),
     });
     if (answer !== true || !radioWizardShown || editKey(radioWizardAssignment()) !== editKey(before)) {
         return;
@@ -2657,7 +2666,7 @@ function radioWizardAdjustmentRows(adjust) {
         if (adjust.cleared.includes(write.index)) {
             return [label, radioWizardPlainMessage('auxiliaryRadioWizardAdjustCleared')];
         }
-        return [label, radioWizardPlainMessage('auxiliaryRadioWizardAdjustRow', [adjustmentName(write.adjustmentFunction),
+        return [label, radioWizardPlainMessage('auxiliaryRadioWizardAdjustRow', [radioWizardPlainMessage('adjustmentsFunction' + write.adjustmentFunction),
             'CH' + (write.auxChannelIndex + FIRST_AUX_CHANNEL), write.range.start, write.range.end, 'CH' + (write.auxSwitchChannelIndex + FIRST_AUX_CHANNEL)])];
     });
 }
@@ -2699,10 +2708,7 @@ function radioWizardFcConfirmation(title, computed, video, videoLocks, writeVide
         rows: rows,
         notes: notes,
         findings: findings.concat(radioWizardFindingTexts(computed.fcFindings, false)),
-        buttons: [
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-            { label: radioWizardPlainMessage(writeVideo ? 'auxiliaryRadioWizardFcApplyReboot' : 'auxiliaryRadioWizardFcApply'), value: true, main: true },
-        ],
+        buttons: radioWizardCancelOr(writeVideo ? 'auxiliaryRadioWizardFcApplyReboot' : 'auxiliaryButtonSave'),
     };
 }
 
@@ -2713,7 +2719,7 @@ function finishRadioWizardFcApply(title, result, outdated, video, plans = {}) {
     }
     if (result.status !== 'saved') {
         const key = result.status === 'blocked' ? result.reason : result.status;
-        radioWizardNotice(title, { error: radioWizardPlainMessage('auxiliaryRadioWizardFcFailed_' + key) });
+        radioWizardNotice(title, { error: radioWizardPlainMessage(key === 'nothingSent' ? 'auxiliaryGliderNothingSent' : 'auxiliaryRadioWizardFcFailed_' + key) });
         return;
     }
     const saved = radioWizardPlainMessage('auxiliaryRadioWizardFcSaved');
@@ -2858,10 +2864,7 @@ async function askRadioWizardCard(title, templateId) {
         title: title,
         intro: radioWizardPlainMessage('auxiliaryRadioWizardConnect'),
         body: $body,
-        buttons: [
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardNext'), value: 'next', main: true },
-        ],
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardNext', 'next'),
         onClose: function () { watch.cards.stop(); },
     }, function (opened) {
         handle = opened;
@@ -3001,10 +3004,7 @@ function radioWizardCardConfirmation(title, plan, info, backupRoot) {
             needsConfirm ? radioWizardSdMismatchText(compare) : '',
         ].filter(Boolean).join(' '),
         findings: radioWizardFindingTexts(computed.radioFindings.concat(others), false),
-        buttons: [
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-            { label: radioWizardPlainMessage(needsConfirm || outdated ? 'auxiliaryRadioWizardSdWriteAnyway' : 'auxiliaryRadioWizardSdBackupAndWrite'), value: true, main: true },
-        ],
+        buttons: radioWizardCancelOr(needsConfirm || outdated ? 'auxiliaryRadioWizardSdWriteAnyway' : 'auxiliaryRadioWizardSdBackupAndWrite'),
     };
 }
 
@@ -3217,10 +3217,7 @@ async function loadRadioWizardFromRadio(title) {
         title: title,
         body: $body,
         width: 640,
-        buttons: [
-            { label: radioWizardPlainMessage('auxiliaryRadioWizardDialogCancel'), value: null },
-            { label: radioWizardPlainMessage('auxiliaryRadioLoadLoad'), value: true, main: true },
-        ],
+        buttons: radioWizardCancelOr('auxiliaryRadioLoadLoad'),
     }, function (handle) {
         // Also with every render: what the FC still had to say may have come in
         const draw = function () {
@@ -3302,16 +3299,15 @@ function radioWizardLoadInput(modelText, radioText) {
                     },
                 };
             };
-            const presets = RADIO_WIZARD_MODELS.filter(wizardModelPreset);
             const changed = [];
             const add = function (preset, changes) {
                 if (Object.keys(changes).length > 0 && !changed.some(function (c) { return c.preset === preset && JSON.stringify(c.changes) === JSON.stringify(changes); })) {
                     changed.push({ preset: preset, changes: changes });
                 }
             };
-            presets.forEach(function (preset) { add(preset, presetChangesOf(radioWizardAssignment(), templateId, preset)); });
+            PRESETS.forEach(function (preset) { add(preset, presetChangesOf(radioWizardAssignment(), templateId, preset)); });
             (radioWizardCustoms[templateId] || []).forEach(function (entry) { if (entry.preset) { add(entry.preset, entry.changes || {}); } });
-            return presets.map(function (preset) { return candidate(preset, {}); })
+            return PRESETS.map(function (preset) { return candidate(preset, {}); })
                 .concat(changed.map(function (c) { return candidate(c.preset, c.changes); }));
         },
     };
@@ -3611,7 +3607,7 @@ function renderGliderTriggers() {
 // from, in the Camber category and the note look of the tab (.note / .note_spacer as in tabs/auxiliary.html).
 function loadGliderFlaps() {
     const seq = ++glider.flapsSeq;
-    mspHelper.loadServoMixRules(function () {
+    readServoMixRules(function () {
         if (!glider.shown || seq !== glider.flapsSeq || glider.roles) {
             return;
         }

@@ -49,7 +49,7 @@ export function presetUsedSwitches(templateId, channels) {
 // The wizard view of the preset's stage (buildWizardView without overrides) with the preset's
 // channels: row.channel = lowest channel the switch feeds (null = not used), row.channels = all of
 // them. Rows are ordered as buildWizardView orders them: by channel, free switches last.
-// The view shows only what the file and the FC do (10.12.2026): a cell keeps a mode only when a channel the switch feeds
+// The view shows only what the file and the FC do: a cell keeps a mode only when a channel the switch feeds
 // carries it (a stage proposal the preset puts elsewhere or leaves out, e.g. OSD ALT 1 / 2 on the Horus SC in Flight &
 // Navigation, where the OSD layouts sit on the knob S1, is shown free); ACRO only on a switch that feeds a channel.
 // ARM on a button pair (the preset's ARM channel): each button's pressed position shows ARM, with pair = the other
@@ -63,7 +63,7 @@ export function presetAvatarView(view, channels, chain = null) {
         const list = bySwitch[row.sw] || [];
         const modes = new Set(list.flatMap((ch) => [...(carried.get(ch) || [])]));
         const cells = row.cells.map((cell) => {
-            // a button of the ARM pair: pressed ARM with the other one, released nothing. No lock (10.12.2026): a change goes
+            // a button of the ARM pair: pressed ARM with the other one, released nothing. No lock: a change goes
             // through presets.js applyPresetChanges() (ARM moved, or ARM_PAIR for a mode next to the pair)
             if (armPair && armPair.includes(row.sw)) {
                 return cell.pos === 1

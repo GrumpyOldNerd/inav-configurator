@@ -2,7 +2,7 @@
  * Knobs and sliders of the Modes & Radio Wizard: js/radioSetup/knobs.js, js/radioWizardKnobs.js and
  * their way into the model, the mode ranges and the avatar. Expected channels, ranges and file text
  * are written by hand.
- *   Core: Horus SF SA SD, GX12 SF SB SE, Pocket SA SB SC on CH5-7. Since 9.12. the Custom model, with and
+ *   Core: Horus SF SA SD, GX12 SF SB SE, Pocket SA SB SC on CH5-7. The Custom model, with and
  *   without a knob, gives a channel from CH8 on only to switches with a mode in the chosen stage
  *   (profiles.js) and the overrides: none: no other switch; mission: Horus SB SC SE SH, GX12 SC SG SH GR1,
  *   Pocket SD SE.
@@ -74,11 +74,11 @@ function winningWeight(model, channel, source, raw) {
 
 describe('without an assigned knob the models are those of commit 8f4121b9, byte by byte', () => {
     // [ranges, model text], SHA-256 (first 16 digits) made with the code of that commit; the model text without the
-    // basic functions of 9.12.2026 (arm lock, timer, flight modes, switch warning: tests/helpers/basics.mjs,
+    // basic functions (arm lock, timer, flight modes, switch warning: tests/helpers/basics.mjs,
     // radio-basics.test.mjs), which are the only thing added to the files. null: changed on
-    // purpose on 9.12., the Custom model gives no channel to a switch without a mode in it (the file loses
+    // purpose, the Custom model gives no channel to a switch without a mode in it (the file loses
     // those mix lines, the ranges move where such a switch stood in between); CUSTOM_CHANNELS below says
-    // by hand where the switches are now. Every preset entry: changed on purpose on 9.12. (IFWG stage 2: OSD on
+    // by hand where the switches are now. Every preset entry: changed on purpose (IFWG stage 2: OSD on
     // S1, MULTI FUNCTION only while armed, the button chain, in Maiden & Tuning Adj P / Adj V); the hand tables
     // and golden files of radio-setup-presets.test.mjs and radio-ifwg.test.mjs say what they are now. Here only:
     // every state of the FC without an assigned knob gives the same preset.
@@ -97,7 +97,7 @@ describe('without an assigned knob the models are those of commit 8f4121b9, byte
         'horus flightNav - voice': [null, null],
         'horus flightNav 8/10': [null, null],
         'horus flightNav 8/10 voice': [null, null],
-        // every GX12 Custom entry changed on purpose on 10.12.2026: ARM on the push buttons SA + SG (CH5 1500-2100, the
+        // every GX12 Custom entry changed on purpose: ARM on the push buttons SA + SG (CH5 1500-2100, the
         // arm lock's channel, SF free), MISSION CHANGE of the stage on SD instead of SG; the hand golden of
         // radio-setup-edgetx.test.mjs and CUSTOM_CHANNELS below say what they are now
         'gx12 none': [null, null],
@@ -130,12 +130,12 @@ describe('without an assigned knob the models are those of commit 8f4121b9, byte
         'pocket flightNav 8/10 voice': [null, null],
     };
     const sha = (o) => createHash('sha256').update(JSON.stringify(o)).digest('hex').slice(0, 16);
-    // GX12: SF Mid (free since 10.12.2026; SA, the free button before, is half of the ARM pair now)
+    // GX12: SF Mid (free; SA, the free button before, is half of the ARM pair now)
     const CHANGES = { horus: { SB: { 1: 13 }, SG: { 2: 26 } }, gx12: { SF: { 1: 13 } }, pocket: { SD: { 0: 13 } } };
     const common = { rcMap: [0, 1, 3, 2], modelName: 'Test' };
     // Nothing assigned, also with servo rules, triggers or nothing read; a knob with empty steps and one
     // on a channel the FC does not read are no sources either. The Custom model only without servo or
-    // condition channels: since 9.12. its switches leave those free (tests of the Custom model below).
+    // condition channels: its switches leave those free (tests of the Custom model below).
     const FC_STATES = [
         { servoChannels: [], conditionChannels: [] }, { servoChannels: [8, 10], conditionChannels: [9] }, { servoChannels: null, conditionChannels: null },
         { servoChannels: [8, 10], conditionChannels: [], knobs: { S1: { steps: [null, null] } } },
@@ -176,7 +176,7 @@ describe('without an assigned knob the models are those of commit 8f4121b9, byte
                         if (!presetSeen[key]) presetSeen[key] = got;
                         assert.deepEqual(got, presetSeen[key], `${key}: the same in every state of the FC`);
                     } else assert.deepEqual([got[0], sha(withoutBasics(edgetx.yaml))], GOLDEN[key], key);
-                    // Maiden & Tuning around CH8 and CH10 (RTH on the mode channel since 10.12.2026): TUNE 7, OSD 9, Adj P 11,
+                    // Maiden & Tuning around CH8 and CH10 (RTH on the mode channel): TUNE 7, OSD 9, Adj P 11,
                     // Adj V 12, inside the 12 channels of the link
                     assert.equal(edgetx.ok, true, key);
                     checked++;
@@ -268,7 +268,7 @@ describe('EdgeTX sources', () => {
             x10: { S1: 'P1', S2: 'P3', LS: 'SL1', RS: 'SL2' },      // P2 is the 6POS element
             gx12: { P1: 'P1', P2: 'P2', S1: 'SL1', S2: 'SL2' },     // S1, S2 are the sliders there
             pocket: { S1: 'P1' },
-            // EdgeTX v2.12.6 pot_config.py / legacy_names.py (radio-setup/SENDER_FAKTEN_BETA.md)
+            // EdgeTX v2.12.6 pot_config.py / legacy_names.py
             tx16smk3: { S1: 'P1', S2: 'P2', LS: 'SL1', RS: 'SL2' },
             tx15: { S1: 'P1', S2: 'P2' },
             t15: { S1: 'P1', S2: 'P2' },
@@ -517,7 +517,7 @@ describe('one source per channel', () => {
 
     test('steps take no channel of a switch, servo rule, logic condition or other knob', () => {
         const { view } = own({ transmitter: 'gx12', stage: 'mission', knobs: { P1: OSD3, P2: { steps: [BEEPER, null] }, S1: { channel: 12 } }, servoChannels: [12, 14], conditionChannels: [15] });
-        // ARM on SA + SG, both CH5 (10.12.2026); SF free and without a mode
+        // ARM on SA + SG, both CH5; SF free and without a mode
         assert.deepEqual(switchChannels(view), { SA: 5, SG: 5, SB: 6, SE: 7, SC: 8, SD: 9, SH: 10, GR1: 11 });
         assert.deepEqual(knobChannels(view), { P1: 13, P2: 16, S1: 12 });
     });

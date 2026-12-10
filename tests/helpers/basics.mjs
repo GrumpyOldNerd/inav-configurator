@@ -1,8 +1,8 @@
 /**
  * Helpers for the basic functions of the wizard's models (js/radioSetup/edgetxBasics.js):
- *   withoutBasics(yaml)  the same model text without them = the file the generators wrote before 9.12.2026
- *   simulate(yaml, ...)  a small replica of the EdgeTX logical switch semantics, written from the field notes
- *                        radio-setup/IFWG_FEATURES_FAKTEN.md and EdgeTX v2.12.6 radio/src/switches.cpp, NOT from
+ *   withoutBasics(yaml)  the same model text without them
+ *   simulate(yaml, ...)  a small replica of the EdgeTX logical switch semantics, written from
+ *                        EdgeTX v2.12.6 radio/src/switches.cpp, NOT from
  *                        the generator: 10 ms passes, logical switches in number order, STICKY memory changed only
  *                        in the 100 ms tick from the results of the last pass, power on with every memory 0.
  */
@@ -60,7 +60,7 @@ const pct = (p) => Math.round((p * RESX) / 100);           // calc100toRESX for 
 // env = { switches: { SF: 'up' | 'mid' | 'down' }, Thr: throttle stick %, knobs: { P1: % }, trims: { TrimThrUp:
 // true } }; a switch not named is Up, a knob not named at -40 % (the step of the default OSD layout of the presets),
 // a trim button not named released.
-// IFWG stage 2 (9.12.2026), from EdgeTX v2.12.6:
+// IFWG stage 2, from EdgeTX v2.12.6:
 //   EDGE "<sw>,t1,t2|<|-" (yaml_datastructs_funcs.cpp:2240-2256): in the 100 ms tick (switches.cpp:1084-1106) the
 //     memory is false, then with the switch on: true when "<" and the time held == t1, the time + 1; with it off:
 //     true when the time held > t1 and (no t2 or <= t2), the time 0. The AND switch does not touch the memory
@@ -315,7 +315,7 @@ export function goldenLogical({ base = 0, on, manual, rth }) {
     ];
     return lines.flatMap(([func, def, duration], k) => lsEntry(base + k, func, def, duration));
 }
-// The same for ARM on a button pair (the GX12 core since 10.12.2026; edgetxBasics.js "ARM on a pair of push buttons"):
+// The same for ARM on a button pair (the GX12 core; edgetxBasics.js "ARM on a pair of push buttons"):
 // pressed = the two pressed positions ('SA2', 'SG2'). 16 logical switches; the timer on L10, the stabilised flight mode
 // on !L16, CH5 MAX -100 and one line MAX REPL +100 on L7 (goldenPairLines).
 export function goldenPairLogical({ base = 0, pressed: [a, b], manual, rth }) {

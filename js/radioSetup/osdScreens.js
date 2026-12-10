@@ -90,7 +90,7 @@ const HOME_DIR = at(I.HOME_DIR, 'L', 'B', 1, 0);
 const HOME_DIST = at(I.HOME_DIST, 'L', 'B', 1, 2);
 const MESSAGES = at(I.MESSAGES, 'C', 'B', 0);
 
-// ASSUMED (9.12.2026), the owner may change them, here and nowhere else: battery = cell voltage, link = RSSI and
+// Defined here and nowhere else: battery = cell voltage, link = RSSI and
 // uplink LQ (the receiver is not known), speed = GPS ground speed, warnings = system messages, waypoint info = mission
 // info (the current waypoint itself is a system message).
 export const OSD_SCREENS = Object.freeze([

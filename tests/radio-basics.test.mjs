@@ -233,7 +233,7 @@ describe('trims only in MANUAL', () => {
     });
 
     test('preset Pocket Flight & Navigation: MANUAL is the CH6 level of SB Down, the RTH level of CH6 beats it', () => {
-        // since 10.12.2026 RTH (SC Down) and LAUNCH (SD Down) are levels of CH6: RTH beats MANUAL, MANUAL beats LAUNCH
+        // RTH (SC Down) and LAUNCH (SD Down) are levels of CH6: RTH beats MANUAL, MANUAL beats LAUNCH
         const yaml = preset('pocket', 'flightNav').yaml;
         const at = (switches) => run(yaml, [[{ switches, Thr: -100 }, 3]]).fm;
         assert.equal(at({ SB: 'down', SC: 'mid' }), 0);
@@ -260,7 +260,7 @@ describe('trims only in MANUAL', () => {
 const MISSION_WARNINGS = {
     horus: { SB: 'mid', SC: 'mid', SD: 'mid', SE: 'mid', SF: 'up' },         // SA full, SG no mode, SH push
     tx16smk3: { SB: 'mid', SC: 'mid', SD: 'mid', SE: 'mid', SF: 'up' },      // as the Horus
-    gx12: { SE: 'mid' },                                    // SE RTH Down; SC full, SF free without a mode (ARM on SA + SG since 10.12.2026), SA/SD/SG/SH push
+    gx12: { SE: 'mid' },                                    // SE RTH Down; SC full, SF free without a mode (ARM on SA + SG), SA/SD/SG/SH push
     pocket: { SA: 'up', SC: 'mid', SD: 'up' },                              // SD LAUNCH Down; SB full, SE push
     tx15: { SB: 'mid', SD: 'mid', SE: 'up' },                               // SB ARM Down, SE MISSION CHANGE Down; SC full, SF push
     t15: { SB: 'mid', SC: 'mid', SE: 'up' },                                // SC ARM Down, SB RTH Down; SD full
@@ -329,8 +329,8 @@ describe('basic functions per board', () => {
                 // 64 logical switches at most (x10:923 and the same on every schema)
                 const ls = r.yaml.split('logicalSw:\r\n')[1].split(/\r\n(?=\S)/)[0];
                 assert.ok((ls.match(/^ {3}\d+:$/gm) || []).length <= 64, where);
-                // the ARM and the RTH switch always get a warning; the GX12 arms with the push buttons SA + SG (since
-                // 10.12.2026, Custom and presets: no position to warn of, the lock needs the pair released first) and
+                // the ARM and the RTH switch always get a warning; the GX12 arms with the push buttons SA + SG
+                // (Custom and presets: no position to warn of, the lock needs the pair released first) and
                 // leaves SF free: RTH only
                 const core = { horus: ['SF', 'SD'], tx16smk3: ['SF', 'SD'], gx12: ['SE'], pocket: ['SA', 'SC'], tx15: ['SB', 'SD'], t15: ['SC', 'SB'], boxer: ['SA', 'SC'] }[tpl];
                 const warned = r.yaml.split('switchWarning:\r\n')[1].split(/\r\n(?=\S)/)[0];

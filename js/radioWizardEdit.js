@@ -15,13 +15,14 @@ import {
 } from './radioSetup/index.js';
 import { RADIO_WIZARD_MODEL_ASSIGNMENT, RADIO_WIZARD_MODELS, wizardModelPreset } from './radioWizard.js';
 import { CUSTOM_NAME_STORE_MAX, sanitizeOverrides, setCellOverride, presetCellChanges, setChannelPin, sanitizeChannelPins } from './radioWizardPanel.js';
-import { cleanCustomName, findCustom } from './radioWizardCustom.js';
+import { findCustom } from './radioWizardCustom.js';
+import { normalizeName } from './radioSetup/util.js';
 import { presetShownOverrides } from './radioWizardPreset.js';
 
 // Modes to choose from in the categories of the tab's list: [{ section, modes: [{ value, label }] }].
 //   shown: the rows of that list in its order, [{ id, name, section }], so exactly what this FC offers
 //   knob:  for a step of a knob or slider (isKnobMode), else for a switch position
-// ARM is offered on a switch since the core is no lock (10.12.2026; validate.js checks where it goes), never on a knob. A
+// ARM is offered on a switch, the core is no lock (validate.js checks where it goes), never on a knob. A
 // mode the wizard does not know cannot be put on a switch.
 export function modeGroups(shown, { knob = false } = {}) {
     const groups = [];
@@ -45,7 +46,7 @@ export function editKey({ transmitter, model, setup, knobs }) {
 
 // The dialog of a control of the drawing, null when there is nothing to set (no template, unknown name).
 //   view: buildWizardView() or the view of presetModel(), what the pilot sees right now
-// switch: { kind: 'switch', sw, key, cells: [{ pos, label, value, text, locked }], reversible, channel, pin }
+// switch: { kind: 'switch', sw, key, cells: [{ pos, label, value, text }], reversible, channel, pin }
 //   reversible: "Reverse Switch Direction" is offered (reverseValues()): 2- and 3-position switches and multi-position
 //   switches; not a push button (a mode on "Released" would be on whenever nobody touches it)
 //   channel: the channel the switch feeds now (null = none); pin: the pilot's own channel (setup.channels), null = automatic.
@@ -66,7 +67,7 @@ export function openControl(state, view, sw) {
     const pins = state.setup.channels ? sanitizeChannelPins(template, state.setup.channels[id]) : {};
     return {
         kind: 'switch', sw, key,
-        cells: row.cells.map(({ pos, label, value, text, locked }) => ({ pos, label, value, text, locked })),
+        cells: row.cells.map(({ pos, label, value, text }) => ({ pos, label, value, text })),
         reversible: ['2pos', '3pos', '6pos'].includes(row.type),
         channel: row.channel || null,
         pin: Number.isInteger(pins[sw]) ? pins[sw] : null,
@@ -74,7 +75,7 @@ export function openControl(state, view, sw) {
 }
 
 // "Reverse Switch Direction": the chosen values of the dialog's positions in reverse order (Up <-> Down, 1 <-> 6), core
-// cells included (no lock since 10.12.2026; the checks judge the result, the arm lock follows ARM). values: the choices so
+// cells included (the checks judge the result, the arm lock follows ARM). values: the choices so
 // far per position (encoded, missing = the cell's own); returns a value for every position. Twice gives the start again.
 export function reverseValues(dialog, values = {}) {
     const now = dialog.cells.map((cell) => (values[cell.pos] !== undefined ? values[cell.pos] : cell.value));
@@ -104,7 +105,7 @@ export function applyControl(state, dialog, values, channel = undefined) {
         if (JSON.stringify(after[dialog.sw]) === JSON.stringify(before[dialog.sw])) return { status: 'unchanged', state };
         return { status: 'changed', state: { ...state, knobs: { ...state.knobs, [id]: after } } };
     }
-    const changes = dialog.cells.filter((cell) => !cell.locked && values[cell.pos] !== undefined && values[cell.pos] !== cell.value);
+    const changes = dialog.cells.filter((cell) => values[cell.pos] !== undefined && values[cell.pos] !== cell.value);
     const preset = wizardModelPreset(state.model);
     const pinsBefore = sanitizeChannelPins(template, state.setup.channels ? state.setup.channels[id] : null);
     const pinsAfter = channel === undefined || preset ? pinsBefore : setChannelPin(template, pinsBefore, dialog.sw, channel);
@@ -137,7 +138,7 @@ export function withPresetChanges(state, templateId, preset, changes) {
     return { ...state, setup: { ...state.setup, presetChanges: { ...(state.setup.presetChanges || {}), [templateId]: own } } };
 }
 
-// A preset with its changes as a Custom model ("continue as Custom"): the cells the preset shows (since 10.12.2026 only
+// A preset with its changes as a Custom model ("continue as Custom"): the cells the preset shows (only
 // what its file does, radioWizardPreset.js presetShownOverrides()), plus the changes, under the preset's name, so it can
 // be saved again under it (the overwrite question then says which one). The core is the Custom model's own (the same
 // profile: on the GX12 ARM on SA + SG as in the preset). The Custom model of this transmitter is replaced and no longer a
@@ -150,7 +151,7 @@ export function presetToCustom(state) {
     const setup = {
         ...state.setup,
         overrides: { ...state.setup.overrides, [id]: overrides },
-        names: { ...state.setup.names, [id]: cleanCustomName(state.setup.presetNames ? state.setup.presetNames[id] : '') },
+        names: { ...state.setup.names, [id]: normalizeName(state.setup.presetNames ? state.setup.presetNames[id] : '') },
         saved: { ...state.setup.saved, [id]: null },
     };
     return { ...state, model: RADIO_WIZARD_MODEL_ASSIGNMENT, setup };
@@ -188,7 +189,7 @@ export function applyLoaded(state, result, board) {
     const id = row && radioTemplateId(row.id);
     if (!id || result.templateId !== id || !RADIO_WIZARD_MODELS.includes(result.model)) return null;
     const next = { ...state, transmitter: row.id, model: result.model, knobs: { ...state.knobs, [id]: sanitizeKnobs(TEMPLATES[id], result.knobs) } };
-    const name = cleanCustomName(String(result.name ?? '').slice(0, CUSTOM_NAME_STORE_MAX));
+    const name = normalizeName(String(result.name ?? '').slice(0, CUSTOM_NAME_STORE_MAX));
     if (result.model !== RADIO_WIZARD_MODEL_ASSIGNMENT) {
         const entry = name ? findCustom(state.customs, id, name) : null;
         const saved = entry && entry.preset === result.model ? entry.name : null;

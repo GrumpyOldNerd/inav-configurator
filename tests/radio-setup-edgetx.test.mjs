@@ -7,8 +7,8 @@
  * Channel order (hand-derived from profiles.js + channelMap rule "core first, then used
  * switches in inventory order"):
  *   horus: CH5 SF ARM, CH6 SA STAB, CH7 SD RTH, CH8 SB, CH9 SC, CH10 SE, CH11 SG, CH12 SH
- *   gx12:  CH5 ARM (the lock of the push buttons SA + SG, since 10.12.2026; SF before), CH6 SB STAB, CH7 SE RTH,
- *          CH8 SC, CH9 SD, CH10 SH, CH11 GR1 (6 front buttons; SD: MISSION CHANGE of stage mission since 10.12.2026, SG
+ *   gx12:  CH5 ARM (the lock of the push buttons SA + SG,; SF before), CH6 SB STAB, CH7 SE RTH,
+ *          CH8 SC, CH9 SD, CH10 SH, CH11 GR1 (6 front buttons; SD: MISSION CHANGE of stage mission, SG
  *          before)
  *   pocket: CH5 SA ARM, CH6 SB STAB, CH7 SC RTH, CH8 SD, CH9 SE (schema 128x64, no custom switches)
  */
@@ -55,7 +55,7 @@ const GOLDEN_HORUS_MISSION = crlf([
     ...warn([['SB', 'mid'], ['SC', 'mid'], ['SD', 'mid'], ['SE', 'mid'], ['SF', 'up']]),
 ]);
 
-// gx12, stage none (10.12.2026): ARM on the push buttons SA + SG, CH5 the arm lock's (MAX -100, MAX REPL +100 on
+// gx12, stage none: ARM on the push buttons SA + SG, CH5 the arm lock's (MAX -100, MAX REPL +100 on
 // "armed" L7), no switch feeds it; SE RTH Down -> Mid; SF free and without a mode: no channel, no warning; SA / SG / SD
 // / SH push buttons: no warning; names of 6 / 3 characters
 const GOLDEN_GX12_NONE = crlf([
@@ -85,7 +85,7 @@ const GOLDEN_GX12_NONE = crlf([
 
 // Pocket, schema yaml_datastructs_128x64.cpp: same mix/limit layout as gx12, no customSwitches key
 // in struct_ModelData (128x64:809-878) -> the file ends after limitData. Identical for every stage.
-// Since 9.12.2026 the switch warning depends on the stage: none SA ARM Down -> Up, SC RTH Down -> Mid (Up free too);
+// The switch warning depends on the stage: none SA ARM Down -> Up, SC RTH Down -> Mid (Up free too);
 // mission adds SD (2 positions, LAUNCH Down) -> Up; SE is a push button.
 const GOLDEN_POCKET = (warnings) => crlf([
     'header:',
@@ -273,7 +273,7 @@ describe('EdgeTX model generator: golden files', () => {
     });
 
     test('the mixer of the radio file does not depend on the stage', () => {
-        // Since 9.12.2026 the logical switches (tuning modes of the arm lock), flight modes and switch warning follow
+        // The logical switches (tuning modes of the arm lock), flight modes and switch warning follow
         // the stage's cells; the mix lines and channel names do not, but for the number of the lock's switch (behind
         // the logical switches of the tuning modes).
         const mixer = (text) => text.slice(0, text.indexOf('logicalSw:')).replace(/swtch: "L\d+"/g, 'swtch: "L?"');
@@ -311,7 +311,7 @@ describe('EdgeTX model generator: structure', () => {
 
                 // Only the keys that must differ from the zeroed default.
                 // the arm lock line behind the ARM switch line (CH5) is the only one with more. GX12 (ARM on the pair
-                // SA + SG since 10.12.2026): CH5 has no switch line, MAX -100 and the lock line MAX REPL +100
+                // SA + SG): CH5 has no switch line, MAX -100 and the lock line MAX REPL +100
                 const lock = doc.mixData.filter((m) => m.srcRaw === 'MAX' && m.mltpx === 'REPL');
                 assert.equal(lock.length, 1);
                 assert.deepEqual(Object.keys(lock[0]), ['destCh', 'srcRaw', 'mltpx', 'weight', 'swtch']);

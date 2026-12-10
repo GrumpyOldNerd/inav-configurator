@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Modes & Radio Wizard, tidy-up of 6.12.2026:
+ * Modes & Radio Wizard:
  *   - transmitter dropdown (js/radioSetup/radios.js): 45 EdgeTX radios, lookups by board and id,
  *     template rows only where the SD card check accepts every board of the row;
  *   - stored state: any dropdown row kept, fold-out parts and model choice normalized;
@@ -8,11 +8,11 @@
  *   - preset models: which switch feeds which channel (js/radioWizardPreset.js).
  *
  * Expected values written by hand, never computed with the code under test:
- *   ids and order from radio-setup/FUNKENLISTE.md (field notes), the X10 row keeps the id 'horus';
+ *   ids and order: maker, then name; the X10 row has the id 'horus';
  *   boards of the template rows from js/radioSetup/radioSd.js TEMPLATE_RADIO_BOARDS
  *   (horus: x10, x10express, tx16s; gx12; pocket).
  *   Dot sizes: old r 2.4 (toggle) and 3 (6POS ring) times 3 = 7.2 and 9.
- *   Symbols twice their first size (owner 8.12.): body r 17 -> 34, button 32 -> 64 wide, 6POS body
+ *   Symbols twice their first size: body r 17 -> 34, button 32 -> 64 wide, 6POS body
  *   r 12 -> 24, button of a block 20 -> 40 wide. 6POS ring: 24 + 9 = 33 around the middle.
  *   Horus front: 1 unit = 7, housing at x 300, y 0 at 100.5. SA (13.6 | 11.8) -> (395.2 | 183.1),
  *   SB (20.8 | 10.2) -> (445.6 | 171.9): 51.63 apart, two bodies and 3 gap need 71, so both move
@@ -53,7 +53,7 @@ describe('transmitter dropdown (radios.js)', () => {
         'boxer', 'gx12', 'gx15', 'pocket', 'tx12', 'tx15', 'tx16s', 'tx16smk3', 'zorro',
     ];
 
-    test('45 rows in the order of the field notes, ids unique', () => {
+    test('45 rows in the order of maker and name, ids unique', () => {
         assert.equal(RADIOS.length, 45);
         assert.deepEqual(RADIOS.map((r) => r.id), IDS);
         assert.equal(new Set(IDS).size, 45);
@@ -92,7 +92,7 @@ describe('transmitter dropdown (radios.js)', () => {
         assert.deepEqual(variants('v14'), ['v14', 'v14lcd']);
     });
 
-    test('labels are English product names (no note text of the field notes)', () => {
+    test('labels are English product names (no note text)', () => {
         assert.equal(radioById('x9e').label, 'FrSky Taranis X9E');
         RADIOS.forEach((r) => r.variants.forEach((v) => assert.doesNotMatch(v.label, /auch|Build/, r.id)));
     });
@@ -147,7 +147,7 @@ describe('stored wizard state', () => {
         assert.equal(normalizeWizardState({ transmitter: 'boxer' }).transmitter, 'boxer');
         assert.equal(normalizeWizardState({ transmitter: 'xlite' }).transmitter, 'horus');   // four-switch radio
         assert.equal(normalizeWizardState({ transmitter: 'x10' }).transmitter, 'horus');     // board id
-        assert.equal(normalizeWizardState({ transmitter: 'h17' }).transmitter, 'horus');     // was in the list until 8.12.
+        assert.equal(normalizeWizardState({ transmitter: 'h17' }).transmitter, 'horus');     // not in the list
     });
 
     test('fold-out parts: all folded by default, only an explicit true unfolds, unknown keys dropped', () => {
@@ -227,7 +227,7 @@ describe('avatar: position dots three times the old size', () => {
         });
     });
 
-    test('no dot is locked since 10.12.2026 (the core is only filled in), as the rows', () => {
+    test('no dot is locked (the core is only filled in), as the rows', () => {
         const front = renderAvatarSvg(model('horus'), 'front', TEXTS);
         assert.equal(count(front, 'class="radio-avatar-dot locked"'), 0);
         assert.equal(count(front, 'class="radio-avatar-dot"'), 18);
@@ -236,7 +236,7 @@ describe('avatar: position dots three times the old size', () => {
 });
 
 describe('avatar of a preset model: channels per switch', () => {
-    test('a preset is as clickable as the own assignment; no core lock (10.12.2026)', () => {
+    test('a preset is as clickable as the own assignment; no core lock', () => {
         const m = model('horus', 'mission', { readOnly: true });
         assert.equal(m.readOnly, true);
         const front = renderAvatarSvg(m, 'front', TEXTS);
@@ -270,12 +270,12 @@ describe('avatar of a preset model: channels per switch', () => {
     test('real presets: Horus Maiden & Tuning, GX12 Flight & Navigation', () => {
         const horus = presetExport({ transmitter: 'horus', preset: 'maidenTuning' });
         assert.equal(horus.ok, true);
-        // since 10.12.2026 RTH (SD) and LAUNCH (SE) on the mode channel CH6, TUNE on CH7
+        // RTH (SD) and LAUNCH (SE) on the mode channel CH6, TUNE on CH7
         assert.deepEqual(presetSwitchChannels('horus', horus.channels), { SF: [5], SA: [6], SD: [6], SE: [6], SC: [7], SG: [7] });
         const gx12 = presetExport({ transmitter: 'gx12', preset: 'flightNav' });
         assert.equal(gx12.ok, true);
-        // SC: POSHOLD, WP and ANGLE on CH6, CRUISE on CH7 (FUNC, 10.12.2026); CH8 the OSD layouts on the slider S1, no
-        // switch. Since 10.12.2026 ARM on the button pair SA + SG (CH5), MISSION CHANGE on SD (CH7), SF free
+        // SC: POSHOLD, WP and ANGLE on CH6, CRUISE on CH7 (FUNC); CH8 the OSD layouts on the slider S1, no
+        // switch. ARM on the button pair SA + SG (CH5), MISSION CHANGE on SD (CH7), SF free
         assert.deepEqual(presetSwitchChannels('gx12', gx12.channels),
             { SA: [5], SG: [5], SB: [6], SC: [6, 7], SE: [6], SH: [7], SD: [7] });
     });

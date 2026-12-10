@@ -17,7 +17,7 @@ import i18n from './../js/localization';
 import store from './../js/store';
 import dialog from './../js/dialog';
 import { resolveMspWrite } from './../js/mspWriteOutcome';
-import { positionsToCopy, packPosition, encodeLayoutItem } from './../js/osdLayouts';
+import { positionsToCopy, packPosition, encodeLayoutItem, OSD_VISIBLE_FLAG } from './../js/osdLayouts';
 
 var SYM = SYM || {};
 SYM.LAST_CHAR = 225; // For drawing the font preview
@@ -654,7 +654,6 @@ OSD.DjiElements =  {
 };
 
 OSD.constants = {
-    VISIBLE: 0x2000,
     VIDEO_TYPES: [
         'AUTO',
         'PAL',
@@ -2631,7 +2630,7 @@ OSD.msp = {
                 display_item.x = bits & 0x3F;
 				display_item.y = (bits >> 6) & 0x3F;
                 display_item.position = (display_item.y) * FONT.constants.SIZES.LINE + (display_item.x);
-                display_item.isVisible = (bits & OSD.constants.VISIBLE) != 0;
+                display_item.isVisible = (bits & OSD_VISIBLE_FLAG) != 0;
                 return display_item;
             }
         },

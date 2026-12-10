@@ -9,7 +9,7 @@
  *   EdgeTX output: us = 1500 + value / 2; 2-pos and TOGGLE -1024/+1024 (mixer.cpp:335-339,
  *   447-454) -> 988 / 2012; 3-pos -1024/0/+1024 (mixer.cpp:341-345) -> 988 / 1500 / 2012.
  *   Edges: 2-pos mid 1500 -> 900/1500/2100; 3-pos mid 1244 -> 1250, 1756 -> 1750 -> 900/1250/1750/2100.
- *   Profile (owner-approved 30.11.2026): ARM SA Down, STAB SB (Up ANGLE / Mid ACRO / Down MANUAL),
+ *   Profile: ARM SA Down, STAB SB (Up ANGLE / Mid ACRO / Down MANUAL),
  *   RTH SC Down. proving: SC Up NAV LAUNCH, SD Down AUTO TUNE, SE pressed MULTI FUNCTION.
  *   mission: SC Up NAV POSHOLD, SD Down NAV LAUNCH, SE pressed MULTI FUNCTION.
  *   Channels: core first (SA CH5, SB CH6, SC CH7), then the switches used in any stage in
@@ -24,7 +24,7 @@ import {
     TEMPLATES, PROFILES, STAGES, EDGETX_BOARDS, findElement, positionMicros, positionRanges,
     buildModeRanges, channelMap, toFcModeRanges, validateStage, validateProfile, isRangeActive,
 } from '../js/radioSetup/index.js';
-import { RADIO_WIZARD_TRANSMITTERS, normalizeWizardState } from '../js/radioWizard.js';
+import { normalizeWizardState } from '../js/radioWizard.js';
 import { buildWizardView, edgetxExport } from '../js/radioWizardPanel.js';
 
 const T = TEMPLATES.pocket;
@@ -126,8 +126,7 @@ describe('Pocket EdgeTX board', () => {
 });
 
 describe('Pocket in the wizard', () => {
-    test('dropdown entry and stored state', () => {
-        assert.deepEqual(RADIO_WIZARD_TRANSMITTERS[2], { id: 'pocket', label: 'RadioMaster Pocket' });
+    test('stored state', () => {
         assert.equal(normalizeWizardState({ transmitter: 'pocket' }).transmitter, 'pocket');
     });
 

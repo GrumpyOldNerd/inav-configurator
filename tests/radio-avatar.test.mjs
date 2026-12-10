@@ -15,7 +15,7 @@
  *   6POS 900/1100/1325/1500/1675/1900/2100 (its own edges, js/radioSetup/templates.js).
  *   INAV: start inclusive, end exclusive; < 900 and >= 2100 match no range.
  *   Channels Horus: SF CH5, SA CH6, SD CH7, SB CH8, SC CH9, SE CH10, SG CH11, SH CH12, 6POS none.
- *   Channels GX12 (since 10.12.2026): SA + SG CH5 (ARM pair, the lock's channel), SB CH6 (stab), SE CH7 (RTH),
+ *   Channels GX12: SA + SG CH5 (ARM pair, the lock's channel), SB CH6 (stab), SE CH7 (RTH),
  *   then in inventory order the switches used in any stage: SC CH8, SD CH9 (MISSION CHANGE), SH CH10, GR1 CH11;
  *   SF none (free, no mode in any stage).
  * Places from js/radioSetup/drawings (1 unit = 1 % of the housing width = 7 canvas units, housing at
@@ -32,7 +32,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    switchPosition, buildAvatarModel, buildRadioAvatarModel, avatarLiveState, createAvatarLive, avatarElement,
+    buildAvatarModel, buildRadioAvatarModel, avatarLiveState, createAvatarLive, avatarElement,
     LIVE_OK, LIVE_OUT_OF_RANGE, LIVE_NO_SIGNAL,
 } from '../js/radioAvatar.js';
 import {
@@ -53,36 +53,21 @@ const rc = (byChannel) => {
     return ch;
 };
 
-describe('switch position from microseconds (same edges as the mode ranges)', () => {
+describe('switch output value per position', () => {
     const cases = [
-        { tx: 'horus', sw: 'SA', type: '3pos', us: [988, 1500, 2012],
-            edges: [[900, 0], [1249, 0], [1250, 1], [1749, 1], [1750, 2], [2099, 2]] },
-        { tx: 'horus', sw: 'SF', type: '2pos', us: [988, 2012], edges: [[900, 0], [1499, 0], [1500, 1], [2099, 1]] },
-        { tx: 'horus', sw: 'SH', type: 'momentary', us: [988, 2012], edges: [[1499, 0], [1500, 1]] },
-        { tx: 'gx12', sw: 'SA', type: 'momentary', us: [988, 2012], edges: [[1499, 0], [1500, 1]] },
-        { tx: 'gx12', sw: 'GR1', type: '6pos', us: [988, 1193, 1397, 1602, 1806, 2011],
-            edges: [[900, 0], [1099, 0], [1100, 1], [1299, 1], [1300, 2], [1499, 2], [1500, 3], [1699, 3], [1700, 4], [1899, 4], [1900, 5], [2099, 5]] },
-        { tx: 'horus', sw: '6POS', type: '6pos', us: [988, 1193, 1398, 1603, 1808, 2012],
-            edges: [[900, 0], [1099, 0], [1100, 1], [1324, 1], [1325, 2], [1499, 2], [1500, 3], [1674, 3], [1675, 4], [1899, 4], [1900, 5], [2099, 5]] },
+        { tx: 'horus', sw: 'SA', type: '3pos', us: [988, 1500, 2012] },
+        { tx: 'horus', sw: 'SF', type: '2pos', us: [988, 2012] },
+        { tx: 'horus', sw: 'SH', type: 'momentary', us: [988, 2012] },
+        { tx: 'gx12', sw: 'SA', type: 'momentary', us: [988, 2012] },
+        { tx: 'gx12', sw: 'GR1', type: '6pos', us: [988, 1193, 1397, 1602, 1806, 2011] },
+        { tx: 'horus', sw: '6POS', type: '6pos', us: [988, 1193, 1398, 1603, 1808, 2012] },
     ];
-    cases.forEach(({ tx, sw, type, us, edges }) => {
-        test(`${tx} ${sw} (${type}): every output value gives its own position, edges start-inclusive`, () => {
+    cases.forEach(({ tx, sw, type, us }) => {
+        test(`${tx} ${sw} (${type}): output value of every position`, () => {
             const element = el(tx, sw);
             assert.equal(element.type, type);
             assert.deepEqual(positionMicros(element), us);
-            us.forEach((value, pos) => assert.equal(switchPosition(element, value), pos, `${value} us`));
-            edges.forEach(([value, pos]) => assert.equal(switchPosition(element, value), pos, `${value} us`));
-            assert.equal(switchPosition(element, 899), null);
-            assert.equal(switchPosition(element, 2100), null);
         });
-    });
-
-    test('no switch or no number: no position', () => {
-        assert.equal(switchPosition(el('horus', 'S1'), 1500), null);
-        assert.equal(switchPosition(null, 1500), null);
-        assert.equal(switchPosition(el('horus', 'SA'), '1500'), null);
-        assert.equal(switchPosition(el('horus', 'SA'), Number.NaN), null);
-        assert.equal(switchPosition(el('horus', 'SA'), undefined), null);
     });
 });
 
@@ -100,7 +85,7 @@ describe('avatar model', () => {
 
         const sa = avatarElement(m, 'SA');
         assert.deepEqual(sa.positions.map((p) => p.modes), [[BOX.ANGLE], [ACRO], [BOX.MANUAL]]);
-        // no lock since 10.12.2026 (the core is only filled in)
+        // no lock (the core is only filled in)
         assert.deepEqual(sa.positions.map((p) => p.locked), [false, false, false]);
         const sd = avatarElement(m, 'SD');
         assert.deepEqual(sd.positions.map((p) => p.modes), [[BOX.NAV_POSHOLD], [], [BOX.NAV_RTH]]);
@@ -132,7 +117,7 @@ describe('avatar model', () => {
         const channels = {};
         m.elements.filter((e) => e.kind === 'switch').forEach((e) => { channels[e.name] = e.channel; });
         assert.deepEqual(channels, { SA: 5, SB: 6, SC: 8, SD: 9, SE: 7, SF: null, SG: 5, SH: 10, GR1: 11 });
-        // the pressed position of each: ARM, with the other one (not locked since 10.12.2026)
+        // the pressed position of each: ARM, with the other one (not locked)
         assert.deepEqual(['SA', 'SG'].map((sw) => avatarElement(m, sw).positions[1]).map((p) => [p.modes, p.locked, p.pair]), [[[BOX.ARM], false, 'SG'], [[BOX.ARM], false, 'SA']]);
         const gr1 = avatarElement(m, 'GR1');
         assert.equal(gr1.place.points.length, 6);
@@ -246,7 +231,7 @@ describe('live state', () => {
     });
 
     test('free switches (no channel) and analog elements get no live state', () => {
-        // GX12 since 10.12.2026: SF free (no channel); SA + SG on CH5, but CH5 is the arm lock's output, not where
+        // GX12: SF free (no channel); SA + SG on CH5, but CH5 is the arm lock's output, not where
         // the buttons are: no live state either, armed would show both pressed
         const live = avatarLiveState(model('gx12'), { channels: rc({ 5: 2012 }), activeChannels: 16 });
         assert.deepEqual(Object.keys(live).sort(), ['GR1', 'SB', 'SC', 'SD', 'SE', 'SH']);
@@ -307,7 +292,7 @@ describe('live state', () => {
         assert.equal(count(svg, 'class="radio-avatar-row" data-sw="SD"'), 2);   // GX12 SD: 2-position button
     });
 
-    test('failure 4: core cell overrides from the store are kept since 10.12.2026 (no lock); the avatar shows them, unlocked', () => {
+    test('failure 4: core cell overrides from the store are kept (no lock); the avatar shows them, unlocked', () => {
         const setup = normalizeWizardSetup({ overrides: { horus: { SF: { 1: BOX.BEEPER }, SA: { 1: BOX.HORIZON }, SD: { 2: null }, SB: { 1: BOX.BEEPER } } } });
         assert.deepEqual(setup.overrides.horus, { SF: { 1: BOX.BEEPER }, SA: { 1: BOX.HORIZON }, SD: { 2: null }, SB: { 1: BOX.BEEPER } });
         const m = model('horus', 'mission', setup.overrides.horus);
@@ -354,7 +339,7 @@ describe('SVG markup', () => {
         const top = renderAvatarSvg(m, 'top', TEXTS);
         assert.equal(count(front, 'class="radio-avatar-row'), 2 * (3 * 4 + 6));
         assert.equal(count(top, 'class="radio-avatar-row'), 2 * (3 + 2 + 3 + 2));
-        // no locked rows since 10.12.2026 (the core is only filled in)
+        // no locked rows (the core is only filled in)
         assert.equal(count(front, 'class="radio-avatar-row locked"'), 0);
         assert.equal(count(top, 'class="radio-avatar-row locked"'), 0);
         assert.equal(count(front, 'class="radio-avatar-lock"'), 0);
@@ -375,7 +360,7 @@ describe('SVG markup', () => {
         const front = renderAvatarSvg(model('gx12'), 'front', TEXTS);
         assert.equal(count(front, 'class="radio-avatar-btn" data-sw="GR1"'), 6);
         assert.match(front, /<g class="radio-avatar-el radio-avatar-switch used editable" data-sw="GR1"><g class="radio-avatar-btn" /);
-        // the free switch since 10.12.2026 is SF (on the top face), SA is half of the ARM pair
+        // the free switch is SF (on the top face), SA is half of the ARM pair
         const top = renderAvatarSvg(model('gx12'), 'top', TEXTS);
         assert.match(top, /class="radio-avatar-callout free editable" data-sw="SF"/);
         assert.match(top, />no channel</);
@@ -428,7 +413,7 @@ describe('tilted shoulder view (75 deg)', () => {
     });
 
     test('shoulder switches: places as in the template, symbols on them', () => {
-        // Horus 0.12/0.22/0.78/0.88 | 0.15, 0.80, checked by the owner on his radio; GX12 after the
+        // Horus 0.12/0.22/0.78/0.88 | 0.15, 0.80, checked on a real radio; GX12 after the
         // maker's photos: SB | 0.27 and SG | 0.31 next to the screen, SE | 0.72 at the rear; depth 35 units.
         const expected = {
             horus: { SE: [384, 221.154], SF: [454, 67.331], SG: [916, 221.154], SH: [846, 67.331] },

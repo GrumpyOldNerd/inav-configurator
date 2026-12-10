@@ -14,7 +14,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     BOX, ACRO, MODES, TEMPLATES, PROFILES, STAGES,
-    positionMicros, edgetxMultiposValues, positionRanges, isRangeActive, rangeToSteps,
+    positionMicros, edgetxMultiposValues, positionRanges, isRangeActive,
     buildModeRanges, channelMap, toFcModeRanges, validateStage, validateProfile, validateRanges,
 } from '../js/radioSetup/index.js';
 
@@ -80,7 +80,6 @@ describe('position microseconds and ranges', () => {
         assert.deepEqual(positionRanges(sw('3pos', 3)), [{ start: 900, end: 1250 }, { start: 1250, end: 1750 }, { start: 1750, end: 2100 }]);
         assert.deepEqual(positionRanges(TEMPLATES.horus.inventory.find((e) => e.name === '6POS')).map((x) => [x.start, x.end]),
             [[900, 1100], [1100, 1325], [1325, 1500], [1500, 1675], [1675, 1900], [1900, 2100]]);
-        assert.deepEqual(rangeToSteps({ start: 1250, end: 2100 }), { startStep: 14, endStep: 48 });
     });
 
     test('boundary values follow rc_modes.c (start <= us < end)', () => {
@@ -105,7 +104,7 @@ describe('channel map', () => {
     });
 
     test('gx12: core fixed, stage switches after it', () => {
-        // Since 10.12.2026 the core ARM on the push buttons SA + SG, both on CH5 (the arm lock's channel); SF free, no
+        // The core ARM on the push buttons SA + SG, both on CH5 (the arm lock's channel); SF free, no
         // mode in any stage: no channel. MISSION CHANGE of stage mission on SD.
         assert.deepEqual(channelMap(TEMPLATES.gx12, PROFILES.gx12), { SA: 5, SG: 5, SB: 6, SE: 7, SC: 8, SD: 9, SH: 10, GR1: 11 });
     });
@@ -113,7 +112,7 @@ describe('channel map', () => {
 
 describe('mode ranges per stage', () => {
     const coreHorus = [r(0, 0, 1500, 2100), r(1, 1, 900, 1250), r(12, 1, 1750, 2100), r(10, 2, 1750, 2100)];
-    // GX12 ARM on the pair SA + SG (10.12.2026): CH5 two levels, edges 900 / 1500 / 2100, ARM the upper one, once
+    // GX12 ARM on the pair SA + SG: CH5 two levels, edges 900 / 1500 / 2100, ARM the upper one, once
     const coreGx12 = [r(0, 0, 1500, 2100), r(1, 1, 900, 1250), r(12, 1, 1750, 2100), r(10, 2, 1750, 2100)];
 
     test('horus none / proving / mission', () => {

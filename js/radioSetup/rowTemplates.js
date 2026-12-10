@@ -14,7 +14,7 @@
 //              it by it). Function buttons (SWn:FS) are no elements: their model file block (customSwitches) belongs
 //              to a checked board schema, which none of these rows has (boardSchema() checked false for every one).
 //              They are drawn all the same, as the drawing places them, but cannot be assigned (shownButtons, the
-//              avatar says so: js/radioAvatar.js buildAvatarModel(), 10.12.2026).
+//              avatar says so: js/radioAvatar.js buildAvatarModel()).
 //   places     where the drawing of the row (drawings/) shows the control the avatar draws it; an element the drawing
 //              has no place for, and every element of a row without a drawing, stands in rows on the upper front
 //              (layout of the template, ROW_PLACES), for the pilot to move it to its place in the mode "Edit Physical
@@ -26,8 +26,8 @@
 //   core       the proposal of customRadios.js effectiveCore(); the profile has the empty stage only and the template
 //              has no presets (custom: true). A row without a latching switch for ARM or a 3-position switch for the
 //              stabilisation gets no template (rowTemplateProblems()). Without a latching switch left for RTH it gets
-//              one all the same: core.RTH null, no RTH proposed, validate.js NO_RTH warns (RTH only a warning since
-//              10.12.2026; e.g. Jumper T-Pro: SA ARM, SB stabilisation, SC / SD are push buttons).
+//              one all the same: core.RTH null, no RTH proposed, validate.js NO_RTH warns (RTH is only a warning;
+//              e.g. Jumper T-Pro: SA ARM, SB stabilisation, SC / SD are push buttons).
 
 import { TEMPLATES } from './templates.js';
 import { PROFILES } from './profiles.js';
@@ -35,6 +35,7 @@ import { TEMPLATE_RADIO_BOARDS } from './radioSd.js';
 import { RADIOS, setGeneratedTemplateIds } from './radios.js';
 import { customRadioTemplate, customRadioProfile, coreProblems, boardSchema, elementNameProblem, normalizeElements } from './customRadios.js';
 import { radioDrawing } from './drawings/index.js';
+import { deepFreeze } from './util.js';
 
 // radios.js type -> element type and the radio.yml type it stands for (customRadios.js EDGETX_TYPES)
 const ROW_TYPES = Object.freeze({
@@ -55,11 +56,6 @@ export function rowPlace(index) {
     const { perRow, x0, dx, y0, dy } = ROW_PLACES;
     return { face: 'front', x: x0 + (index % perRow) * dx, y: y0 + Math.floor(index / perRow) * dy };
 }
-
-const deepFreeze = (o) => {
-    Object.values(o).forEach((v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) deepFreeze(v); });
-    return Object.freeze(o);
-};
 
 // Elements of a row as customRadios.js keeps them ({ name, type, face, x, y, source, edgetxType }), in the order of the
 // row, all in rows on the upper front. drawing: the row's drawing (names of pots as printed), null = none.

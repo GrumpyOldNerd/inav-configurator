@@ -1,7 +1,7 @@
 'use strict';
 
 // Default proposals per transmitter. NOT part of the hardware template.
-// core: the PROPOSAL of places that never move between stages (since 10.12.2026 only filled in, the pilot may change every
+// core: the PROPOSAL of places that never move between stages (only filled in, the pilot may change every
 //   cell, js/radioWizardPanel.js; the checks follow ARM / RTH wherever they are) - ARM (one position of a latching switch, or with
 //   pair: [a, b] the pressed position of two push buttons pressed together, a toggle kept by the arm lock; sw / pos
 //   name the first of them),
@@ -10,18 +10,18 @@
 // stages: cells on top of the core. Per switch an array with one cell per position;
 //   a cell is null (free), a BOX permanent id, ACRO, or an array of ids (several modes active at
 //   that position). A stage only fills free cells, it never overwrites a core cell.
-//   The pilot no longer chooses a stage: a Custom model is the core ('none') plus his own cells, the
+//   The pilot does not choose a stage: a Custom model is the core ('none') plus his own cells, the
 //   presets rest on 'proving' and 'mission' (presets.js PRESET_STAGE); in a Custom model only switches
-//   with a mode get a channel (radioSetup.js channelMap, 9.12.). The other proposals stay as candidates
+//   with a mode get a channel (radioSetup.js channelMap). The other proposals stay as candidates
 //   for presets of further transmitters.
 // Everything here is a PROPOSAL; the user can override every cell (see radioSetup.js).
-// Ported from the owner-approved mockup (radio-setup/mockup/profiles.js, 26.11.).
 
 import { BOX, ACRO } from './modes.js';
 
 export const STAGES = Object.freeze(['none', 'proving', 'mission']);
 
-const STAB_MODES = Object.freeze([BOX.ANGLE, ACRO, BOX.MANUAL]);
+// The stabilisation switch: Up ANGLE / Mid ACRO / Down MANUAL
+export const STAB_MODES = Object.freeze([BOX.ANGLE, ACRO, BOX.MANUAL]);
 
 // Every built-in profile is frozen; the map also takes those of the pilot's own radios (customRadios.js).
 export const PROFILES = {
@@ -50,9 +50,9 @@ export const PROFILES = {
     }),
     gx12: Object.freeze({
         core: Object.freeze({
-            // ARM on the push buttons SA + SG pressed together (Henrik 10.12.2026): a toggle the arm lock keeps
+            // ARM on the push buttons SA + SG pressed together: a toggle the arm lock keeps
             // (edgetxBasics.js "ARM on a pair of push buttons"); both pressed positions carry ARM, CH5 is the lock's.
-            // Before: SF Down (3-pos), SF is a free switch since.
+            // SF stays a free switch.
             ARM: Object.freeze({ sw: 'SA', pos: 1, pair: Object.freeze(['SA', 'SG']) }),
             RTH: Object.freeze({ sw: 'SE', pos: 2 }),
             STAB: Object.freeze({ sw: 'SB', modes: STAB_MODES }),
@@ -74,7 +74,7 @@ export const PROFILES = {
         }),
         explain: 'Only four latching switches (SB, SC, SE, SF), the four buttons cannot hold a state. So: SA + SG pressed together arm and disarm (the radio keeps the state), SB stabilisation, SE RTH (+ Launch on the other end), SC carries three navigation modes or the tuning pair, SF is free. Buttons SH/SD take pulse functions. The six front buttons (group GR1) switch the OSD layouts.',
     }),
-    // Owner-approved 30.11.2026: core SA / SB / SC Down; SD and SC Up free for the stages, SE MULTI FUNCTION.
+    // Core SA / SB / SC Down; SD and SC Up free for the stages, SE MULTI FUNCTION.
     pocket: Object.freeze({
         core: Object.freeze({
             ARM: Object.freeze({ sw: 'SA', pos: 1 }),   // 2-pos, Down = armed
@@ -97,7 +97,7 @@ export const PROFILES = {
         explain: 'Five switches: SA Arm, SB stabilisation, SC Down RTH are the fixed core. SC Up and SD follow the stage (Launch, Auto Tune, Poshold), the push button SE takes MULTI FUNCTION.',
     }),
 
-    // --- Beta transmitters (9.12.2026). ASSUMED core, the owner's confirmation is pending: one line each.
+    // --- Beta transmitters: the core is one line each.
     // TX16S Mark III as the Horus (pilots coming from the Mark II find everything where it was); the six
     // function buttons stay free for the pilot.
     tx16smk3: Object.freeze({
@@ -197,7 +197,7 @@ export const PROFILES = {
     }),
 };
 
-// --- platform of the flight controller (10.12.2026) ---------------------------------------------------------------
+// --- platform of the flight controller ----------------------------------------------------------------------------
 // The proposals above are made for fixed wings. Multirotors, tricopters and the other platforms get the same switches
 // with the modes their FC offers; the presets stay fixed-wing only (js/radioWizardPanel.js presetsOffered()).
 // Platform keys from FC.MIXER_CONFIG.platformType (js/model.js PLATFORM): 0 MULTIROTOR, 1 AIRPLANE, 2 HELICOPTER,

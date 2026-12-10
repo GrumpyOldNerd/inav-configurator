@@ -32,7 +32,7 @@ const viewOf = (s) => {
 const open = (s, sw) => openControl(s, viewOf(s), sw);
 
 describe('modes to choose from', () => {
-    test('what the list of the tab shows, in its categories and order, with its names; ARM on a switch (10.12.2026), never on a knob', () => {
+    test('what the list of the tab shows, in its categories and order, with its names; ARM on a switch, never on a knob', () => {
         const shown = [
             { id: ARM, name: 'ARM', section: 'Arming' }, { id: BOX.PREARM, name: 'PREARM', section: 'Arming' },
             { id: ANGLE, name: 'ANGLE', section: 'Flight Modes' }, { id: MANUAL, name: 'MANUAL', section: 'Flight Modes' },
@@ -66,7 +66,7 @@ describe('every control of the drawing opens its dialog', () => {
         tx16s: HORUS,
         gx12: { SA: 2, SB: 3, SC: 3, SD: 2, SE: 3, SF: 3, SG: 2, SH: 2, GR1: 6, S1: null, S2: null, P1: null, P2: null },
         pocket: { SA: 2, SB: 3, SC: 3, SD: 2, SE: 2, S1: null },
-        // Beta transmitters (radio-setup/SENDER_FAKTEN_BETA.md): SW1-SW6 as GR1, the Boxer's six buttons 6P as 6POS
+        // Beta transmitters: SW1-SW6 as GR1, the Boxer's six buttons 6P as 6POS
         tx16smk3: { SA: 3, SB: 3, SC: 3, SD: 3, SE: 3, SF: 2, SG: 3, SH: 2, GR1: 6, S1: null, S2: null, LS: null, RS: null },
         tx15: { SA: 3, SB: 3, SC: 3, SD: 3, SE: 2, SF: 2, GR1: 6, S1: null, S2: null },
         boxer: { SA: 2, SB: 3, SC: 3, SD: 2, SE: 2, SF: 2, '6POS': 6, S1: null, S2: null },
@@ -136,7 +136,7 @@ describe('every control of the drawing opens its dialog', () => {
 });
 
 describe('switch dialog', () => {
-    test('the core is only filled in (10.12.2026): no cell locked, a change on the ARM cell is taken', () => {
+    test('the core is only filled in: no cell locked, a change on the ARM cell is taken', () => {
         const locked = (sw) => open(state(), sw).cells.filter((c) => c.locked).map((c) => c.pos);
         assert.deepEqual([locked('SA'), locked('SB'), locked('SD'), locked('SF')], [[], [], [], []]);
         const s = state();
@@ -172,8 +172,8 @@ describe('switch dialog', () => {
     });
 });
 
-describe('a changed preset stays a preset (10.12.2026)', () => {
-    // GX12: SF free since 10.12.2026 (SA is half of the ARM pair)
+describe('a changed preset stays a preset', () => {
+    // GX12: SF free (SA is half of the ARM pair)
     const own = { overrides: { horus: { SC: { 0: BEEPER } }, gx12: { SF: { 1: BEEPER } } }, names: { horus: 'Glider', gx12: 'Trainer' }, saved: { horus: 'Glider', gx12: 'Trainer' } };
 
     test('failure 5: OK without a change leaves the preset and the earlier assignment alone', () => {
@@ -189,7 +189,7 @@ describe('a changed preset stays a preset (10.12.2026)', () => {
 
     test('a change stays on the preset; as Custom (presetToCustom): the cells the preset shows plus the change, the Custom model replaced', () => {
         // Cells of the presets by hand from profiles.js: Maiden & Tuning = proving, Flight & Navigation = mission. Since
-        // 10.12.2026 only those the preset shows: OSD on SC of Flight & Navigation is not (the OSD runs on S1 there)
+        // only those the preset shows: OSD on SC of Flight & Navigation is not (the OSD runs on S1 there)
         const cells = {
             maidenTuning: { SC: { 0: BOX.AUTO_LEVEL_TRIM, 2: BOX.AUTO_TUNE }, SE: { 0: BOX.NAV_LAUNCH }, SG: { 0: BOX.SERVO_AUTOTRIM }, SB: { 1: OSD_ALT_1 } },
             flightNav: {
@@ -297,7 +297,7 @@ describe('a loaded model', () => {
         });
     });
 
-    test('core cells of a loaded result are taken (no lock since 10.12.2026), and a result for another radio is refused', () => {
+    test('core cells of a loaded result are taken (no lock), and a result for another radio is refused', () => {
         const s = state();
         // GX12: cells on the core (ARM pair SA + SG, stabilisation SB) are kept, the checks judge them; a position the
         // switch lacks is dropped
@@ -325,7 +325,7 @@ describe('a switch change on a preset: taken, refused or the way to Custom', () 
         // ARM moved to the push button SH (no other channel of Maiden & Tuning uses it): ARM on a single button, refused
         const arm = verdict('maidenTuning', { SF: { 1: null }, SH: { 1: BOX.ARM } });
         assert.deepEqual([arm.kind, arm.findings.map((f) => f.code)[0]], ['refused', 'CORE_ARM']);
-        // RTH on a switch off the mode channel: since 10.12.2026 the way to Custom (PRESET_EDIT RTH_CHANNEL), not refused
+        // RTH on a switch off the mode channel: the way to Custom (PRESET_EDIT RTH_CHANNEL), not refused
         const rth = verdict('maidenTuning', { SB: { 0: BOX.NAV_RTH } });
         assert.deepEqual([rth.kind, rth.findings.map((f) => [f.code, f.reason])], ['custom', [['PRESET_EDIT', 'RTH_CHANNEL']]]);
         assert.deepEqual(verdict('maidenTuning', { SG: { 0: BOX.MANUAL } }).findings.map((f) => f.code), ['LAUNCH_EXCLUSIVE']);

@@ -109,7 +109,7 @@ export function spreadButtons(points, pitch, rowTolerance) {
 
 // ---- symbols -------------------------------------------------------------------------------
 
-const PLACE_R = 5;
+export const PLACE_R = 5;   // the mark of an element's place
 const LINK_MIN = 8;   // visible part of a link between mark and symbol
 
 // symbols: [{ name, x, y, reach, shapes, fixed, over }] with the true place (x, y), shapes of the symbol

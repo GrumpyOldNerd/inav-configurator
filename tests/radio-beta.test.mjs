@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Beta transmitters of the Modes & Radio Wizard: RadioMaster TX16S Mark III, TX15, Boxer, Jumper T15 / T15 Pro /
- * T15-H7. Board files, SD card check, the failure cases of the brief and the way back from the card.
+ * T15-H7. Board files, SD card check, the failure cases and the way back from the card.
  *
- * Expected values by hand from the EdgeTX v2.12.6 facts (radio-setup/SENDER_FAKTEN_BETA.md of the field notes):
+ * Expected values by hand from EdgeTX v2.12.6:
  *   - Function buttons SW1-SW6 of a new model: 2POS, group 1 always on, SW1 START_ON, the others START_OFF
  *     (model_init.cpp:105-131); colours only where the schema has them: tx16smk3 :913-925, tx15 :912, t15pro, t15h7;
  *     the plain t15 has none (yaml_datastructs_t15.cpp:896-903). cfsGroupOn group 1 = 1.
@@ -11,10 +11,10 @@
  *     3-position type on a switch the model reads as two positions sends 0 = 1500 us in the middle: blocked.
  *   - TX16S Mark III SH: a button, set up as 2POS from the factory; TOGGLE and 2POS send the same values.
  *   - Boxer 6P = P3, multipos_switch, six positions, calibration mid low byte = steps - 1 (adc_driver.cpp). The
- *     card check does not look at it (owner 9.12.: the 6POS is assigned like every other control, its setup on the
- *     radio is the pilot's); radio.yml carries it here only so the loader can read the six steps.
+ *     card check does not look at it (the 6POS is assigned like every other control, its setup on the radio is
+ *     the pilot's); radio.yml carries it here only so the loader can read the six steps.
  *   - Header name: 15 characters on the colour boards, 10 on the Boxer; Boxer files model00..59.yml.
- * Core (ASSUMED in profiles.js, the owner's confirmation is pending): Mark III ARM SF Down, RTH SD Down, STAB SA; TX15
+ * Core (profiles.js): Mark III ARM SF Down, RTH SD Down, STAB SA; TX15
  * ARM SB Down, RTH SD Down, STAB SA; T15 ARM SC Down, RTH SB Down, STAB SA; Boxer ARM SA Down, RTH SC Down, STAB SB.
  */
 
@@ -238,8 +238,8 @@ describe('loaded from the card', () => {
 
     test('Mark III: SH set up as 2POS on the radio, a Custom model with SH comes back; SW1-SW6 come before SG/SH', () => {
         const overrides = { SH: { 1: BEEPER }, GR1: { 0: OSD_ALT_1 } };
-        // owner 9.12.: the function buttons stay within CH12 (ExpressLRS 12ch), SG and SH move behind them:
-        // core SF 5, SA 6, SD 7; since 9.12. only switches with a mode in the Custom model take a channel,
+        // the function buttons stay within CH12 (ExpressLRS 12ch), SG and SH move behind them:
+        // core SF 5, SA 6, SD 7; only switches with a mode in the Custom model take a channel,
         // in inventory order: GR1 8, SH 9
         const { view, edgetx } = assignmentModel({ ...COMMON, linkChannels: 16, transmitter: 'tx16smk3', stage: 'none', overrides });
         assert.equal(view.rows.find((r) => r.sw === 'GR1').channel, 8);

@@ -224,7 +224,7 @@ describe('when the layouts are written', () => {
         // BF43COMPAT has the grid of PAL (30 x 16): the same screens, done as well
         assert.equal(plan({ current: filled, videoSystem: 'BF43COMPAT' }).action, 'done');
     });
-    test('the wizard\'s own screens of another grid: written again for the new video system (10.12.2026)', () => {
+    test('the wizard\'s own screens of another grid: written again for the new video system', () => {
         const filled = fcOsd();
         osdScreenWrites(OSD_GRIDS.PAL, filled).forEach((w) => { filled.layouts[w.layout][w.item] = w.word; });
         const p = plan({ current: filled, videoSystem: 'HDZERO' });

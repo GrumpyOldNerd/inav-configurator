@@ -13,19 +13,19 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOX, STAGES, TEMPLATES, PROFILES, PRESET_STAGE } from '../js/radioSetup/index.js';
+import { BOX, STAGES, TEMPLATES, PRESET_STAGE } from '../js/radioSetup/index.js';
 import { normalizeKnobs } from '../js/radioSetup/knobs.js';
-import { normalizeWizardSetup, foldStage, coreCells, buildWizardView } from '../js/radioWizardPanel.js';
+import { normalizeName } from '../js/radioSetup/util.js';
+import { normalizeWizardSetup, foldStage, buildWizardView } from '../js/radioWizardPanel.js';
 import { assignmentModel, presetModel } from '../js/radioWizardKnobs.js';
 import { openControl, applyControl, applyLoaded, presetToCustom, presetChangesOf } from '../js/radioWizardEdit.js';
 import { loadRadioModel } from '../js/radioWizardLoad.js';
 import {
-    RADIO_WIZARD_CUSTOM_STORE_KEY, CUSTOM_SAVED_PREFIX, cleanCustomName, customNameMax, customNameProblem, normalizeCustomModels, customStoreValue,
+    RADIO_WIZARD_CUSTOM_STORE_KEY, CUSTOM_SAVED_PREFIX, customNameMax, customNameProblem, normalizeCustomModels, customStoreValue,
     findCustom, linkCustoms, linkedCustom, customUnsaved, modelChoices, chooseModel, setCustomName, customModelName, planCustomSave, saveCustom,
-    removeCustom, linkedPreset, linkedModel, presetUnsaved, modelUnsaved, lostChanges, customNameText, resetModelChanges,
+    linkedPreset, linkedModel, presetUnsaved, modelUnsaved, lostChanges, customNameText, resetModelChanges,
 } from '../js/radioWizardCustom.js';
 import { wizardModelPreset as wizardPreset } from '../js/radioWizard.js';
-import { stageCells } from './helpers/stageCells.mjs';
 
 const {
     BEEPER, BLACKBOX, NAV_ALTHOLD, NAV_CRUISE, NAV_WP, NAV_POSHOLD, NAV_LAUNCH, NAV_RTH, OSD_ALT_1, OSD_ALT_2, OSD_ALT_3, MULTI_FUNCTION, MISSION_CHANGE,
@@ -55,9 +55,9 @@ const COMMON = { servoChannels: [], conditionChannels: [], triggerChannels: [], 
 
 describe('names', () => {
     test('white space: ends dropped, runs as one space', () => {
-        assert.equal(cleanCustomName('  My \t Glider\n '), 'My Glider');
-        assert.equal(cleanCustomName(undefined), '');
-        assert.equal(cleanCustomName(null), '');
+        assert.equal(normalizeName('  My \t Glider\n '), 'My Glider');
+        assert.equal(normalizeName(undefined), '');
+        assert.equal(normalizeName(null), '');
     });
 
     test('failure 4: longest name per radio; too long, characters EdgeTX does not keep, empty', () => {
@@ -67,14 +67,14 @@ describe('names', () => {
         assert.equal(customNameProblem('gx12', 'LongGlider'), null);                           // 10
         assert.deepEqual(customNameProblem('gx12', 'LongGlider1'), { code: 'TOO_LONG', params: ['10'] });
         assert.deepEqual(customNameProblem('pocket', ' Wing/2:ok/ '), { code: 'CHARS', params: ['/ :'] });
-        assert.deepEqual(customNameProblem('horus', 'Segler ü'), { code: 'CHARS', params: ['ü'] });
+        assert.deepEqual(customNameProblem('horus', 'Glider ü'), { code: 'CHARS', params: ['ü'] });
         assert.deepEqual(customNameProblem('horus', ' \t '), { code: 'EMPTY', params: [] });
         assert.deepEqual(customNameProblem('horus', ''), { code: 'EMPTY', params: [] });
         // Counted after the white space is cleaned
         assert.equal(customNameProblem('gx12', '  Long   Wing  '), null);
         // Every code has its text
         const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
-        ['EMPTY', 'TOO_LONG', 'CHARS'].forEach((code) => assert.ok(messages[`auxiliaryRadioWizardCustomName_${code}`], code));
+        ['EMPTY', 'TOO_LONG', 'CHARS'].forEach((code) => assert.ok(messages[`auxiliaryRadioWizardName_${code}`], code));
     });
 });
 
@@ -94,7 +94,7 @@ describe('the store', () => {
         };
         assert.deepEqual(normalizeCustomModels(stored), {
             horus: [
-                // (SF Down, the core ARM cell, is kept since 10.12.2026: the core is no lock)
+                // (SF Down, the core ARM cell, is kept: the core is no lock)
                 { name: 'Glider', overrides: { SB: { 0: BEEPER }, SF: { 1: BEEPER } }, knobs: { S1: { steps: [OSD_ALT_1, null] } } },
                 { name: 'Wing', overrides: {}, knobs: {} },
             ],
@@ -160,23 +160,6 @@ describe('saving', () => {
         assert.deepEqual(planCustomSave(state(), '  '), { ok: false, code: 'EMPTY', params: [] });
         assert.deepEqual(planCustomSave(state({ model: 'flightNav' }), 'Glider'), { ok: true, name: 'Glider', overwrites: null });
         assert.equal(planCustomSave(state({ transmitter: 'nv14' }), 'Glider'), null);
-    });
-});
-
-describe('removing', () => {
-    test('only from the store: what is shown stays, with its name, and is no copy any more', () => {
-        const s = withGlider();
-        const next = removeCustom(s, 'GLIDER');
-        assert.deepEqual(next.customs.horus.map((e) => e.name), ['Trainer']);
-        assert.deepEqual([next.setup.overrides, next.knobs, next.setup.names.horus, next.setup.saved.horus], [s.setup.overrides, s.knobs, 'Glider', null]);
-        // It can be saved again under the same name, as a new model
-        assert.deepEqual(planCustomSave(next, 'Glider'), { ok: true, name: 'Glider', overwrites: null });
-    });
-
-    test('another model, or one that is not there: the link stays', () => {
-        const s = withGlider();
-        assert.deepEqual(removeCustom(s, 'Trainer').setup.saved.horus, 'Glider');
-        assert.equal(removeCustom(s, 'Nope'), s);
     });
 });
 
@@ -263,57 +246,39 @@ describe('the Model dropdown', () => {
     });
 });
 
-describe('the stages are gone', () => {
-    test('no stage of a profile touches the fixed core (precondition of the fold)', () => {
-        Object.keys(TEMPLATES).forEach((id) => STAGES.forEach((stage) => {
-            const core = coreCells(PROFILES[id]);
-            Object.entries(stageCells(id, stage)).forEach(([sw, cells]) => Object.keys(cells).forEach((pos) => {
-                assert.equal(core.has(`${sw}:${pos}`), false, `${id} ${stage} ${sw}:${pos}`);
-            }));
-        }));
-    });
-
-    test('failure 5: an old store with stage mission and changes: the same cells, by hand', () => {
-        const stored = {
-            stage: 'mission',
-            overrides: {
-                horus: { SB: { 1: NAV_ALTHOLD, 2: null }, SE: { 0: null }, SF: { 1: BEEPER } },
-                gx12: {},
-                pocket: { SD: { 0: BEEPER } },
-            },
+describe('a stage folded into the cells of the Custom model', () => {
+    test('stage mission with changes: the same cells, by hand', () => {
+        const overrides = {
+            horus: { SB: { 1: NAV_ALTHOLD, 2: null }, SE: { 0: null }, SF: { 1: BEEPER } },
+            gx12: {},
+            pocket: { SD: { 0: BEEPER } },
         };
-        assert.deepEqual(normalizeWizardSetup(stored).overrides, {
-            // (SF Down BEEPER on the core ARM cell kept since 10.12.2026: no lock, validate.js reports the missing ARM)
+        const folded = Object.fromEntries(Object.keys(TEMPLATES).map((id) => [id, foldStage(id, 'mission', overrides[id])]));
+        assert.deepEqual(folded, {
+            // SF Down BEEPER on the core ARM cell is kept: validate.js reports the missing ARM
             horus: { SB: { 0: NAV_CRUISE, 1: NAV_ALTHOLD, 2: null }, SE: { 0: null }, SF: { 1: BEEPER }, SD: { 0: NAV_POSHOLD }, SC: { 0: OSD_ALT_1, 2: OSD_ALT_2 }, SH: { 1: MULTI_FUNCTION } },
-            // GX12: MISSION CHANGE on SD, where stage mission has it since 10.12.2026 (SG, its place before, is half of
-            // the core ARM pair now)
             gx12: { SC: { 0: NAV_CRUISE, 1: NAV_POSHOLD, 2: NAV_WP }, SE: { 0: NAV_LAUNCH }, SH: { 1: MULTI_FUNCTION }, SD: { 1: MISSION_CHANGE }, GR1: { 0: OSD_ALT_1, 1: OSD_ALT_2, 2: OSD_ALT_3 } },
             pocket: { SD: { 0: BEEPER, 1: NAV_LAUNCH }, SC: { 0: NAV_POSHOLD }, SE: { 1: MULTI_FUNCTION } },
-            // The beta transmitters had no store of their own: their stage mission of profiles.js
             tx16smk3: { SB: { 0: NAV_CRUISE, 2: NAV_WP }, SD: { 0: NAV_POSHOLD }, SC: { 0: OSD_ALT_1, 2: OSD_ALT_2 }, SE: { 0: NAV_LAUNCH }, SH: { 1: MULTI_FUNCTION } },
             tx15: { SC: { 0: NAV_CRUISE, 1: NAV_POSHOLD, 2: NAV_WP }, SD: { 0: NAV_LAUNCH }, SF: { 1: MULTI_FUNCTION }, SE: { 1: MISSION_CHANGE }, GR1: { 0: OSD_ALT_1, 1: OSD_ALT_2, 2: OSD_ALT_3 } },
             t15: { SD: { 0: NAV_CRUISE, 1: NAV_POSHOLD, 2: NAV_WP }, SB: { 0: NAV_LAUNCH }, SF: { 1: MULTI_FUNCTION }, SE: { 1: MISSION_CHANGE }, GR1: { 0: OSD_ALT_1, 1: OSD_ALT_2, 2: OSD_ALT_3 } },
             boxer: { SC: { 0: NAV_POSHOLD }, SD: { 1: NAV_LAUNCH }, SF: { 1: MULTI_FUNCTION } },
         });
-        // Proving, and once migrated the store has no stage: the same again
-        assert.deepEqual(normalizeWizardSetup({ stage: 'proving', overrides: {} }).overrides.horus,
+        assert.deepEqual(foldStage('horus', 'proving', {}),
             { SC: { 0: AUTO_LEVEL_TRIM, 2: AUTO_TUNE }, SE: { 0: NAV_LAUNCH }, SG: { 0: SERVO_AUTOTRIM } });
-        const once = normalizeWizardSetup(stored);
-        assert.deepEqual(normalizeWizardSetup(JSON.parse(JSON.stringify(once))), once);
     });
 
-    test('failure 5: the ranges of the old stage mission, by hand', () => {
-        const ranges = assignmentModel({ ...COMMON, transmitter: 'horus', overrides: normalizeWizardSetup({ stage: 'mission' }).overrides.horus }).view.fcRanges;
+    test('the ranges of stage mission folded, by hand', () => {
+        const ranges = assignmentModel({ ...COMMON, transmitter: 'horus', overrides: foldStage('horus', 'mission') }).view.fcRanges;
         assert.deepEqual(sorted(ranges), sorted([
             r(ARM, 0, 1500, 2100), r(ANGLE, 1, 900, 1250), r(MANUAL, 1, 1750, 2100), r(NAV_POSHOLD, 2, 900, 1250), r(NAV_RTH, 2, 1750, 2100),
             r(NAV_CRUISE, 3, 900, 1250), r(NAV_WP, 3, 1750, 2100), r(OSD_ALT_1, 4, 900, 1250), r(OSD_ALT_2, 4, 1750, 2100), r(NAV_LAUNCH, 5, 900, 1250),
-            // since 9.12. SG (no mode in this model) takes no channel: SH on CH11
+            // SG carries no mode in this model and takes no channel: SH on CH11
             r(MULTI_FUNCTION, 6, 1500, 2100),
         ]));
     });
 
-    test('failure 5: every stage, with changes and knobs: ranges and radio file byte for byte as before', () => {
-        // Before = the generator on the stage itself, as the stage dropdown did it
+    test('every stage, with changes and knobs: ranges and radio file byte for byte as the stage itself', () => {
         const changes = {
             horus: [{}, { SB: { 0: BEEPER } }, { SC: { 0: null, 2: BEEPER } }, { SE: { 0: null }, SH: { 1: null } }, { '6POS': { 0: OSD_ALT_1 } }],
             gx12: [{}, { SC: { 1: null } }, { SF: { 1: BEEPER } }, { GR1: { 0: null, 4: BEEPER } }],
@@ -328,7 +293,7 @@ describe('the stages are gone', () => {
         Object.keys(TEMPLATES).forEach((id) => STAGES.forEach((stage) => changes[id].forEach((overrides) => knobs.forEach((k) => {
             const shared = { ...COMMON, transmitter: id, knobs: k, servoChannels: [9], linkChannels: 16 };
             const before = assignmentModel({ ...shared, stage, overrides });
-            const after = assignmentModel({ ...shared, overrides: normalizeWizardSetup({ stage, overrides: { [id]: overrides } }).overrides[id] });
+            const after = assignmentModel({ ...shared, overrides: foldStage(id, stage, overrides) });
             const what = `${id} ${stage} ${JSON.stringify(overrides)} ${JSON.stringify(k)}`;
             assert.equal(after.edgetx.yaml, before.edgetx.yaml, what);
             assert.deepEqual(after.view.fcRanges, before.view.fcRanges, what);
@@ -352,7 +317,7 @@ describe('a changed preset stays a preset; as Custom only on the pilot\'s word',
         Object.entries({ horus: 'horus', gx12: 'gx12', pocket: 'pocket' }).forEach(([tx, id]) => Object.keys(PRESET_STAGE).forEach((preset) => {
             const s = state({ transmitter: tx, model: preset, setup: { overrides: { [id]: { SB: { 1: BLACKBOX } } }, names: { [id]: 'Mine' }, saved: { [id]: null } } });
             const view = presetModel({ ...COMMON, transmitter: id, preset }).view;
-            // the GX12 (since 10.12.2026): SF Up, free since the presets arm with SA + SG; its first free cell with a
+            // the GX12: SF Up, free since the presets arm with SA + SG; its first free cell with a
             // channel (SE Mid on the mode channel) does not fit the preset
             const row = id === 'gx12' ? view.rows.find((x) => x.sw === 'SF') : view.rows.find((x) => x.cells.some((c) => !c.locked && c.value === ''));
             const cell = row.cells.find((c) => !c.locked && c.value === '');
@@ -376,14 +341,14 @@ describe('a changed preset stays a preset; as Custom only on the pilot\'s word',
         Object.entries({ horus: 'horus', gx12: 'gx12', pocket: 'pocket' }).forEach(([tx, id]) => Object.keys(PRESET_STAGE).forEach((preset) => {
             const s = state({ transmitter: tx, model: preset, setup: { overrides: { [id]: { SB: { 1: BLACKBOX } } }, names: { [id]: 'Mine' }, saved: { [id]: null } } });
             const view = presetModel({ ...COMMON, transmitter: id, preset }).view;
-            // a free cell of a switch without the core (since 10.12.2026 no cell is locked; a mode next to the GX12's ARM pair
+            // a free cell of a switch without the core (no cell is locked; a mode next to the GX12's ARM pair
             // would be an error)
             const row = view.rows.find((x) => !x.cells.some((c) => c.src === 'core') && x.cells.some((c) => c.value === ''));
             const cell = row.cells.find((c) => c.value === '');
             const next = presetToCustom(applyControl(s, openControl(s, view, row.sw), { [cell.pos]: String(BEEPER) }).state);
             const shown = (v) => v.rows.flatMap((x) => x.cells.map((c) => [x.sw, c.pos, c.value])).sort();
             const after = assignmentModel({ ...COMMON, transmitter: id, overrides: next.setup.overrides[id] });
-            // Since 10.12.2026 the Custom model takes exactly the cells the preset shows (only what its file does: a
+            // The Custom model takes exactly the cells the preset shows (only what its file does: a
             // stage cell no channel of the preset carries, e.g. OSD on SC of the Horus while the OSD runs on S1, or
             // MULTI FUNCTION on the GX12's chain button SH, is not taken), plus the change. Core cells too: the GX12
             // arms on the pair SA + SG in the preset and in the Custom model alike.
@@ -547,14 +512,6 @@ describe('preset models', () => {
         assert.deepEqual([cells.discards, cells.state.setup.overrides.horus], [false, { SC: { 0: BEEPER } }]);
     });
 
-    test('removing a saved preset model: what is shown stays, with its name, and is no copy any more', () => {
-        const next = removeCustom(onZephyr(), 'ZEPHYR');
-        assert.deepEqual(next.customs.horus.map((e) => e.name), ['Trainer', 'Glider', 'alpha']);
-        assert.deepEqual([next.model, next.knobs.horus, next.setup.presetNames.horus, next.setup.presetSaved.horus, next.setup.saved.horus],
-            ['maidenTuning', S2, 'Zephyr', null, 'Glider']);
-        assert.equal(modelChoices(next).value, 'maidenTuning');
-    });
-
     test('a saved preset model makes exactly what the preset makes with these knobs, under its name', () => {
         const chosen = chooseModel(withGlider({ customs: all }), 'saved:Zephyr').state;
         const shared = { ...COMMON, transmitter: 'horus', servoChannels: [], conditionChannels: [], triggerChannels: [] };
@@ -620,7 +577,7 @@ describe('the model row and the buttons below', () => {
         return [...html.slice(from, to).matchAll(/<a href="#" class="(radio-wizard-[a-z-]+)"/g)].map((m) => m[1]);
     };
 
-    test('the model row: Save Model to File, the two loads, then the two Save Settings buttons (Henrik 10.12.2026); none below', () => {
+    test('the model row: Save Model to File, the two loads, then the two Save Settings buttons; none below', () => {
         // Edit Physical Switch Positions is no longer here: it stands between the drawings (tests/radio-row-templates.test.mjs)
         assert.deepEqual(buttons('<div class="radio-wizard-options">', '<label class="radio-wizard-video"'),
             ['radio-wizard-custom-save', 'radio-wizard-load', 'radio-wizard-load-file', 'radio-wizard-apply-fc', 'radio-wizard-apply-radio']);
@@ -652,7 +609,7 @@ describe('the model row and the buttons below', () => {
     });
 });
 
-// ---- round 11 merged (10.12.2026): the own channels of switches go with the Custom model -------------------------
+// ---- the own channels of switches go with the Custom model ------------------------------------------
 
 describe('own channels in saved models, "(unsaved changes)" and Reset changes', () => {
     const PINNED = { name: 'Pinned', overrides: { SB: { 0: BEEPER } }, knobs: {}, channels: { SB: 11 } };

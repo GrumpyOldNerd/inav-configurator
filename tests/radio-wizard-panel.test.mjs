@@ -66,9 +66,9 @@ describe('stored setup', () => {
         // A preset's name and link are kept like the Custom model's
         const kept = normalizeWizardSetup({ presetNames: { horus: 'My Wing ' }, presetSaved: { horus: 'My Wing' } });
         assert.deepEqual([kept.presetNames.horus, kept.presetSaved.horus, kept.presetNames.gx12, kept.presetSaved.gx12], ['My Wing ', 'My Wing', '', null]);
-        // The switch changes of a preset (10.12.2026): per template and preset; the preset's own value (SE Up NAV LAUNCH in
+        // The switch changes of a preset: per template and preset; the preset's own value (SE Up NAV LAUNCH in
         // Maiden & Tuning), an unknown preset or switch are dropped. Core cells and ARM are kept since the core is no lock
-        // (10.12.2026): SA Up MANUAL, SD Down free, SF Up ARM are changes (the checks of presets.js judge them)
+        //: SA Up MANUAL, SD Down free, SF Up ARM are changes (the checks of presets.js judge them)
         assert.deepEqual(normalizeWizardSetup({ presetChanges: [] }), empty);
         const changes = normalizeWizardSetup({ presetChanges: { horus: {
             maidenTuning: { SE: { 0: BOX.NAV_LAUNCH, 2: BOX.BEEPER }, SA: { 0: BOX.MANUAL }, SD: { 2: null }, SF: { 0: BOX.ARM }, ZZ: { 0: 13 } },
@@ -82,7 +82,7 @@ describe('stored setup', () => {
             { maidenTuning: { SE: { 0: null } } });
     });
 
-    test('valid cells kept (core cells, ARM and ACRO too since 10.12.2026), unknown switches/positions and bad values dropped', () => {
+    test('valid cells kept (core cells, ARM and ACRO too), unknown switches/positions and bad values dropped', () => {
         const stored = {
             overrides: {
                 horus: {
@@ -134,7 +134,7 @@ describe('cell editing', () => {
         assert.deepEqual(setCellOverride(horus, horusProfile, next, 'SC', 0, ''), { SC: { 0: null }, SB: { 1: BOX.NAV_ALTHOLD } });
     });
 
-    test('core cells and ARM are taken since 10.12.2026 (the checks judge them); unknown values are refused', () => {
+    test('core cells and ARM are taken (the checks judge them); unknown values are refused', () => {
         const base = { SB: { 0: BOX.BEEPER } };
         assert.deepEqual(setCellOverride(horus, horusProfile, base, 'SF', 1, ''), { ...base, SF: { 1: null } });           // ARM cell
         assert.deepEqual(setCellOverride(horus, horusProfile, base, 'SA', 1, '2'), { ...base, SA: { 1: BOX.HORIZON } });   // stab cell
@@ -155,7 +155,7 @@ describe('cell editing', () => {
 });
 
 describe('view model', () => {
-    test('Horus mission: rows by channel, every cell editable (no lock since 10.12.2026), src core for the proposal', () => {
+    test('Horus mission: rows by channel, every cell editable (no lock), src core for the proposal', () => {
         const view = buildWizardView({ transmitter: 'horus', stage: 'mission' });
         assert.deepEqual(view.rows.map((row) => `${row.sw}:${row.channel}`),
             ['SF:5', 'SA:6', 'SD:7', 'SB:8', 'SC:9', 'SE:10', 'SG:11', 'SH:12', '6POS:null']);
@@ -297,7 +297,7 @@ describe('failure case 4: transmitter or stage changed after Apply, before Save'
         const proving = buildWizardView({ transmitter: 'horus', stage: 'proving' });
         assert.deepEqual(sorted(proving.fcRanges), sorted(HORUS_PROVING));
         const gx12 = buildWizardView({ transmitter: 'gx12', stage: 'none' });
-        // GX12 ARM on the pair SA + SG since 10.12.2026: CH5 the arm lock's two levels, ARM the upper half
+        // GX12 ARM on the pair SA + SG: CH5 the arm lock's two levels, ARM the upper half
         assert.deepEqual(sorted(gx12.fcRanges), sorted([
             r(BOX.ARM, 0, 1500, 2100), r(BOX.ANGLE, 1, 900, 1250), r(BOX.MANUAL, 1, 1750, 2100), r(BOX.NAV_RTH, 2, 1750, 2100),
         ]));
@@ -307,7 +307,7 @@ describe('failure case 4: transmitter or stage changed after Apply, before Save'
     test('the panel logic cannot reach the FC: no FC, MSP or serial import', () => {
         const source = readFileSync(new URL('../js/radioWizardPanel.js', import.meta.url), 'utf8');
         const modules = [...source.matchAll(/^import[\s\S]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
-        assert.deepEqual(modules, ['./radioSetup/index.js']);
+        assert.deepEqual(modules, ['./radioSetup/index.js', './radioSetup/util.js']);
     });
 });
 

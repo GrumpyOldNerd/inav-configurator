@@ -21,7 +21,7 @@ export function cellModes(value) {
 }
 
 // The two push buttons of a profile whose ARM is a button pair (profiles.js core.ARM.pair), null for ARM on a switch.
-// The PROPOSAL only: where ARM really sits is armPlace() of the cells (the pilot may move it, 10.12.2026).
+// The PROPOSAL only: where ARM really sits is armPlace() of the cells (the pilot may move it).
 export function armPair(profile) {
     const pair = profile && profile.core && profile.core.ARM && profile.core.ARM.pair;
     return Array.isArray(pair) && pair.length === 2 ? pair : null;
@@ -135,7 +135,7 @@ function switchHasMode(cells, sw) {
 
 // RC channel per switch (1-based). The core switches come first: ARM switch = first AUX channel (CH5), then the
 // stabilisation switch, then the RTH switch (a switch shared by two core roles keeps its first channel), each where the
-// cells have it (coreSwitches(): the pilot may move the core, 10.12.2026; the stabilisation / RTH switch takes no channel
+// cells have it (coreSwitches(): the pilot may move the core; the stabilisation / RTH switch takes no channel
 // when nothing of its role is left). After them every other switch that carries a mode in ANY stage of the profile (or in
 // the overrides), in template inventory order - so a switch keeps its channel when the stage changes and the radio's
 // mixer never has to move.
@@ -143,7 +143,7 @@ function switchHasMode(cells, sw) {
 // a preset (knobs.js knobLayout). Channels are short, so only switches that carry a mode in that stage (with the overrides)
 // get one, in inventory order; they leave the channels in avoid free (those a servo, a glider trigger or a logic condition
 // reads). The core switches do not give way to avoid (radioWizardKnobs.js reports the clash).
-// pins: { [switch]: channel }, the pilot's own channel of a switch (Custom model, 10.12.2026): a switch with a channel takes
+// pins: { [switch]: channel }, the pilot's own channel of a switch (Custom model): a switch with a channel takes
 // its pin, every other one the lowest channel from CH5 on that no pin and (for a switch outside the core) no avoid takes,
 // so the others move around a pin without gaps. A pin on a switch without a channel is not used; a pin on an avoid channel
 // or one two switches share is kept as asked and reported (validate.js CHANNEL_RESERVED / CHANNEL_TAKEN).

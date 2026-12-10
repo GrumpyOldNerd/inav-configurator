@@ -3,20 +3,9 @@
 // State of the opt-in "Modes & Radio Wizard" in the Modes tab, kept in the local store only.
 
 import { radioById, DEFAULT_RADIO_ID } from './radioSetup/radios.js';
+import { PRESETS } from './radioSetup/presets.js';
 
 export const RADIO_WIZARD_STORE_KEY = 'radioWizard';
-
-// Transmitters with a template (TEMPLATES key = id), first one is the default. The dropdown lists
-// every row of RADIOS (js/radioSetup/radios.js); these ids are rows of it as well.
-export const RADIO_WIZARD_TRANSMITTERS = [
-    { id: 'horus', label: 'Horus style (X10S / TX16S)' },
-    { id: 'gx12', label: 'RadioMaster GX12' },
-    { id: 'pocket', label: 'RadioMaster Pocket' },
-    { id: 'tx16smk3', label: 'RadioMaster TX16S Mark III' },
-    { id: 'tx15', label: 'RadioMaster TX15' },
-    { id: 't15', label: 'Jumper T15 / T15 Pro / T15-H7' },
-    { id: 'boxer', label: 'RadioMaster Boxer' },
-];
 
 // Unknown or missing fields fall back to the defaults: wizard off, X10 row, voice on. Any row of
 // the dropdown is kept, also one without a template, and a radio of the pilot's own while it is registered
@@ -34,11 +23,11 @@ export function normalizeWizardState(stored) {
 // Which model the wizard builds: the Custom model the pilot assigns on the avatar (one channel per
 // switch) or a channel-saving preset (js/radioSetup/presets.js PRESETS). The choice decides the
 // mode ranges of the flight controller and the radio file alike, so FC and radio always get the same
-// model. Own store key, default the Custom model ('assignment', the value from before it had that name).
-// Saved Custom models and which of them is shown: js/radioWizardCustom.js.
+// model. Own store key, default the Custom model ('assignment'). Saved Custom models and which of them is shown:
+// js/radioWizardCustom.js.
 export const RADIO_WIZARD_MODEL_STORE_KEY = 'radioWizardModel';
 export const RADIO_WIZARD_MODEL_ASSIGNMENT = 'assignment';
-export const RADIO_WIZARD_MODELS = Object.freeze([RADIO_WIZARD_MODEL_ASSIGNMENT, 'maidenTuning', 'flightNav']);
+export const RADIO_WIZARD_MODELS = Object.freeze([RADIO_WIZARD_MODEL_ASSIGNMENT, ...PRESETS]);
 
 export function normalizeWizardModel(stored) {
     return RADIO_WIZARD_MODELS.includes(stored) ? stored : RADIO_WIZARD_MODEL_ASSIGNMENT;

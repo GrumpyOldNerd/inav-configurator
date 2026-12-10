@@ -25,23 +25,23 @@
 // Returns { open(edit), isOpen(), edit(), close() (async: asks before changes are discarded, true = closed) }.
 
 import { renderAvatarSvg } from './radioAvatarSvg.js';
-import { CORE_ROLES, ELEMENT_TYPES, SCHEMA_FAMILIES, coreCandidates, effectiveCore, allowedTypes, boardSchema, importRadioYaml, RADIO_NAME_MAX } from './radioSetup/index.js';
+import { createPointerDrag, svgPoint } from './radioWizardPointerDrag.js';
+import { CORE_ROLES, ELEMENT_TYPES, SCHEMA_FAMILIES, coreCandidates, effectiveCore, allowedTypes, boardSchema, importRadioYaml, RADIO_NAME_MAX, NAME_PROBLEMS } from './radioSetup/index.js';
 import {
     newDraft, addElement, moveElement, updateElement, removeElement, setCoreRole, setRadioName, setFamily, applyRadioYaml,
     draftProblems, planRadioSave, saveRadio, removeRadio, draftUnsaved, draftAvatarModel, facePlace, nameFixed,
 } from './radioWizardRadio.js';
 
 const DRAG_TYPE = 'text/plain';
-const DRAG_START_PX = 4;
 const FACE_TITLES = Object.freeze({ front: 'auxiliaryRadioWizardAvatarFront', top: 'auxiliaryRadioWizardAvatarTop' });
 
 export function createRadioEditor(env) {
     let edit = null;
     let model = null;
-    let pointer = null;
     const { $root } = env;
     const t = (key, params) => env.text(key, params);
-    $(document).off('.radioWizardRadio');   // an editor of an earlier opening of the tab
+    // The buttons of a question: Cancel (null) and the main button (true)
+    const cancelOr = (key) => [{ label: t('auxiliaryRadioWizardDialogCancel'), value: null }, { label: t(key), value: true, main: true }];
 
     const $name = $('<input type="text" spellcheck="false">').attr('maxlength', RADIO_NAME_MAX);
     const button = (key, action) => $('<div class="btn default_btn narrow">').append($('<a href="#">').attr('data-action', action).text(t(key)));
@@ -85,6 +85,11 @@ export function createRadioEditor(env) {
             });
     };
 
+    const renderButtons = function () {
+        $save.toggleClass('disabled', edit.savedId !== null && !draftUnsaved(edit, env.radios()));
+        $remove.toggleClass('disabled', edit.savedId === null);
+    };
+
     const render = function () {
         if (!edit) {
             return;
@@ -93,9 +98,7 @@ export function createRadioEditor(env) {
         if ($name.val() !== draft.name) {
             $name.val(draft.name);
         }
-        const unsaved = draftUnsaved(edit, env.radios());
-        $save.toggleClass('disabled', edit.savedId !== null && !unsaved);
-        $remove.toggleClass('disabled', edit.savedId === null);
+        renderButtons();
 
         $board.empty();
         $unchecked.hide();
@@ -167,11 +170,8 @@ export function createRadioEditor(env) {
         if (!svg || !model) {
             return null;
         }
-        const point = svg.createSVGPoint();
-        point.x = clientX;
-        point.y = clientY;
-        const p = point.matrixTransform(svg.getScreenCTM().inverse());
-        return facePlace(model, svg.getAttribute('data-face'), p.x, p.y);
+        const p = svgPoint(svg, clientX, clientY);
+        return facePlace(model, p.face, p.x, p.y);
     };
 
     const place = function (data, at) {
@@ -227,7 +227,8 @@ export function createRadioEditor(env) {
         }
         const result = updateElement(edit.draft, name, { name: $elementName.val(), type: $type.val() });
         if (!result.ok) {
-            env.notice(element.name, { error: t('auxiliaryRadioWizardRadioElement_' + result.code, result.params) });
+            const key = NAME_PROBLEMS.includes(result.code) ? 'auxiliaryRadioWizardName_' : 'auxiliaryRadioWizardRadioElement_';
+            env.notice(element.name, { error: t(key + result.code, result.params) });
             return;
         }
         update(result.draft);
@@ -235,8 +236,14 @@ export function createRadioEditor(env) {
 
     // ---- events ----------------------------------------------------------------------------------------
 
+    // While typing only the buttons and the Transmitter dropdown follow the name, the avatar is not drawn again; the
+    // draft is stored when the field is left (change)
     $name.on('input', function () {
-        update(setRadioName(edit.draft, $(this).val()));
+        edit = { ...edit, draft: setRadioName(edit.draft, $(this).val()) };
+        renderButtons();
+        env.changed();
+    }).on('change', function () {
+        env.persist(edit);
     });
     $core.on('change', 'select', function () {
         update(setCoreRole(edit.draft, $(this).attr('data-role'), $(this).val()));
@@ -267,17 +274,6 @@ export function createRadioEditor(env) {
                 place(data, placeAt(e.originalEvent.clientX, e.originalEvent.clientY));
             }
         })
-        // Moving: press on an element, drag it to its place (every element, there is no lock since 10.12.2026). Without moving
-        // it is a click and opens its dialog; let go off the drawing, nothing happens.
-        .on('pointerdown', '[data-sw], [data-el]', function (e) {
-            const name = $(this).attr('data-sw') || $(this).attr('data-el');
-            const element = edit && edit.draft.elements.find(function (el) { return el.name === name; });
-            if (e.button !== 0 || !element) {
-                return;
-            }
-            e.preventDefault();
-            pointer = { name: name, x: e.clientX, y: e.clientY, moved: false };
-        })
         .on('keydown', '.editable[data-sw]', function (e) {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -285,36 +281,35 @@ export function createRadioEditor(env) {
                 env.run(function () { return openElement(name); });
             }
         });
-    $(document)
-        .on('pointermove.radioWizardRadio', function (e) {
-            if (pointer && Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > DRAG_START_PX) {
-                pointer.moved = true;
-                $avatar.css('cursor', 'grabbing');
+    // Moving: press on an element, drag it to its place (every element). Without moving it is a click and opens its
+    // dialog; let go off the drawing, nothing happens.
+    const drag = createPointerDrag({
+        $area: $avatar,
+        selector: '[data-sw], [data-el]',
+        ns: '.radioWizardRadio',   // also drops the handlers of an editor of an earlier opening of the tab
+        start: function (target) {
+            const name = $(target).attr('data-sw') || $(target).attr('data-el');
+            return edit && edit.draft.elements.some(function (el) { return el.name === name; }) ? name : null;
+        },
+        click: function (name) {
+            if (edit) {
+                env.run(function () { return openElement(name); });
             }
-        })
-        .on('pointerup.radioWizardRadio', function (e) {
-            const done = pointer;
-            pointer = null;
-            $avatar.css('cursor', '');
-            if (!done || !edit) {
-                return;
-            }
-            if (!done.moved) {
-                env.run(function () { return openElement(done.name); });
-                return;
-            }
-            const at = placeAt(e.clientX, e.clientY);
+        },
+        end: function (name, clientX, clientY) {
+            const at = edit ? placeAt(clientX, clientY) : null;
             if (at) {
-                update(moveElement(edit.draft, done.name, at.face, at.x, at.y));
+                update(moveElement(edit.draft, name, at.face, at.x, at.y));
             }
-        });
+        },
+    });
 
     // ---- actions -----------------------------------------------------------------------------------------
 
     const save = async function (title) {
         const plan = planRadioSave(env.radios(), edit.draft);
         if (!plan.ok) {
-            const key = plan.kind === 'name' ? 'auxiliaryRadioWizardRadioName_' : 'auxiliaryRadioWizardRadioCore_';
+            const key = plan.kind === 'name' ? 'auxiliaryRadioWizardName_' : 'auxiliaryRadioWizardRadioCore_';
             await env.notice(title, { error: t(key + plan.code, plan.params) });
             return;
         }
@@ -322,10 +317,7 @@ export function createRadioEditor(env) {
             const answer = await env.ask({
                 title: title,
                 intro: t('auxiliaryRadioWizardRadioOverwrite', [plan.overwrites.name]),
-                buttons: [
-                    { label: t('auxiliaryRadioWizardDialogCancel'), value: null },
-                    { label: t('auxiliaryRadioWizardRadioOverwriteYes'), value: true, main: true },
-                ],
+                buttons: cancelOr('auxiliaryRadioWizardRadioOverwriteYes'),
             });
             if (answer !== true || !edit) {
                 return;
@@ -348,10 +340,7 @@ export function createRadioEditor(env) {
         const answer = await env.ask({
             title: title,
             intro: t('auxiliaryRadioWizardRadioRemoveConfirm', [radio.name, String(env.modelCount(radio.id))]),
-            buttons: [
-                { label: t('auxiliaryRadioWizardDialogCancel'), value: null },
-                { label: t('auxiliaryRadioWizardRadioRemoveYes'), value: true, main: true },
-            ],
+            buttons: cancelOr('auxiliaryRadioWizardRadioElementRemove'),
         });
         if (answer !== true || !edit || edit.savedId !== radio.id) {
             return;
@@ -390,10 +379,7 @@ export function createRadioEditor(env) {
             const answer = await env.ask({
                 title: t('auxiliaryRadioWizardRadioClose'),
                 intro: t('auxiliaryRadioWizardRadioDiscardChanges'),
-                buttons: [
-                    { label: t('auxiliaryRadioWizardDialogCancel'), value: null },
-                    { label: t('auxiliaryRadioWizardCustomDiscard'), value: true, main: true },
-                ],
+                buttons: cancelOr('auxiliaryRadioWizardCustomDiscard'),
             });
             if (answer !== true || !edit) {
                 return false;
@@ -420,10 +406,9 @@ export function createRadioEditor(env) {
         close: close,
         // The tab is left: its DOM goes, the draft stays in the store
         detach: function () {
-            $(document).off('.radioWizardRadio');
+            drag.detach();
             edit = null;
             model = null;
-            pointer = null;
         },
     };
 }

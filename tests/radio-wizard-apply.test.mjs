@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runFcApply } from '../js/radioWizardApply.js';
 import { createVideoSystemWriter } from '../js/radioWizardVideo.js';
+import { tabSource as source } from './helpers/tabSource.mjs';
 
 // blockers: one per question, before and after the confirmation; during: called when the save starts
 async function run({ blockers = [null, null], yes = true, unchanged = true, save = { status: 'saved' }, connected = () => true, video = null, during, timeoutMs = 1000 } = {}) {
@@ -86,8 +87,6 @@ describe('every way it can end', () => {
 
 describe('failure 2: modes stored, video system not', () => {
     const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
-    const tab = readFileSync(new URL('../tabs/auxiliary.js', import.meta.url), 'utf8');
-    const source = (name) => new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^}`, 'm').exec(tab)[0];
     const text = (key, params = []) => params.reduce((t, p, i) => t.replaceAll(`$${i + 1}`, p), messages[key].message);
 
     // What the pilot reads, with the end of runFcApply() as the tab gets it
@@ -130,7 +129,8 @@ describe('failure 2: modes stored, video system not', () => {
 
     test('every other end has its own text, unless the save has said it already', () => {
         ['disconnected', 'armed', 'busy', 'unreadable'].forEach((reason) => assert.equal(told({ status: 'blocked', reason })[0].error, messages[`auxiliaryRadioWizardFcFailed_${reason}`].message));
-        ['changed', 'nothingSent', 'notStored', 'unconfirmed'].forEach((status) => assert.equal(told({ status })[0].error, messages[`auxiliaryRadioWizardFcFailed_${status}`].message));
+        ['changed', 'notStored', 'unconfirmed'].forEach((status) => assert.equal(told({ status })[0].error, messages[`auxiliaryRadioWizardFcFailed_${status}`].message));
+        assert.equal(told({ status: 'nothingSent' })[0].error, 'Nothing was sent to the flight controller.');
         assert.deepEqual([told({ status: 'cancelled' }), told({ status: 'nothingSent', told: true })], [[], []]);
     });
 });

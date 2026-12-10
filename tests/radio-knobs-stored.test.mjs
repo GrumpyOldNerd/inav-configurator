@@ -13,6 +13,7 @@ import { runFcApply } from '../js/radioWizardApply.js';
 import { planApply } from '../js/radioWizardPanel.js';
 import { logicConditionRcChannels, triggerRcChannels, readTriggers, runTriggerSave, withTimeout } from '../js/gliderTriggers.js';
 import { readPerFc, writePerFc } from '../js/fcIdentity.js';
+import { tab, tabSource, evaluate } from './helpers/tabSource.mjs';
 
 const { OSD_ALT_1, OSD_ALT_2, BEEPER } = BOX;
 const STEPS = { steps: [OSD_ALT_1, null, OSD_ALT_2] };
@@ -25,15 +26,7 @@ const range = (id, channel, start, end) => ({ id, auxChannelIndex: channel - 5, 
 
 // Functions of the tab with everything they use handed in; result: expression over them, state: their
 // module variables.
-const tab = readFileSync(new URL('../tabs/auxiliary.js', import.meta.url), 'utf8');
-function tabFunctions(names, scope, state, result) {
-    const sources = names.map((n) => {
-        const found = new RegExp(`^(?:async )?function ${n}\\([\\s\\S]*?^}`, 'm').exec(tab);
-        assert.ok(found, n);
-        return found[0];
-    });
-    return new Function(...Object.keys(scope), `${state}\n${sources.join('\n')}\nreturn ${result};`)(...Object.values(scope));
-}
+const tabFunctions = (names, scope, state, result) => evaluate([state, ...names.map(tabSource)], scope, result);
 const tabFunction = (name, scope, helpers = []) => tabFunctions(helpers.concat(name), scope, '', name);
 
 describe('nothing above the channels the radio link transmits', () => {
@@ -66,17 +59,17 @@ describe('nothing above the channels the radio link transmits', () => {
     });
 
     test('12 channels: CH13 at 1500 us, CH14 ARM, CH15 link quality, CH16 signal strength', () => {
-        // GX12 since 10.12.2026: ARM on SA + SG (CH5), SF free, MISSION CHANGE of stage mission on SD
+        // GX12: ARM on SA + SG (CH5), SF free, MISSION CHANGE of stage mission on SD
         const overrides = { SD: { 1: BEEPER }, SF: { 1: BEEPER } };
         // mission, CH8 for a servo: SC 9, SD 10, SF 11, SH 12, GR1 13
         locks(own, { transmitter: 'gx12', stage: 'mission', overrides: { SF: { 1: BEEPER } }, servoChannels: [8] }, 12, [link('center', 'GR1 (CH13)', 12)], 16);
-        // Stage none: since 9.12. only the switches with a mode take a channel behind the core (SD 8, SF 9), GR1 none
+        // Stage none: only the switches with a mode take a channel behind the core (SD 8, SF 9), GR1 none
         const { view, edgetx } = own({ transmitter: 'gx12', overrides });
         assert.deepEqual(view.rows.filter((r) => r.channel > 7).map((r) => [r.sw, r.channel]), [['SD', 8], ['SF', 9]]);
         assert.equal(view.rows.find((r) => r.sw === 'GR1').channel, null);
         assert.deepEqual([view.hasErrors, edgetx.ok], [false, true]);
         // Adj P / Adj V on a channel that follows ARM or the link would step a PID value all the time
-        // (TUNE on CH7 since RTH sits on the mode channel, 10.12.2026)
+        // (TUNE on CH7 since RTH sits on the mode channel)
         locks(preset, { reservedChannels: [8, 9, 10, 11, 12] }, 12, [link('center', 'OSD (CH13)', 12), link('arm', 'AdjP (CH14)', 12),
             link('quality', 'AdjV (CH15)', 12)], 16);
         locks(own, { knobs: { S1: STEPS }, servoChannels: [8, 9, 10, 11, 12, 13] }, 12, [link('arm', 'S1 (CH14)', 12)], 16);
@@ -228,7 +221,7 @@ describe('tab: what the wizard and Save say about the FC', () => {
                 radioWizardVideo: null, radioWizardVideoWriter: { isBusy: () => false }, glider: { busy: false }, isArmed: () => false, runFcApply, modeRangesChanged: () => false,
                 radioWizardSliderRanges: () => [], gliderChanged: () => false, radioWizardFindingTexts: () => [], radioWizardPlainMessage: (key) => key,
                 radioWizardAsk: async (o) => { shown = o.notes; return null; }, MSPCodes: {}, MSP: { blockedWriteSource: () => false },
-            }, ['radioWizardWriteBlocked', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation', 'finishRadioWizardFcApply'])();
+            }, ['radioWizardWriteBlocked', 'radioWizardCancelOr', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation', 'finishRadioWizardFcApply'])();
             return shown;
         };
         const note = ['auxiliaryRadioWizardApplyRadioToo'];
@@ -550,7 +543,7 @@ describe('channels of logic conditions have their source already', () => {
             assert.deepEqual([glider.channel, glider.conditions, glider.rules], [{ camber: -1, butterfly: -1 }, null, null]);
             return [loads, glider.loading, flaps];
         };
-        // without roles the servo rules are read for the flaps hint (10.12.2026)
+        // without roles the servo rules are read for the flaps hint
         assert.deepEqual(open(false, null), [0, false, 1]);
         assert.deepEqual(open(true, null), [1, false, 1]);      // the wizard needs the conditions without boxes too
         assert.deepEqual(open(false, roles), [1, false, 0]);
@@ -565,4 +558,27 @@ test('every new text has its message', () => {
         'StoredModeKept', 'StoredOutdated', 'SaveRefused', 'ApplyRadio',
     ]
         .forEach((key) => assert.ok(messages[`auxiliaryRadioWizard${key}`]?.message, key));
+});
+
+describe('the servo rules of the FC: one read per opening of the tab', () => {
+    test('the radio wizard and the glider boxes share one MSP read; a new opening reads again', async () => {
+        let reads = 0;
+        const answers = [];
+        const mspHelper = { loadServoMixRules: (done) => { reads++; answers.push(done); } };
+        const { read, reopen } = tabFunctions(['readServoMixRules'], { mspHelper }, 'let servoRulesRead = null;',
+            '{ read: readServoMixRules, reopen: () => { servoRulesRead = null; } }');
+        const got = [];
+        read(() => got.push('wizard'));
+        read(() => got.push('flaps'));
+        assert.equal(reads, 1);
+        answers[0]();
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        assert.deepEqual(got, ['wizard', 'flaps']);
+        read(() => got.push('later'));
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        assert.deepEqual([reads, got.at(-1)], [1, 'later']);
+        reopen();
+        read(() => {});
+        assert.equal(reads, 2);
+    });
 });

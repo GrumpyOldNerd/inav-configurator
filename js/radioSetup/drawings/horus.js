@@ -2,7 +2,7 @@
 
 // FrSky Horus X10/X10S (Express). Format: index.js.
 export default {
-    source: 'Front read by eye from a straight product photo of the X10S Express (flyingtech.co.uk) and the photos of an X10S review (oscarliang.com/frsky-horus-x10s), names as printed on the radio. Shoulder: SE/SG outside near the front edge, SF/SH inside near the rear edge, checked by the owner on his X10S (1.12.2026), kept from templates.js; the photos show SE/SG about 5 and SF/SH about 8 units farther out. Shoulder depth enlarged for the symbols. Middle knob P2: EdgeTX has a 6-position element there, not verified on the radio.',
+    source: 'Front read by eye from a straight product photo of the X10S Express (flyingtech.co.uk) and the photos of an X10S review (oscarliang.com/frsky-horus-x10s), names as printed on the radio. Shoulder: SE/SG outside near the front edge, SF/SH inside near the rear edge, checked on a real X10S, kept from templates.js; the photos show SE/SG about 5 and SF/SH about 8 units farther out. Shoulder depth enlarged for the symbols. Middle knob P2: EdgeTX has a 6-position element there, not verified on the radio.',
     front: {
         height: 89,
         behind: [
@@ -55,10 +55,10 @@ export default {
         SB: { face: 'front', x: 20.8, y: 10.2, basis: 'photo' },
         SC: { face: 'front', x: 79.2, y: 10.2, basis: 'photo' },
         SD: { face: 'front', x: 86.4, y: 11.8, basis: 'photo' },
-        SE: { face: 'top', x: 12, y: 5.25, basis: 'owner' },
-        SF: { face: 'top', x: 22, y: 28, basis: 'owner' },
-        SG: { face: 'top', x: 88, y: 5.25, basis: 'owner' },
-        SH: { face: 'top', x: 78, y: 28, basis: 'owner' },
+        SE: { face: 'top', x: 12, y: 5.25, basis: 'checked' },
+        SF: { face: 'top', x: 22, y: 28, basis: 'checked' },
+        SG: { face: 'top', x: 88, y: 5.25, basis: 'checked' },
+        SH: { face: 'top', x: 78, y: 28, basis: 'checked' },
         P1: { label: 'S1', face: 'front', x: 40.2, y: 16, r: 3.2, basis: 'photo' },
         P2: { label: '6POS', face: 'front', x: 50, y: 16, basis: 'photo' },
         P3: { label: 'S2', face: 'front', x: 59.8, y: 16, r: 3.2, basis: 'photo' },

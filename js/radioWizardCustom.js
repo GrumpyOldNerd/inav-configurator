@@ -19,38 +19,25 @@
 // state: { transmitter, model, setup, knobs } as in js/radioWizardEdit.js, plus customs
 // (normalizeCustomModels). Every function returns a new one.
 
-import { TEMPLATES, PROFILES, EDGETX_BOARDS, radioTemplateId, sanitizeKnobs, invalidNameChars } from './radioSetup/index.js';
-import { RADIO_WIZARD_MODEL_ASSIGNMENT, RADIO_WIZARD_MODELS, wizardModelPreset } from './radioWizard.js';
+import { TEMPLATES, PROFILES, EDGETX_BOARDS, PRESETS, radioTemplateId, sanitizeKnobs, nameProblem } from './radioSetup/index.js';
+import { isObject, same, normalizeName, nameKey } from './radioSetup/util.js';
+import { RADIO_WIZARD_MODEL_ASSIGNMENT, wizardModelPreset } from './radioWizard.js';
 import { CUSTOM_NAME_STORE_MAX, sanitizeOverrides, presetCellChanges, sanitizeChannelPins } from './radioWizardPanel.js';
 
 // { <TEMPLATES key>: [{ name, overrides, knobs, channels } | { name, preset, knobs, changes }] }: a Custom model, or a preset
 // model (preset: key of the preset it rests on, changes: the pilot's switch changes on it, radioWizardPanel.js
-// presetCellChanges(), since 10.12.2026; an entry without them is the preset as it is). Entries without preset are
-// Custom models, as in stores from before the preset models. channels: the pilot's own channels of switches of a Custom
-// model (setup.channels, radioWizardPanel.js sanitizeChannelPins()), only when there are some: missing = all automatic.
+// presetCellChanges(); an entry without them is the preset as it is). Entries without preset are Custom models.
+// channels: the pilot's own channels of switches of a Custom model (setup.channels, radioWizardPanel.js
+// sanitizeChannelPins()), only when there are some: missing = all automatic.
 export const RADIO_WIZARD_CUSTOM_STORE_KEY = 'radioWizardCustomModels';
 
 // Option value of a saved model in the Model dropdown: prefix + name, for both kinds (one name is one model of a
 // template). 'assignment' is the Custom model being worked on, the presets have their keys (RADIO_WIZARD_MODELS).
 export const CUSTOM_SAVED_PREFIX = 'saved:';
 
-const PRESETS = RADIO_WIZARD_MODELS.filter(wizardModelPreset);
-
-function isObject(value) {
-    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-// Spaces at the ends dropped, runs of white space as one space.
-export function cleanCustomName(text) {
-    return String(text ?? '').replace(/\s+/g, ' ').trim();
-}
-
-// Two names are the same model when they only differ in case or white space.
-const keyOf = (name) => cleanCustomName(name).toLowerCase();
-
 const isPresetEntry = (entry) => Boolean(entry) && typeof entry.preset === 'string';
 
-// A Custom entry with its own channels, the key only when there are some (stores from before have none)
+// A Custom entry with its own channels, the key only when there are some
 const withChannels = (entry, channels) => (channels && Object.keys(channels).length ? { ...entry, channels } : entry);
 
 // Longest model name the radio of the template takes (EDGETX_BOARDS[board].modelNameMax), 0 = no template.
@@ -60,19 +47,10 @@ export function customNameMax(templateId) {
     return board ? board.modelNameMax : 0;
 }
 
-// Why a name cannot be saved, null when it can: { code, params }, text auxiliaryRadioWizardCustomName_<code>.
-//   EMPTY     nothing but white space
-//   TOO_LONG  longer than the radio takes ($1 = the most it takes)
-//   CHARS     characters EdgeTX does not keep ($1 = those characters); the radio file would change them
+// Why a model name cannot be saved, null when it can (nameProblem(): EMPTY, TOO_LONG for what the radio takes, CHARS).
 // A saved name therefore goes into the radio file exactly as it is.
 export function customNameProblem(templateId, raw) {
-    const name = cleanCustomName(raw);
-    if (!name) return { code: 'EMPTY', params: [] };
-    const max = customNameMax(templateId);
-    if (name.length > max) return { code: 'TOO_LONG', params: [String(max)] };
-    const chars = invalidNameChars(name);
-    if (chars.length) return { code: 'CHARS', params: [chars.join(' ')] };
-    return null;
+    return nameProblem(normalizeName(raw), customNameMax(templateId));
 }
 
 // Saved models of every template, read from the store. Entries without a name, of no template, of a preset this
@@ -86,8 +64,8 @@ export function normalizeCustomModels(stored) {
         out[id] = [];
         (Array.isArray(state[id]) ? state[id] : []).forEach((entry) => {
             if (!isObject(entry) || typeof entry.name !== 'string') return;
-            const name = cleanCustomName(entry.name.slice(0, CUSTOM_NAME_STORE_MAX));
-            if (!name || out[id].some((e) => keyOf(e.name) === keyOf(name))) return;
+            const name = normalizeName(entry.name.slice(0, CUSTOM_NAME_STORE_MAX));
+            if (!name || out[id].some((e) => nameKey(e.name) === nameKey(name))) return;
             const knobs = sanitizeKnobs(TEMPLATES[id], entry.knobs);
             if (entry.preset === undefined || entry.preset === null) {
                 out[id].push(withChannels({ name, overrides: sanitizeOverrides(TEMPLATES[id], PROFILES[id], entry.overrides), knobs },
@@ -112,7 +90,7 @@ export function customStoreValue(customs, stored) {
 
 // The saved model of that name, of either kind, null = none.
 export function findCustom(customs, templateId, name) {
-    return ((customs && customs[templateId]) || []).find((e) => keyOf(e.name) === keyOf(name)) || null;
+    return ((customs && customs[templateId]) || []).find((e) => nameKey(e.name) === nameKey(name)) || null;
 }
 
 // The setup with saved[id] set to the stored name of that Custom model and presetSaved[id] to that of that preset
@@ -158,19 +136,11 @@ export function linkedModel(state) {
     return linkedOf(state, wizardModelPreset(state.model) !== null);
 }
 
-// Objects compared regardless of the order of their keys
-function canonical(value) {
-    if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-    if (isObject(value)) return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
-    return JSON.stringify(value === undefined ? null : value);
-}
-
-const same = (a, b) => canonical(a) === canonical(b);
 const isEmpty = (value) => Object.keys(value).length === 0;
 
 function ownCustom(state, id) {
     return {
-        name: cleanCustomName(state.setup.names ? state.setup.names[id] : ''),
+        name: normalizeName(state.setup.names ? state.setup.names[id] : ''),
         overrides: sanitizeOverrides(TEMPLATES[id], PROFILES[id], state.setup.overrides[id]),
         knobs: sanitizeKnobs(TEMPLATES[id], state.knobs[id]),
         channels: sanitizeChannelPins(TEMPLATES[id], state.setup.channels ? state.setup.channels[id] : null),
@@ -180,7 +150,7 @@ function ownCustom(state, id) {
 const channelsOf = (entry) => (entry && entry.channels) || {};
 
 function ownPresetName(state, id) {
-    return cleanCustomName(state.setup.presetNames ? state.setup.presetNames[id] : '');
+    return normalizeName(state.setup.presetNames ? state.setup.presetNames[id] : '');
 }
 
 // The pilot's switch changes on a preset of the template, {} = none
@@ -366,7 +336,7 @@ export function customNameText(state) {
 export function customModelName(state) {
     const id = templateOf(state);
     if (!id) return '';
-    return wizardModelPreset(state.model) ? ownPresetName(state, id) : cleanCustomName(state.setup.names ? state.setup.names[id] : '');
+    return wizardModelPreset(state.model) ? ownPresetName(state, id) : normalizeName(state.setup.names ? state.setup.names[id] : '');
 }
 
 // Save the model shown under a name. null when there is nothing to save (no template), else
@@ -377,7 +347,7 @@ export function planCustomSave(state, raw) {
     if (!id) return null;
     const problem = customNameProblem(id, raw);
     if (problem) return { ok: false, ...problem };
-    const name = cleanCustomName(raw);
+    const name = normalizeName(raw);
     const existing = findCustom(state.customs, id, name);
     return { ok: true, name, overwrites: existing ? existing.name : null };
 }
@@ -392,10 +362,10 @@ export function saveCustom(state, name) {
     const entry = preset ? { name, preset, knobs: structuredClone(own.knobs), changes: structuredClone(ownPresetChanges(state, id, preset)) }
         : withChannels({ name, overrides: structuredClone(own.overrides), knobs: structuredClone(own.knobs) }, structuredClone(own.channels));
     const list = (state.customs[id] || []).slice();
-    const at = list.findIndex((e) => keyOf(e.name) === keyOf(name));
+    const at = list.findIndex((e) => nameKey(e.name) === nameKey(name));
     if (at >= 0) list[at] = entry;
     else list.push(entry);
-    const linkedTo = (map) => Boolean(map && map[id]) && keyOf(map[id]) === keyOf(name);
+    const linkedTo = (map) => Boolean(map && map[id]) && nameKey(map[id]) === nameKey(name);
     let setup;
     if (preset) {
         setup = withPreset(state.setup, id, { name, saved: name });
@@ -407,22 +377,6 @@ export function saveCustom(state, name) {
     return { ...state, model: preset || RADIO_WIZARD_MODEL_ASSIGNMENT, customs: { ...state.customs, [id]: list }, setup };
 }
 
-// Removes a saved model from the store, nothing else: the model being worked on stays as it is, with its name,
-// and is no longer a copy of it.
-export function removeCustom(state, name) {
-    const id = templateOf(state);
-    if (!id || !findCustom(state.customs, id, name)) return state;
-    const custom = linkedCustom(state);
-    const preset = linkedPreset(state);
-    let setup = state.setup;
-    if (custom && keyOf(custom.name) === keyOf(name)) setup = withCustom(setup, id, { saved: null });
-    if (preset && keyOf(preset.name) === keyOf(name)) setup = withPreset(setup, id, { saved: null });
-    return {
-        ...state,
-        customs: { ...state.customs, [id]: state.customs[id].filter((e) => keyOf(e.name) !== keyOf(name)) },
-        setup,
-    };
-}
 
 // "Reset changes" of the switch table: the model shown loses what the pilot changed on it. A Custom model its cells, its
 // own channels of switches (all automatic again) and the knobs; a preset its switch changes and the knobs, the Custom

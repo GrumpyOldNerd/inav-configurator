@@ -24,19 +24,20 @@
 //                                           in only those of its elements in the rows, movablePositions()), null = none
 //                                           moved (and always for a radio of the pilot's own: its places are part of
 //                                           transmitter.radio). Places of a built-in transmitter in an older file are
-//                                           read over by the tab (a drawing's places are fixed, 10.12.2026).
-// Version 2 (10.12.2026) added channels and positions; a version 1 file reads as before (all automatic, no places). A
+//                                           read over by the tab (a drawing's places are fixed).
+// Version 2 added channels and positions; a version 1 file reads as before (all automatic, no places). A
 // version 1 reader refuses a version 2 file (NEWER) rather than drop the own channels silently.
 
 import {
     TEMPLATES, PROFILES, RADIOS, radioById, radioTemplateId, sanitizeKnobs, isCustomRadioId, normalizeCustomRadios,
-    findRadio, newRadioId, RADIO_NAME_MAX,
+    findRadio, newRadioId, RADIO_NAME_MAX, PRESETS,
 } from './radioSetup/index.js';
-import { RADIO_WIZARD_MODEL_ASSIGNMENT, RADIO_WIZARD_MODELS, wizardModelPreset } from './radioWizard.js';
+import { isObject, canonical, same, normalizeName } from './radioSetup/util.js';
+import { RADIO_WIZARD_MODEL_ASSIGNMENT, wizardModelPreset } from './radioWizard.js';
 import { CUSTOM_NAME_STORE_MAX, sanitizeOverrides, presetCellChanges, sanitizeChannelPins } from './radioWizardPanel.js';
 import { LINK_CHANNELS } from './radioWizardKnobs.js';
 import { withPresetChanges, presetChangesOf } from './radioWizardEdit.js';
-import { cleanCustomName, findCustom } from './radioWizardCustom.js';
+import { findCustom } from './radioWizardCustom.js';
 import { normalizeAvatarPositions } from './radioAvatarPositions.js';
 
 export const MODEL_FILE_FORMAT = 'inav-radio-wizard-model';
@@ -45,25 +46,11 @@ export const MODEL_FILE_SUFFIX = '.inavradio.json';
 // Dialog filter: the last part of the suffix only, as the save dialogs of Windows, macOS and Linux all take it
 export const MODEL_FILE_EXTENSIONS = Object.freeze(['json']);
 
-const PRESETS = RADIO_WIZARD_MODELS.filter(wizardModelPreset);
-
-function isObject(value) {
-    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function canonical(value) {
-    if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-    if (isObject(value)) return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
-    return JSON.stringify(value === undefined ? null : value);
-}
-
-const same = (a, b) => canonical(a) === canonical(b);
-
 // File name the save dialog offers: the model name with what Windows, macOS or Linux do not take in a file name
 // (< > : " / \ | ? * and control characters) as _, no dot or space at the ends, then MODEL_FILE_SUFFIX; 'model'
 // without a name.
 export function modelFileName(name) {
-    const base = cleanCustomName(name)
+    const base = normalizeName(name)
         .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_')
         .replace(/^[.\s]+|[.\s]+$/g, '');
     return `${base || 'model'}${MODEL_FILE_SUFFIX}`;
@@ -82,7 +69,7 @@ export function modelFileData(state, { radios = [], videoSystem = null, linkChan
         format: MODEL_FILE_FORMAT,
         formatVersion: MODEL_FILE_VERSION,
         configurator: version,
-        name: cleanCustomName(names ? names[id] : ''),
+        name: normalizeName(names ? names[id] : ''),
         transmitter: { id: state.transmitter, template: id, radio: own ? structuredClone(own) : null },
         model: preset ? { kind: 'preset', preset, changes: structuredClone(presetChangesOf(state, id, preset)) }
             : {
@@ -144,7 +131,7 @@ export function parseModelFile(text) {
     return {
         ok: true,
         file: {
-            name: cleanCustomName(raw.name.slice(0, CUSTOM_NAME_STORE_MAX)),
+            name: normalizeName(raw.name.slice(0, CUSTOM_NAME_STORE_MAX)),
             transmitter: { id: tx.id, template: tx.template, radio: tx.radio ?? null },
             model: model.kind === 'custom' ? { kind: 'custom', overrides: cells || {}, channels: model.channels || {} }
                 : { kind: 'preset', preset: model.preset, changes: cells || {} },

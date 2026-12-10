@@ -36,10 +36,10 @@
 //   - Global variables: see gvar().
 
 import { divRoundClosest, calc100toRESX } from './elrs.js';
-import { edgetxFunctionGroupValues, edgetxMultiposValues } from './ranges.js';
+import { edgetxFunctionGroupValues, edgetxMultiposValues, EDGETX_RESX as RESX } from './ranges.js';
 import { isMap, text, int, indexed, listed } from './edgetxRead.js';
+import { constrain } from '../helpers.js';
 
-const RESX = 1024;
 const MAX_INT32 = 2 ** 31 - 1;
 const MAX_MIXES = 64;                // x10:918 (YAML_ARRAY mixData), as presets.js
 const MAX_CHANNEL_CHAIN = 5;         // mixer passes, mixer.cpp:1141
@@ -54,6 +54,7 @@ const ALMOST_EQUAL = 16;             // 1024 / STICK_TOLERANCE, edgetx.h:777, sw
 
 export const KNOB_MIN = -RESX;
 export const KNOB_MAX = RESX;
+export const KNOB_STATES = KNOB_MAX - KNOB_MIN + 1;
 
 // Boards looked up. knobs: the knobs, sliders and inputs the board has (x10 family targets/horus/hal.h:433-441,
 // 492-503, EXT3/4 share their pins with a stick; gx12, pocket util/hw_defs/pot_config.py), and the names older
@@ -69,7 +70,7 @@ const BOARDS = Object.freeze({
         color: false, knobs: ['P1', 'P2', 'SL1', 'SL2'], legacy: Object.freeze({ POT1: 'P1', POT2: 'P2', SLIDER1: 'SL1', SLIDER2: 'SL2' }),
     }),
     pocket: Object.freeze({ color: false, knobs: ['P1'], legacy: Object.freeze({ POT1: 'P1' }) }),
-    // EdgeTX v2.12.6 (field notes radio-setup/SENDER_FAKTEN_BETA.md): pot_config.py :4-8, 147-150, 174-185, 207-214;
+    // EdgeTX v2.12.6, radio/util/hw_defs: pot_config.py :4-8, 147-150, 174-185, 207-214;
     // legacy_names.py :93-150 (tx16smk3), :160- (t15, t15pro, tx15), :238- (t15h7), :654- (boxer)
     tx16smk3: Object.freeze({
         color: true, knobs: ['P1', 'P2', 'SL1', 'SL2', 'EXT1', 'EXT2'], legacy: Object.freeze({ S1: 'P1', S2: 'P2', LS: 'SL1', RS: 'SL2' }),
@@ -108,7 +109,6 @@ export class Unevaluable extends Error {
 
 const no = (reason, detail) => { throw new Unevaluable(reason, detail); };
 const cdiv = (n, d) => Math.trunc(n / d);
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
 // Weight, offset where only a plain number is taken, no source (global variable or any other)
 function plainNumber(node, key) {
@@ -501,12 +501,12 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
     function tenths(line, key, max) {
         const m = /^(-?)GV([1-9])$|^(!?)gv\(([0-8])\)$/.exec(text(line, key, '0') || '');
         if (!m) {
-            const value = clamp(plainNumber(line, key), -max, max) * 10;
+            const value = constrain(plainNumber(line, key), -max, max) * 10;
             return () => value;
         }
         const variable = gvar(m[2] ? Number(m[2]) - 1 : Number(m[4]));
         const scale = m[1] || m[3] ? -variable.scale : variable.scale;
-        return () => clamp(valueOf(variable) * scale, -max * 10, max * 10);
+        return () => constrain(valueOf(variable) * scale, -max * 10, max * 10);
     }
 
     // Switch source -> () => boolean
@@ -805,7 +805,7 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
                 let off = true;
                 for (const line of lines) {
                     if (!line.active() || !line.swtch()) continue;
-                    const v = clamp(line.get(), -RESX, RESX);
+                    const v = constrain(line.get(), -RESX, RESX);
                     off = false;
                     if (v < 0 ? line.mode & 1 : line.mode & 2) return divRoundClosest(v * line.weight(), 1000) + divRoundClosest(calc100toRESX(line.offset()), 10);
                 }
@@ -880,19 +880,19 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         const resx = (v) => divRoundClosest(v * RESX, 1000);
         const high = resx(max);
         const low = resx(min);
-        const center = clamp(resx(offset), low, high);
+        const center = constrain(resx(offset), low, high);
         const symmetrical = flag(lim, 'symetrical');
         if (symmetrical && offset !== 0 && !boardInfo) no('LIMITS', name);   // build option, see above
         const revert = flag(lim, 'revert');
         return (chans) => {
-            const value = clamp(chans, -RESX * 256, RESX * 256);
+            const value = constrain(chans, -RESX * 256, RESX * 256);
             let out = center;
             if (value) {
                 const from = symmetrical ? 0 : center;
                 const scaled = value * (value > 0 ? high - from : from - low);
                 out += Math.floor((scaled + (scaled < 0 ? (1 << 17) - 1 : (1 << 17))) / (1 << 18));
             }
-            out = clamp(out, low, high);
+            out = constrain(out, low, high);
             return revert ? 0 - out : out;
         };
     }

@@ -31,12 +31,13 @@
 //   INAV maintenance-10.x src/main/rx/crsf.c:284: us = crsf * 1024 / 1639 + 881.
 //   INAV feeds AUX channels unfiltered into the mode ranges (rx.c:475-509, rc_modes.c:240-251).
 
+import { EDGETX_RESX as RESX } from './ranges.js';
+
 export const ELRS_MODES = Object.freeze(['hybrid', 'wide', 'fullRes']);
 
 // Highest channel ELRS sends in Hybrid / Wide (and Full Res 8ch / 12ch). CH13..CH16: Full Res 16ch only.
 export const ELRS_SWITCH_LAST_CHANNEL = 12;
 
-const RESX = 1024;
 const CRSF_CENTER = 992;          // EdgeTX CROSSFIRE_CENTER 0x3E0
 const CRSF_1000 = 191;            // ELRS CRSF_CHANNEL_VALUE_1000
 const CRSF_MID = 992;             // ELRS CRSF_CHANNEL_VALUE_MID

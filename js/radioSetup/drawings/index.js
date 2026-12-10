@@ -30,7 +30,7 @@
 //                         "not verified" mark. The same mark comes from the template's element
 //             side        callout column 'left' | 'right'; sym: [x, y] centre of the symbol. Only where
 //                         the automatic choice is not good
-//             basis: 'photo' | 'manual' | 'owner'; a place nobody can show is { basis: 'unknown' }.
+//             basis: 'photo' | 'manual' | 'checked' (on a real radio); a place nobody can show is { basis: 'unknown' }.
 
 import r_f16 from './f16.js';
 import r_el18 from './el18.js';
@@ -77,11 +77,7 @@ import r_tx15 from './tx15.js';
 import r_tx16s from './tx16s.js';
 import r_tx16smk3 from './tx16smk3.js';
 import r_zorro from './zorro.js';
-
-function deepFreeze(o) {
-    Object.values(o).forEach((v) => { if (v && typeof v === 'object') deepFreeze(v); });
-    return Object.freeze(o);
-}
+import { deepFreeze } from '../util.js';
 
 export const RADIO_DRAWINGS = deepFreeze({
     f16: r_f16,

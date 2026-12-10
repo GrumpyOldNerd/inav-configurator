@@ -4,9 +4,8 @@
 // gimbals, except surface (pistol) radios and the reduced four-switch radios. Pure data plus
 // lookups; no DOM, nothing sent anywhere.
 //
-// Source: EdgeTX v2.12.5 (0ebe2e98b2085e2251ad6773b26c8a7ab8dd3e99), collected in the field notes
-// radio-setup/FUNKENLISTE.md (not in this repository):
-//   board     FLAVOUR of the target (radio/src/targets/<target>/CMakeLists.txt), written as
+// Source: EdgeTX v2.12.5 (0ebe2e98b2085e2251ad6773b26c8a7ab8dd3e99):
+//   board    FLAVOUR of the target (radio/src/targets/<target>/CMakeLists.txt), written as
 //             "board:" into RADIO/radio.yml (yaml_datastructs_funcs.cpp:64-68, w_board). A row
 //             with several variants accepts each of their boards.
 //   label     trade name (fw.json, else companion/src/firmwares/boards.cpp getBoardName).
@@ -18,17 +17,13 @@
 //   template  key of TEMPLATES (templates.js) the wizard draws and writes for this row, or null.
 //             A row has a template only when every one of its boards is in
 //             TEMPLATE_RADIO_BOARDS of that template (radioSd.js), so the SD card check accepts
-//             it. The X10 row keeps the id 'horus', the id the stored wizard state has used for
-//             it so far (js/radioWizard.js); every other id is the one of the field notes.
+//             it. The X10 row has the id 'horus', the key of its template.
 // Left out: mt12, nb4p (surface radios, SURFACE_RADIO); commando8, lr3pro, t8, tlite, tlitef4,
 // xlite (four switches only); h17 (no hand-held transmitter: cockpit controls without gimbals).
 // x9e also covers the x9e-hall build (same FLAVOUR, other sticks).
-// Order: maker, then name, as the field notes list them.
+// Order: maker, then name.
 
-function deepFreeze(o) {
-    Object.values(o).forEach((v) => { if (v && typeof v === 'object') deepFreeze(v); });
-    return Object.freeze(o);
-}
+import { deepFreeze } from './util.js';
 
 const POS3_8 = ['SA:3POS', 'SB:3POS', 'SC:3POS', 'SD:3POS', 'SE:3POS', 'SF:2POS', 'SG:3POS', 'SH:TOGGLE'];
 const FS6 = ['SW1:FS', 'SW2:FS', 'SW3:FS', 'SW4:FS', 'SW5:FS', 'SW6:FS'];
@@ -165,7 +160,7 @@ export const DEFAULT_RADIO_ID = 'horus';
 
 // Rows of the pilot's own radios (customRadios.js registerCustomRadios()): { id, maker: '', label, template (= id),
 // family, color, variants (the board of its radio.yml, or none), switches: [], pots: [], custom: true }. They are no
-// part of RADIOS (the list of the dropdown that the field notes give) but are found by id like its rows.
+// part of RADIOS (the EdgeTX targets above) but are found by id like its rows.
 let customRows = Object.freeze([]);
 
 // Rows of RADIOS without a template of their own for which rowTemplates.js registerRowTemplates() made one: its id is
@@ -178,10 +173,6 @@ export function setGeneratedTemplateIds(ids) {
 
 export function setCustomRadioRows(rows) {
     customRows = deepFreeze((rows || []).map((row) => ({ ...row, variants: row.variants.map((v) => ({ ...v })) })));
-}
-
-export function customRadioRows() {
-    return customRows;
 }
 
 export function radioById(id) {

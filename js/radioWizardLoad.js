@@ -10,7 +10,7 @@
 // while one of its positions is set. A mode that needs, yields to or shares its channel level with a second switch
 // (priority channels) is left out, everywhere, with the reason.
 //
-// Since 10.12.2026 the core is only filled in (Henrik: "nicht locken ... nur vorausfüllen"): ARM, RTH and the
+// The core is only filled in, never locked: ARM, RTH and the
 // stabilisation are taken over wherever the card has them, like any other mode, and other modes on the places of the
 // proposal as well; validate.js then judges the result (ARM twice, ARM on a button, ...) as for a model made by hand. Only a
 // mode of the core whose place is not known (CORE_NONE, CORE_OPEN, CORE_ALWAYS, CORE_COMBINED) stays where the proposal
@@ -28,7 +28,7 @@ import {
 } from './radioSetup/index.js';
 import { acceptedSwitchTypes, TEMPLATE_RADIO_BOARDS } from './radioSetup/radioSd.js';
 import { text } from './radioSetup/edgetxRead.js';
-import { KNOB_MIN, KNOB_MAX } from './radioSetup/edgetxEval.js';
+import { KNOB_MIN, KNOB_MAX, KNOB_STATES } from './radioSetup/edgetxEval.js';
 import {
     MAX_EVALUATIONS, PASSAGE_HOLD, blockedBy, cardSystem, channelOf, eachCombination, readCard, sizeOf, tryTo, usable, wizardSystem,
 } from './radioWizardCompare.js';
@@ -40,7 +40,6 @@ import { logicConditionRcChannels } from './gliderTriggers.js';
 // The wizard cuts a knob into equal steps. A model that cuts it a little beside such a border counts as the same: by up
 // to 2.5 % of the travel, the grid of the FC's ranges (25 us). Where the ExpressLRS switch modes put the border at
 // different places, this side or that one, up to 5 %: Hybrid has a centre step of 8 % of the travel.
-const KNOB_STATES = KNOB_MAX - KNOB_MIN + 1;
 const BESIDE_STATES = Math.ceil(KNOB_STATES / 40);
 const BORDER_STATES = Math.ceil(KNOB_STATES / 20);
 
@@ -207,8 +206,8 @@ function fitSteps(modes, tables) {
 // ---- the wizard's side -----------------------------------------------------------------------------------
 
 // Stage and changes that show exactly the wanted modes: { sw: { pos: [ids] } }. The stage that needs the fewest
-// changes; what it or the core proposal would add by itself is set free, the cells of the core included (no lock since
-// 10.12.2026), except the modes in keep: they stay where the proposal (or the stage) has them. profile: the core
+// changes; what it or the core proposal would add by itself is set free, the cells of the core included (no
+// lock), except the modes in keep: they stay where the proposal (or the stage) has them. profile: the core
 // proposal, default the template's.
 export function stageFor(templateId, wanted, { profile: proposal = null, keep = [] } = {}) {
     const template = TEMPLATES[templateId];
@@ -710,7 +709,7 @@ export function loadRadioModel({ modelText, radioText, fc, linkChannels, servoCh
     });
     // ---- the card's channels: a switch the card has on one channel of its own that is not the automatic one keeps it
     // (pinned); pinning one may move the automatic ones, so again until nothing moves. Pinned before the counter-check, on
-    // the cells as read, since the check compares channels as well (ARM's switch takes CH5 automatically, 10.12.2026);
+    // the cells as read, since the check compares channels as well (ARM's switch takes CH5 automatically);
     // once more after it, as what it took out may move the automatic ones. Not onto a channel a servo rule or logic
     // condition reads: the switch takes the next free one, SERVO_CHANNEL / LOGIC_CHANNEL below say what that channel loses
     // (a pin there would be an error, validate.js CHANNEL_RESERVED)

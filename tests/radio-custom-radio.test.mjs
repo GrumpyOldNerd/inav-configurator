@@ -16,11 +16,12 @@ import assert from 'node:assert/strict';
 import {
     TEMPLATES, PROFILES, BOX, ACRO, radioById, radioTemplateId, radioModelBoard, normalizeKnobs, validateStage, generatePresetModel,
     registerCustomRadios, normalizeCustomRadios, customRadioStoreValue, effectiveCore, coreProblems, coreCandidate, boardSchema,
-    importRadioYaml, transcribeRows, customRadioTemplate, elementNameProblem, isCustomRadio,
+    importRadioYaml, transcribeRows, customRadioTemplate, elementNameProblem, isCustomRadio, nameProblem, radioNameProblem, NAME_PROBLEMS,
 } from '../js/radioSetup/index.js';
+import { readFileSync } from 'node:fs';
 import {
     newDraft, addElement, moveElement, updateElement, removeElement, setCoreRole, setRadioName, setFamily, applyRadioYaml,
-    dropRadioYaml, draftProblems, planRadioSave, saveRadio, removeRadio, draftUnsaved, draftOf, normalizeEdit, draftAvatarModel,
+    draftProblems, planRadioSave, saveRadio, removeRadio, draftUnsaved, draftOf, normalizeEdit, draftAvatarModel,
     facePlace, applyLoadedCustom, newElementName,
 } from '../js/radioWizardRadio.js';
 import { TEMPLATE_RADIO_BOARDS, compareRadioWithTemplate, parseRadioYaml } from '../js/radioSetup/radioSd.js';
@@ -65,7 +66,7 @@ describe('making, editing, saving and removing a radio', () => {
         assert.equal(newElementName(d, 'slider'), 'SL1');
         assert.equal(newElementName(d, '6pos'), '6POS');
         d = moveElement(d, 'SB', 'top', 0.3, 1.4);
-        // placed from the bar: lock released (10.12.2026), so it moves
+        // placed from the bar: lock released, so it moves
         assert.deepEqual(d.elements[1], { name: 'SB', type: '3pos', face: 'top', x: 0.3, y: 1, source: null, edgetxType: null });
         d = setCoreRole(d, 'STAB', 'SB');
         const renamed = updateElement(d, 'SB', { name: 'Mode', type: '3pos' });
@@ -150,7 +151,7 @@ describe('core', () => {
     test('proposal: ARM the first latching 2-position switch, else a 3-position one; stabilisation and RTH a 3-position switch', () => {
         assert.deepEqual(effectiveCore(els([['SC', '3pos'], ['SB', '3pos'], ['SA', '2pos'], ['SD', '3pos']])), { ARM: 'SA', STAB: 'SB', RTH: 'SC' });
         assert.deepEqual(effectiveCore(els([['SA', '3pos'], ['SB', '3pos'], ['SC', '3pos']])), { ARM: 'SA', STAB: 'SB', RTH: 'SC' });
-        // A latching push button only after the switches (the brief: "else a 3-position one"); it may carry ARM or RTH
+        // A latching push button only after the switches (else a 3-position one); it may carry ARM or RTH
         assert.deepEqual(effectiveCore(els([['LB', 'latching'], ['SA', '3pos'], ['SB', '3pos']])), { ARM: 'SA', STAB: 'SB', RTH: 'LB' });
         assert.deepEqual(effectiveCore(els([['LB', 'latching'], ['SA', '3pos']])), { ARM: 'SA', STAB: null, RTH: 'LB' });
         assert.deepEqual(effectiveCore(els([['LB', 'latching'], ['SE', 'momentary']])), { ARM: 'LB', STAB: null, RTH: null });
@@ -238,7 +239,6 @@ describe('radio.yml', () => {
         assert.deepEqual(updateElement(d, 'SG', { name: 'Gear' }), { ok: false, code: 'FIXED', params: ['SG'] });
         assert.deepEqual(updateElement(d, 'SG', { type: '2pos' }), { ok: false, code: 'TYPE', params: ['2pos'] });
         assert.deepEqual(removeElement(d, 'SG').bar.map((b) => b.name), ['P1', 'SG']);
-        assert.equal(dropRadioYaml(d).elements.every((e) => e.source === null), true);
     });
 });
 
@@ -378,6 +378,25 @@ describe('stores', () => {
     test('the element names a store may hold', () => {
         assert.equal(elementNameProblem('SA', []), null);
         assert.deepEqual(elementNameProblem('SA', ['SA']), { code: 'TAKEN', params: ['SA'] });
+    });
+
+    test('one check for the names of models, radios and elements, one set of texts', () => {
+        assert.deepEqual(nameProblem('', 6), { code: 'EMPTY', params: [] });
+        assert.deepEqual(nameProblem('ABCDEFG', 6), { code: 'TOO_LONG', params: ['6'] });
+        assert.equal(nameProblem('ABCDEF', 6), null);
+        assert.deepEqual(nameProblem('A/B:', 6), { code: 'CHARS', params: ['/ :'] });
+        assert.equal(nameProblem('A/B:', 6, false), null);
+        // an element: trimmed, at most 6 characters, EdgeTX characters only
+        assert.deepEqual(elementNameProblem('   '), { code: 'EMPTY', params: [] });
+        assert.deepEqual(elementNameProblem(' SWITCH7 '), { code: 'TOO_LONG', params: ['6'] });
+        assert.deepEqual(elementNameProblem('S/1'), { code: 'CHARS', params: ['/'] });
+        // a radio: white space cleaned, at most 32 characters, any characters (it stays in the Configurator)
+        assert.deepEqual(radioNameProblem('  '), { code: 'EMPTY', params: [] });
+        assert.deepEqual(radioNameProblem('x'.repeat(33)), { code: 'TOO_LONG', params: ['32'] });
+        assert.equal(radioNameProblem('My  Radio / 2'), null);
+        const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
+        NAME_PROBLEMS.forEach((code) => assert.ok(messages[`auxiliaryRadioWizardName_${code}`], code));
+        ['TAKEN', 'FIXED', 'TYPE', 'GONE'].forEach((code) => assert.ok(messages[`auxiliaryRadioWizardRadioElement_${code}`], code));
     });
 });
 

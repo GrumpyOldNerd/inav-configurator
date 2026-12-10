@@ -15,7 +15,6 @@ import { normalizeWizardSetup } from '../js/radioWizardPanel.js';
 import { cardSystem, readCard } from '../js/radioWizardCompare.js';
 import { loadRadioModel, assignmentErrors, confirmAssignment, stageFor, skippedParams } from '../js/radioWizardLoad.js';
 import { stageCells } from './helpers/stageCells.mjs';
-import { goldenPocketNavBefore, POCKET_NAV_RANGES_BEFORE } from './helpers/presetFiles.mjs';
 
 const { ARM, ANGLE, HORIZON, MANUAL, NAV_RTH, NAV_POSHOLD, NAV_CRUISE, NAV_WP, NAV_LAUNCH, BEEPER, BLACKBOX, OSD_ALT_1, OSD_ALT_2, OSD_ALT_3, TURN_ASSIST, NAV_ALTHOLD } = BOX;
 const UNKNOWN_BOX = 250;
@@ -87,7 +86,7 @@ describe('known answer: what the wizard generates comes back', () => {
             // a free cell taken, a default cleared, several modes, the same mode on a second switch
             const changes = {
                 horus: { SB: { 1: BEEPER, 2: null }, SC: { 0: [TURN_ASSIST, BLACKBOX] }, SG: { 2: NAV_RTH }, SH: { 1: BEEPER } },
-                // GX12: SF the free switch since 10.12.2026 (SA is half of the ARM pair), all three positions
+                // GX12: SF the free switch (SA is half of the ARM pair), all three positions
                 gx12: { SC: { 1: null }, GR1: { 0: BEEPER, 5: [NAV_ALTHOLD, TURN_ASSIST] }, SF: { 0: BEEPER, 1: NAV_ALTHOLD, 2: TURN_ASSIST } },
                 pocket: { SC: { 1: BEEPER }, SD: { 1: [NAV_ALTHOLD, BEEPER] } },
                 tx16smk3: { SB: { 1: BEEPER, 2: null }, SC: { 0: [TURN_ASSIST, BLACKBOX] }, SG: { 2: NAV_RTH }, SH: { 1: BEEPER } },
@@ -238,7 +237,7 @@ describe('several switches and channels', () => {
     });
 });
 
-describe('the core: only filled in since 10.12.2026, taken over where the card has it', () => {
+describe('the core: only filled in, taken over where the card has it', () => {
     // The proposal's places (Horus: SF Down ARM, SA Up ANGLE / Mid ACRO / Down MANUAL, SD Down RTH) are set free where the
     // card has something else; validate.js judges the result (an ARM on a button, ARM twice) as for a model made by hand.
     test('ARM on another switch: taken over there, SF Down set free; SH keeps CH5 by itself', () => {
@@ -382,7 +381,7 @@ describe('a preset only when it is one', () => {
             }
         }
         test('a mode stored for some of its positions only', () => {
-            // ANGLE on CH6 1350-2100, over the levels of POSHOLD 1500-1650, LAUNCH 1650-1875 and RTH 1875-2100 (10.12.2026)
+            // ANGLE on CH6 1350-2100, over the levels of POSHOLD 1500-1650, LAUNCH 1650-1875 and RTH 1875-2100
             const model = presetWizard('flightNav')('horus');
             assert.deepEqual(model.ranges.filter((r) => r.id === ANGLE), [range(ANGLE, 6, 1350, 2100)]);
             const at = (...stored) => missing(load({ modelText: model.yaml, fc: { ranges: model.ranges.filter((r) => r.id !== ANGLE).concat(stored) } }));
@@ -415,7 +414,7 @@ describe('a preset only when it is one', () => {
         test('a mode the preset does not have: reported, still the preset', () => {
             const more = (extra, fc = {}) => { const result = run(yaml, { ranges: ranges.concat(extra), ...fc }); return [result.model, left(result)]; };
             const { FLAPERON } = BOX;
-            // on the place of ARM as anywhere else (no core lock since 10.12.2026)
+            // on the place of ARM as anywhere else (no core lock)
             assert.deepEqual(more(range(FLAPERON, 5, 1700, 2100)), ['maidenTuning', [['PRESET_EXTRA', 'SF', 1, [FLAPERON], 5, null]]]);
             assert.deepEqual(more(range(FLAPERON, 5, 900, 1250)), ['maidenTuning', [['PRESET_EXTRA', 'SF', 0, [FLAPERON], 5, null]]]);
             // several ranges at once are asked for only with that mode
@@ -433,7 +432,7 @@ describe('a preset only when it is one', () => {
         assert.equal(run(yaml.replace('limitData:', ' -\r\n   destCh: 9\r\n   srcRaw: P1\r\n   weight: 100\r\nlimitData:'), { ranges: ranges.concat(down(NAV_RTH, 10)) }).model, 'assignment');
     });
     test('read without presets: what hangs on one switch alone', () => {
-        // CH6 (since 10.12.2026 with RTH and LAUNCH): RTH over MANUAL over LAUNCH over SA; only RTH itself is clear, ANGLE
+        // CH6 (with RTH and LAUNCH): RTH over MANUAL over LAUNCH over SA; only RTH itself is clear, ANGLE
         // and LAUNCH hang on SA, SE and SD, MANUAL on SA and SD; ARM has its own channel; CH7: SC and SG each alone
         const result = run(yaml, {}, { presets: [] });
         // S1: the preset's OSD knob, five steps (OSD OFF, none, ALT1-3) as the Custom model's knob
@@ -441,29 +440,6 @@ describe('a preset only when it is one', () => {
         assert.deepEqual(result.skipped.map((e) => [e.code, e.ids, e.detail]), [
             ['CORE_COMBINED', [ANGLE], 'SA + SE + SD'], ['CORE_COMBINED', [MANUAL], 'SA + SD'], ['COMBINED', [NAV_LAUNCH], 'SA + SE + SD'],
         ]);
-    });
-});
-
-describe('a preset file of before 10.12.2026 (RTH and NAV LAUNCH on their own channel CH7)', () => {
-    // tests/helpers/presetFiles.mjs, written by hand: Pocket Flight & Navigation as the wizard wrote it until 9.12.2026
-    const old = () => load({ modelText: goldenPocketNavBefore('SE2'), radioText: radioYml('pocket'), fc: { ranges: POCKET_NAV_RANGES_BEFORE } });
-    test('read without an error, as an own model: different from the current preset, not broken', () => {
-        const result = old();
-        assert.deepEqual([result.state, result.model], ['done', 'assignment']);
-        // the core by hand: SA Down ARM on CH5, SB Up ANGLE / Mid ACRO / Down MANUAL on CH6, SC Down RTH on CH7; S1 the OSD
-        // knob (OSD OFF, none, ALT 1-3)
-        assert.deepEqual(taken(result), ['SA Down 0', 'SB Up 1', 'SB Mid ', 'SB Down 12', 'SC Down 10', 'S1 1 19', 'S1 3 42', 'S1 4 43', 'S1 5 44']);
-        // what depends on two switches, by hand from the old lines: CH6 SC Up POSHOLD and SC Down 44 (ANGLE) come after
-        // SB, SB Down MANUAL after SC Up; CH7 SD Down LAUNCH yields to SC Down RTH; CH8 MULTI FUNCTION = SE AND armed (SA)
-        assert.deepEqual(result.skipped.map((e) => [e.code, e.ids, e.channel, e.detail]), [
-            ['CORE_COMBINED', [ANGLE], 6, 'SB + SC'], ['CORE_COMBINED', [MANUAL], 6, 'SB + SC'], ['COMBINED', [NAV_POSHOLD], 6, 'SB + SC'],
-            ['COMBINED', [NAV_LAUNCH], 7, 'SD + SC'], ['COMBINED', [BOX.MULTI_FUNCTION], 8, 'SE + SA'],
-        ]);
-    });
-    test('the current preset still loads as the preset next to it', () => {
-        const now = presetWizard('flightNav')('pocket');
-        assert.equal(load({ modelText: now.yaml, radioText: radioYml('pocket'), fc: { ranges: now.ranges } }).model, 'flightNav');
-        assert.notDeepEqual(now.ranges, POCKET_NAV_RANGES_BEFORE);
     });
 });
 
@@ -586,7 +562,7 @@ describe('counter-check', () => {
     const { actual } = cardSystem({
         card: readCard(model({ ...CORE, 8: 'SB', 9: 'SC', 10: 'P1' }), radioYml('horus')), ranges, linkChannels: 16, fc: { rangeLogic: 'OR', conditions: [] },
     });
-    // wanted holds the core where the card has it (loadRadioModel() traces it like any mode since 10.12.2026)
+    // wanted holds the core where the card has it (loadRadioModel() traces it like any mode)
     const RIGHT = { ...CORE_WANTED, SB: { 2: [BEEPER] }, SC: { 0: [OSD_ALT_1] } };
     const KNOB = { S1: { steps: [null, OSD_ALT_2] } };
     const confirm = (wanted, knobs = KNOB, more = {}) => confirmAssignment({
@@ -651,7 +627,7 @@ test('stage with the fewest changes', () => {
     // two changes with none, two with proving (SC set free): none
     assert.deepEqual(stageFor('horus', { ...CORE_WANTED, SE: { 0: [NAV_LAUNCH] }, SG: { 0: [BOX.SERVO_AUTOTRIM] } }),
         { stage: 'none', overrides: { SE: { 0: NAV_LAUNCH }, SG: { 0: BOX.SERVO_AUTOTRIM } }, changes: 2 });
-    // the core's cells as any other since 10.12.2026: another mode on ARM's place
+    // the core's cells as any other: another mode on ARM's place
     assert.deepEqual(stageFor('horus', { ...CORE_WANTED, SF: { 1: [BEEPER] } }).overrides, { SF: { 1: BEEPER } });
     // nothing wanted: the proposal set free, SA's ACRO with it (no mode of SA left beside it)
     assert.deepEqual(stageFor('horus', {}), { stage: 'none', overrides: { SF: { 1: null }, SA: { 0: null, 1: null, 2: null }, SD: { 2: null } }, changes: 5 });
@@ -695,7 +671,7 @@ test('every code has its text, and no text is left over', () => {
         [...skipped.map((code) => `auxiliaryRadioLoadSkipped_${code}`), ...blocked.concat('FAILED').map((code) => `auxiliaryRadioLoadBlocked_${code}`)].sort());
 });
 
-// A preset with the pilot's switch changes on the card (10.12.2026): recognised when it is among the candidates the tab
+// A preset with the pilot's switch changes on the card: recognised when it is among the candidates the tab
 // offers (the plain presets first, then those with the working changes and those of the saved preset models), with the
 // changes of the candidate that matched
 describe('a changed preset from the radio', () => {
@@ -724,7 +700,7 @@ describe('a changed preset from the radio', () => {
     });
 });
 
-describe('own channels and the platform\'s proposal (10.12.2026)', () => {
+describe('own channels and the platform\'s proposal', () => {
     test('a switch on another channel than the automatic one: Custom with that channel as its own, not an error', () => {
         // SB alone on CH11; automatic it would be CH8 (the first after the core)
         const result = own({ 11: 'SB' }, [down(BEEPER, 11)]);

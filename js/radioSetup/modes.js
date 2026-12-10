@@ -156,6 +156,12 @@ export function modeById(id) {
     return BY_ID.get(id) || null;
 }
 
+// Name of a box id, "box #<id>" for one not in MODES
+export function modeName(id) {
+    const mode = modeById(id);
+    return mode ? mode.name : `box #${id}`;
+}
+
 // Modes that change what the aircraft does at once (motor direction, mixer, who steers): never on a
 // knob or slider, where a brush with the sleeve would switch them.
 export const DRASTIC_MODES = Object.freeze([BOX.MSP_RC_OVERRIDE, BOX.TURTLE, BOX.MIXER_PROFILE_2, BOX.MIXER_TRANSITION, BOX.THRUST_REVERSE]);

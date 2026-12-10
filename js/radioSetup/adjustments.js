@@ -25,16 +25,13 @@ export const ADJUSTMENT = Object.freeze({
     NONE: 0, PITCH_P: 10, PITCH_FF: 13, ROLL_P: 14, ROLL_FF: 17, FW_LEVEL_TRIM: 58,
 });
 
-// The five parameters of Adj P levels 1-5 (level 0 = none), in this order. ASSUMED (9.12.2026): the main terms of
-// fixed-wing tuning plus the level trim; the owner may swap them, here and nowhere else.
+// The five parameters of Adj P levels 1-5 (level 0 = none), in this order: the main terms of fixed-wing tuning plus
+// the level trim. Defined here and nowhere else.
 export const TUNING_ADJUSTMENTS = Object.freeze([ADJUSTMENT.ROLL_FF, ADJUSTMENT.PITCH_FF, ADJUSTMENT.ROLL_P, ADJUSTMENT.PITCH_P, ADJUSTMENT.FW_LEVEL_TRIM]);
 // Levels of Adj P: none + one per parameter = the 6 bins of ExpressLRS Hybrid (presets.js LEVEL_WEIGHTS)
 export const TUNING_LEVELS = TUNING_ADJUSTMENTS.length + 1;
 export const MAX_ADJUSTMENT_RANGES = 20;
 export const ADJUSTMENT_SLOTS = 4;
-
-const NAMES = Object.freeze({ 10: 'PITCH P', 13: 'PITCH FF', 14: 'ROLL P', 17: 'ROLL FF', 58: 'FW LEVEL TRIM' });
-export const adjustmentName = (fn) => NAMES[fn] || `#${fn}`;
 
 const error = (code, text, params = []) => ({ level: 'error', code, text, i18n: { key: `auxiliaryRadioWizardAdjust_${code}`, params: params.map(String) } });
 

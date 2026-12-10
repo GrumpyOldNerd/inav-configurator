@@ -18,8 +18,8 @@ const MOUNTS = [
     '/dev/nvme0n1p2 / ext4 rw,relatime 0 0',
     '/dev/nvme0n1p1 /boot/efi vfat rw,relatime,fmask=0077 0 0',
     'tmpfs /run tmpfs rw,nosuid 0 0',
-    '/dev/sdb1 /media/henrik/X10S\\040SD vfat rw,nosuid,nodev,relatime,uid=1000 0 0',
-    '/dev/sdc1 /media/henrik/BACKUP ext4 rw 0 0',
+    '/dev/sdb1 /media/pilot/X10S\\040SD vfat rw,nosuid,nodev,relatime,uid=1000 0 0',
+    '/dev/sdc1 /media/pilot/BACKUP ext4 rw 0 0',
     '/dev/mmcblk0p1 /run/media/pilot/TX16S exfat rw 0 0',
     '/dev/sdd1 /mnt/sd vfat rw 0 0',
 ].join('\n');
@@ -28,12 +28,12 @@ describe('parseProcMounts and candidates', () => {
     test('fields and octal escapes', () => {
         const m = parseProcMounts(MOUNTS);
         assert.equal(m.length, 7);
-        assert.deepEqual(m[3], { source: '/dev/sdb1', mountPoint: '/media/henrik/X10S SD', fsType: 'vfat' });
+        assert.deepEqual(m[3], { source: '/dev/sdb1', mountPoint: '/media/pilot/X10S SD', fsType: 'vfat' });
     });
 
     test('linux: only FAT/exFAT below /media, /run/media, /mnt (not /boot/efi, not ext4)', () => {
         assert.deepEqual(candidateRoots('linux', { mounts: parseProcMounts(MOUNTS) }),
-            ['/media/henrik/X10S SD', '/run/media/pilot/TX16S', '/mnt/sd']);
+            ['/media/pilot/X10S SD', '/run/media/pilot/TX16S', '/mnt/sd']);
     });
 
     test('darwin: /Volumes entries without hidden ones', () => {
@@ -56,17 +56,17 @@ describe('checkEjectTarget', () => {
     const dir = { exists: true, isDirectory: true, isSymlink: false };
 
     test('linux: mounted card is accepted with its device', () => {
-        const t = checkEjectTarget('linux', '/media/henrik/X10S SD/', { ...dir, realPath: '/media/henrik/X10S SD', mounts });
-        assert.deepEqual(t, { ok: true, platform: 'linux', root: '/media/henrik/X10S SD', mountPoint: '/media/henrik/X10S SD', device: '/dev/sdb1' });
+        const t = checkEjectTarget('linux', '/media/pilot/X10S SD/', { ...dir, realPath: '/media/pilot/X10S SD', mounts });
+        assert.deepEqual(t, { ok: true, platform: 'linux', root: '/media/pilot/X10S SD', mountPoint: '/media/pilot/X10S SD', device: '/dev/sdb1' });
     });
 
     test('linux: refusals', () => {
         assert.equal(checkEjectTarget('linux', 'media/x', dir).code, 'NOT_ABSOLUTE');
-        assert.equal(checkEjectTarget('linux', '/media/henrik/X10S SD/MODELS', { ...dir, realPath: '/media/henrik/X10S SD/MODELS', mounts }).code, 'NOT_MOUNT_POINT');
+        assert.equal(checkEjectTarget('linux', '/media/pilot/X10S SD/MODELS', { ...dir, realPath: '/media/pilot/X10S SD/MODELS', mounts }).code, 'NOT_MOUNT_POINT');
         assert.equal(checkEjectTarget('linux', '/boot/efi', { ...dir, realPath: '/boot/efi', mounts }).code, 'NOT_REMOVABLE_LOCATION');
         assert.equal(checkEjectTarget('linux', '/', { ...dir, realPath: '/', mounts }).code, 'NOT_REMOVABLE_FS');
-        assert.equal(checkEjectTarget('linux', '/media/henrik/BACKUP', { ...dir, realPath: '/media/henrik/BACKUP', mounts }).code, 'NOT_REMOVABLE_FS');
-        assert.equal(checkEjectTarget('linux', '/media/henrik/link', { ...dir, isSymlink: true, mounts }).code, 'SYMLINK');
+        assert.equal(checkEjectTarget('linux', '/media/pilot/BACKUP', { ...dir, realPath: '/media/pilot/BACKUP', mounts }).code, 'NOT_REMOVABLE_FS');
+        assert.equal(checkEjectTarget('linux', '/media/pilot/link', { ...dir, isSymlink: true, mounts }).code, 'SYMLINK');
         assert.equal(checkEjectTarget('linux', '/mnt/sd', { ...dir, realPath: '/media/other', mounts }).code, 'SYMLINK');
         assert.equal(checkEjectTarget('linux', '/mnt/sd', { exists: false, mounts }).code, 'NOT_FOUND');
     });
@@ -100,7 +100,7 @@ describe('checkEjectTarget', () => {
 
 describe('ejectSteps', () => {
     test('linux: unmount the partition (required), power off the disk (optional)', () => {
-        const target = { ok: true, platform: 'linux', root: '/media/henrik/SD', mountPoint: '/media/henrik/SD', device: '/dev/sdb1' };
+        const target = { ok: true, platform: 'linux', root: '/media/pilot/SD', mountPoint: '/media/pilot/SD', device: '/dev/sdb1' };
         assert.deepEqual(ejectSteps(target, { udisksctl: '/usr/bin/udisksctl', wholeDisk: '/dev/sdb' }), [
             { file: '/usr/bin/udisksctl', args: ['unmount', '--block-device', '/dev/sdb1'], required: true },
             { file: '/usr/bin/udisksctl', args: ['power-off', '--block-device', '/dev/sdb'], required: false },

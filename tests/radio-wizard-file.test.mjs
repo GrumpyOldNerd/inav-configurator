@@ -25,6 +25,7 @@ import {
     writeModelFile, readModelFile, filePositionsDiffer,
 } from '../js/radioWizardFile.js';
 import { positionEditKind, movablePositions, withMovablePositions } from '../js/radioAvatarPositions.js';
+import { tabSource as source, evaluate } from './helpers/tabSource.mjs';
 
 const { BEEPER, OSD_ALT_1, NAV_POSHOLD, NAV_ALTHOLD } = BOX;
 
@@ -330,15 +331,8 @@ describe('the file dialogs', () => {
 
 // ---- the buttons in the tab, the functions of tabs/auxiliary.js as they are ----------------------------------------
 
-const tab = readFileSync(new URL('../tabs/auxiliary.js', import.meta.url), 'utf8');
 const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
 const text = (key, params = []) => params.reduce((t, p, i) => t.replaceAll(`$${i + 1}`, p), messages[key]?.message ?? `no text ${key}`);
-const source = (name) => {
-    const found = new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^}`, 'm').exec(tab);
-    assert.ok(found, name);
-    return found[0];
-};
-const evaluate = (parts, scope, result) => new Function(...Object.keys(scope), `${parts.join('\n')}\nreturn ${result};`)(...Object.values(scope));
 // The places of the tab (radioWizardMovablePositions()) and what it needs, for a store of places
 const placesScope = (positions) => ({ TEMPLATES, positionEditKind, movablePositions, withMovablePositions, radioWizardPositions: positions });
 
@@ -360,7 +354,7 @@ describe('Save Model in the tab', () => {
             setRadioWizardAssignment: (s) => { h.set = s; }, GUI: { log: (line) => h.logs.push(line) },
             ...placesScope(positions), radioWizardTemplateId: () => templateId,
         };
-        await evaluate([source('radioWizardMovablePositions'), source('saveRadioWizardCustom')], scope, 'saveRadioWizardCustom')('Save Model');
+        await evaluate([source('radioWizardMovablePositions'), source('radioWizardCancelOr'), source('saveRadioWizardCustom')], scope, 'saveRadioWizardCustom')('Save Model');
         return h;
     };
     const NEW = () => state({ setup: { overrides: { horus: { SB: { 0: BEEPER } } }, names: { horus: 'Glider' } } });
@@ -402,7 +396,7 @@ describe('Save Model in the tab', () => {
         assert.deepEqual([unchanged.asks, unchanged.writes.length], [[], 1]);
     });
 
-    test('the places in the file: of a generated template those of its elements in the rows; a built-in one\'s never (10.12.2026)', async () => {
+    test('the places in the file: of a generated template those of its elements in the rows; a built-in one\'s never', async () => {
         const SI = { face: 'top', x: 0.5, y: 0.25 };
         const SA = { face: 'front', x: 0.3, y: 0.3 };
         const builtin = await run({ start: NEW(), positions: { horus: { SB: SA } } });
@@ -420,7 +414,7 @@ describe('Save Model in the tab', () => {
     test('a name the radio does not take: told, no dialog', async () => {
         const h = await run({ start: state({ setup: { names: { horus: 'Wing/2' } } }) });
         assert.equal(h.dialog, undefined);
-        assert.deepEqual(h.notices, [{ error: text('auxiliaryRadioWizardCustomName_CHARS', ['/']) }]);
+        assert.deepEqual(h.notices, [{ error: 'EdgeTX does not keep these characters in a name: /. Use letters, digits, spaces and _ . + # -' }]);
     });
 });
 
@@ -443,7 +437,7 @@ describe('Load Model from File in the tab', () => {
             filePositionsDiffer, ...placesScope(positions),
             saveRadioWizardPositions: (next) => { h.positions = next; },
         };
-        await evaluate([source('radioWizardMovablePositions'), source('loadRadioWizardFromFile')], scope, 'loadRadioWizardFromFile')('Load Model from File');
+        await evaluate([source('radioWizardMovablePositions'), source('radioWizardCancelOr'), source('radioWizardAskDiscard'), source('loadRadioWizardFromFile')], scope, 'loadRadioWizardFromFile')('Load Model from File');
         return h;
     };
     const FILE = () => fileOf(state({ transmitter: 'tx16s', setup: { overrides: { horus: { SB: { 0: BEEPER } } }, names: { horus: 'Glider' } } }), { linkChannels: 16 }).text;
@@ -487,7 +481,7 @@ describe('Load Model from File in the tab', () => {
     });
 });
 
-// ---- round 11 merged (10.12.2026): own channels and the places of the elements in the file -------------------------
+// ---- own channels and the places of the elements in the file -------------------------------------------
 
 describe('own channels in the file (version 2)', () => {
     const PINNED = () => state({ transmitter: 'tx16s', setup: { overrides: { horus: { SB: { 0: BEEPER } } }, names: { horus: 'Glider' }, channels: { horus: { SB: 11 } } } });
@@ -559,7 +553,7 @@ describe('Load Model from File in the tab: the places', () => {
             filePositionsDiffer, ...placesScope(positions),
             saveRadioWizardPositions: (next) => { h.positions = next; },
         };
-        await evaluate([source('radioWizardMovablePositions'), source('loadRadioWizardFromFile')], scope, 'loadRadioWizardFromFile')('Load Model from File');
+        await evaluate([source('radioWizardMovablePositions'), source('radioWizardCancelOr'), source('radioWizardAskDiscard'), source('loadRadioWizardFromFile')], scope, 'loadRadioWizardFromFile')('Load Model from File');
         return h;
     };
     // PL18EV (generated): SI, EXT1 stand in the rows, SA is placed by its drawing (tests/radio-row-templates.test.mjs)
@@ -585,7 +579,7 @@ describe('Load Model from File in the tab: the places', () => {
         assert.deepEqual((await run({ file: PL({ positions: PLACES }), positions: { pl18ev: { ...PLACES, SA: DRAWN } } })).asks, []);
         assert.deepEqual((await run({ file: PL(), positions: MINE })).asks, []);
     });
-    test('places of a drawn element or a built-in transmitter (older files): no question, nothing taken (10.12.2026)', async () => {
+    test('places of a drawn element or a built-in transmitter (older files): no question, nothing taken', async () => {
         const drawn = await run({ file: PL({ positions: { SA: { face: 'top', x: 0.5, y: 0.5 } } }), answers: [true], positions: MINE });
         assert.deepEqual([drawn.asks, drawn.positions], [[], null]);
         assert.notEqual(drawn.set, null);

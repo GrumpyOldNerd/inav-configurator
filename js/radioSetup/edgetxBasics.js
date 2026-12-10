@@ -4,7 +4,7 @@
 // no file or text taken over): arm lock on the radio, trims only in MANUAL, flight timer, switch warning. Used by
 // both generators (edgetxModel.js Custom, presets.js presets). Pure: no DOM, no file system, no MSP.
 //
-// EdgeTX v2.12.6, radio/src/... (field notes radio-setup/IFWG_FEATURES_FAKTEN.md):
+// EdgeTX v2.12.6, radio/src/...:
 //   - Logical switches are computed every 10 ms in number order (evalLogicalSwitches switches.cpp:766-784); one
 //     that reads another one gets its result of this pass when that one has a lower number, of the last pass
 //     otherwise (getSwitch reads lsw[].state, switches.cpp:752-755). Every switch below reads only lower numbers,
@@ -58,7 +58,7 @@
 // Flight modes do not split the memories: on a change without fade EdgeTX copies the logical switch state into the
 // new flight mode (mixer.cpp:1179-1190; our flight modes have no fade).
 //
-// ARM on a pair of push buttons (the GX12 presets, SA + SG, Henrik 10.12.2026): both pressed together, in either order,
+// ARM on a pair of push buttons (the GX12 presets, SA + SG): both pressed together, in either order,
 // arm; both pressed together again disarm. A single button does nothing for ARM. The pair takes the place of the ARM
 // switch; throttle down and no tuning mode to arm, the re-arm window, the flight timer and the flight phase stay:
 //   both    AND   <a pressed>, <b pressed>     the pair pressed ("SA2", "SG2")
@@ -84,6 +84,7 @@
 import { BOX, ACRO, modeById } from './modes.js';
 import { findElement } from './templates.js';
 import { cellModes } from './radioSetup.js';
+import { INDENT } from './edgetxRead.js';
 
 export const TUNE_MODES = Object.freeze([BOX.AUTO_TUNE, BOX.AUTO_LEVEL_TRIM, BOX.SERVO_AUTOTRIM]);
 export const THROTTLE_LOW_PERCENT = -98;          // IFWG Std L54 "Thr < -98"
@@ -94,7 +95,6 @@ export const REARM_WINDOW = 50;                   // 0.1 s ticks: 5 s, INAV's wi
 
 const RANGE_MIN = 900;
 const RANGE_MAX = 2100;
-const INDENT = '   ';
 
 // Percent of a channel (logical switch threshold) at the INAV pulse width us: EdgeTX output v gives
 // 1500 + v / 2 us over CRSF (elrs.js edgetxToCrsf, crsfToInavMicros), v = percent x 1024 / 100.

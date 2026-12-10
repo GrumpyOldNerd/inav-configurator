@@ -13,7 +13,8 @@ import { TEMPLATES, FIRST_AUX_CHANNEL, RC_CHANNEL_COUNT, isRangeActive, isSwitch
 import { edgetxToCrsf, crsfToInavMicros, elrsReceivedCrsf, ELRS_SWITCH_LAST_CHANNEL } from './radioSetup/elrs.js';
 import { EDGETX_SWITCH_TYPES } from './radioSetup/radioSd.js';
 import { parseEdgetxYaml, UnreadableYaml, text } from './radioSetup/edgetxRead.js';
-import { createEvaluator, moduleLink, Unevaluable, KNOB_MIN, KNOB_MAX } from './radioSetup/edgetxEval.js';
+import { createEvaluator, moduleLink, Unevaluable, KNOB_MIN, KNOB_STATES } from './radioSetup/edgetxEval.js';
+import { RC_CHANNEL_OVERRIDE } from './gliderTriggers.js';
 
 const EDGE_US = 5;
 // rx_min_usec / rx_max_usec defaults: INAV keeps the old value outside (inav settings.yaml:801-810, rx.c:491-492)
@@ -21,16 +22,13 @@ const PULSE_MIN = 885;
 const PULSE_MAX = 2115;
 const MAX_COMBINATIONS = 65536;      // per channel
 export const MAX_EVALUATIONS = 400000;      // per question
-const KNOB_STATES = KNOB_MAX - KNOB_MIN + 1;
 
 // A knob that runs over a range border is near it for a moment, whatever is set. It stands there when its channel
 // keeps one value for more than a hundredth of the travel.
 export const PASSAGE_HOLD = Math.ceil(KNOB_STATES / 100);
 
-// Logic condition "Override RC channel": operation 38, operand A = channel (inav logic_condition.h:70,
-// logic_condition.c:438); type 0 = fixed value. The modes then see the condition's value (rx.c:685-692).
-const RC_CHANNEL_OVERRIDE = 38;
-
+// Logic condition "Override RC channel" (gliderTriggers.js RC_CHANNEL_OVERRIDE): operand A = channel; type 0 = fixed
+// value. The modes then see the condition's value (inav rx.c:685-692).
 // RC channels the FC's logic conditions replace, null = any (the channel itself is computed).
 export function overriddenChannels(conditions) {
     const list = conditions.filter((c) => c.enabled && c.operation === RC_CHANNEL_OVERRIDE);

@@ -2,7 +2,7 @@
 /**
  * Modes tab: Camber (Thermal / Neutral / Speed) and Butterfly rows on the trigger logic
  * conditions of the Servo Wizard (js/gliderTriggers.js). Expected values are written by hand
- * from the contract (radio-setup/SCHNITTSTELLE_SERVO_WIZARD.md 3c) and the firmware, inav
+ * from the logic conditions the Servo Wizard writes (js/servoWizardGenerator.js) and the firmware, inav
  * maintenance-10.x:
  *   operations   GREATER_THAN 2, LOWER_THAN 3, AND 7, NOR 11   logic_condition.h:34-35, :39, :43
  *   operands     VALUE 0, RC_CHANNEL 1, LC 4                   logic_condition.h:100-104
@@ -38,7 +38,7 @@ const ACT = (c, a) => ({ ...c, activatorId: a });
 const ROLES = { camberSpeed: 4, camberThermal: 5, camberMid: 6, butterfly: 7 };
 
 // A Servo Wizard build as delivered: camber on CH8 (1333 / 1666), butterfly on CH9 (> 1666);
-// butterfly still without failsafe gate (as built before 05.12.)
+// butterfly without failsafe gate (as an older Servo Wizard build has it)
 function fcWithBuild(over = {}) {
     const lc = Array.from({ length: 64 }, () => ({ ...EMPTY }));
     lc[4] = GT(8, 1666);
@@ -592,7 +592,7 @@ describe('save sequence', () => {
     });
 });
 
-// Flaps without the Servo Wizard's roles (10.12.2026): a hint in the Camber category instead of nothing
+// Flaps without the Servo Wizard's roles: a hint in the Camber category instead of nothing
 describe('the flaps hint', () => {
     // INPUT_FEATURE_FLAPS = 14, inav maintenance-10.x src/main/flight/servos.h:41 (fed while FLAPERON is on, servos.c:692)
     const FLAPS = 14;
@@ -639,8 +639,11 @@ describe('the flaps hint', () => {
         assert.match(messages.auxiliaryGliderFlapsHint.message, /Servo Wizard/);
         // the servo rules are only read, and dropped when overtaken or when roles came meanwhile
         const load = new RegExp(fn('loadGliderFlaps'), 'm').exec(tab)[0];
-        assert.match(load, /mspHelper\.loadServoMixRules\(/);
+        assert.match(load, /readServoMixRules\(/);
         assert.doesNotMatch(load, /send|save|write/i);
+        const read = new RegExp(fn('readServoMixRules'), 'm').exec(tab)[0];
+        assert.match(read, /mspHelper\.loadServoMixRules\(/);
+        assert.doesNotMatch(read, /send|save|write/i);
         assert.match(load, /if \(!glider\.shown \|\| seq !== glider\.flapsSeq \|\| glider\.roles\) \{/);
     });
 });

@@ -1,31 +1,28 @@
 'use strict';
 
-// Places the pilot moved on the avatar of the Modes & Radio Wizard, so it matches his real radio ("Edit Physical Switch
+// Places the pilot moved on the avatar of the Modes & Radio Wizard, so it matches the real radio ("Edit Physical Switch
 // Positions" between the front and the shoulder drawing; js/radioAvatar.js buildAvatarModel() draws them). Pure: no
-// DOM; the tab (tabs/auxiliary.js) keeps the store and the mode, js/radioWizardAvatarDrag.js the pointer.
+// DOM; the tab (tabs/auxiliary.js) keeps the store and the mode, js/radioWizardPointerDrag.js the pointer.
 //
-// Henrik 10.12.2026: no "Lock position" in the dialogs; one button switches a mode on in which every movable switch,
-// button, knob and slider is dragged (and a click opens no dialog), a second click ends it. A drawing shows a real radio,
-// so its places are fixed: the button is there only for a radio of the pilot's own and for a row's generated template
-// with elements the drawing has no place for (positionEditKind()).
+// One button switches a mode on in which every movable switch, button, knob and slider is dragged (and a click opens
+// no dialog), a second click ends it. A drawing shows a real radio, so its places are fixed: the button is there only
+// for a radio of the pilot's own and for a row's generated template with elements the drawing has no place for
+// (positionEditKind()).
 //
 // Store (AVATAR_POSITIONS_STORE_KEY): { [templateId]: { [element]: { face, x, y } } }
 //   face, x, y  the pilot's place, 'front' or 'top' (shoulder), x / y 0..1 on that face as templates.js layout (x of the
 //               housing's width, y of the front's height or the shoulder's depth); missing = the template's place.
-//               A deviation from the template: Reset Positions removes it.
-//   A "locked" key of the store of round 11 (the former checkbox) is read over; an entry with nothing but it goes.
+//               A deviation from the template: Reset Positions removes it. Other keys are read over.
 // Only the elements of a row's generated template that stand in the rows (js/radioSetup/rowTemplates.js rowPlaced) are
-// read from it (movablePositions()). Entries of a built-in template or of an element a drawing places, made before
-// 10.12.2026, stay in the store but are read over. The places of a radio of the pilot's own are its elements' own
-// (js/radioSetup/customRadios.js moveRadioElement(), also from its editor).
+// read from it (movablePositions()); entries of other elements are read over. The places of a radio of the pilot's own
+// are its elements' own (js/radioSetup/customRadios.js moveRadioElement(), also from its editor).
 
 import { avatarGeometry } from './radioAvatarSvg.js';
+import { isObject, clamp01 } from './radioSetup/util.js';
 
 export const AVATAR_POSITIONS_STORE_KEY = 'radioWizardAvatarPositions';
 const FACES = Object.freeze(['front', 'top']);
 
-const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 
 function normalizeEntry(raw) {
@@ -55,13 +52,6 @@ export function positionsOf(store, templateId) {
     return (store && templateId && isObject(store[templateId])) ? store[templateId] : {};
 }
 
-function withEntry(store, templateId, name, entry) {
-    const elements = { ...positionsOf(store, templateId) };
-    if (entry) elements[name] = entry;
-    else delete elements[name];
-    return withTemplatePositions(store, templateId, elements);
-}
-
 // The store with these places for the template ({} = none: the template's own again); others stay.
 export function withTemplatePositions(store, templateId, elements) {
     const kept = normalizeAvatarPositions({ [templateId]: elements })[templateId];
@@ -74,17 +64,7 @@ export function withTemplatePositions(store, templateId, elements) {
 // The store with the element at that place (0..1 on the face); an invalid place leaves it as it is.
 export function setElementPlace(store, templateId, name, place) {
     const entry = normalizeEntry(place);
-    return entry ? withEntry(store, templateId, name, entry) : store;
-}
-
-// The template's place for one element again.
-export function resetElementPosition(store, templateId, name) {
-    return withEntry(store, templateId, name, null);
-}
-
-// "Reset Positions": every element of the transmitter's template on the template's place again.
-export function resetTemplatePositions(store, templateId) {
-    return withTemplatePositions(store, templateId, {});
+    return entry ? withTemplatePositions(store, templateId, { ...positionsOf(store, templateId), [name]: entry }) : store;
 }
 
 // ---- what may be moved -------------------------------------------------------------------------------

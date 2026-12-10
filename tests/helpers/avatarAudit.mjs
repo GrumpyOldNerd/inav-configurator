@@ -1,8 +1,7 @@
 /**
  * Checks of a transmitter avatar, independent of the code that draws it: auditDrawing() reads the
  * data file of js/radioSetup/drawings, auditSvg() reads nothing but the finished markup. Both return
- * a list of findings in plain words, empty = fine. Used by tests/radio-avatar-drawings.test.mjs and
- * by the render tool of the field notes (tools/avatar_render.mjs, not in this repository).
+ * a list of findings in plain words, empty = fine. Used by tests/radio-avatar-drawings.test.mjs.
  */
 
 // ---- data --------------------------------------------------------------------------------------
@@ -177,7 +176,7 @@ export function auditDrawing(row, drawing) {
         if (!onlyKeys(c, 'control', name)) return;
         labels.push(c.label || name);
         if (c.label !== undefined && !/^[A-Z0-9]{1,5}$/.test(c.label)) bad(`${name}: label "${c.label}" is no element name`);
-        if (!['photo', 'manual', 'owner', 'unknown'].includes(c.basis)) bad(`${name}: basis photo, manual, owner or unknown`);
+        if (!['photo', 'manual', 'checked', 'unknown'].includes(c.basis)) bad(`${name}: basis photo, manual, checked or unknown`);
         if (c.basis === 'unknown') {
             if (c.face !== undefined || c.x !== undefined || c.y !== undefined || c.points !== undefined) bad(`${name}: unknown, but has a place`);
             return;

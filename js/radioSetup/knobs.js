@@ -26,7 +26,7 @@
 //   gx12   P1 :683-689, P2 :690-696, SL1 = S1 :697-703, SL2 = S2 :704-710; inputs in
 //          src/targets/taranis/hal.h:1746-1749
 //   pocket P1 = S1 :1200-1206; input in src/targets/taranis/hal.h:1807, no POT2 :1808-1810
-// EdgeTX v2.12.6 (field notes radio-setup/SENDER_FAKTEN_BETA.md), util/hw_defs/pot_config.py and legacy_names.py:
+// EdgeTX v2.12.6, radio/util/hw_defs/pot_config.py and legacy_names.py:
 //   tx16smk3 P1 = S1, P2 = S2, SL1 = LS, SL2 = RS (pot_config :207-214, legacy :93-150)
 //   tx15, t15, t15pro, t15h7 P1 = S1, P2 = S2 (pot_config :147-150, 174-185, legacy :160-, 238-)
 //   boxer    P1 = S1, P2 = S2, P3 = 6P (labels; older file names POT1, POT2, 6POS; pot_config :4-8, legacy :654-).

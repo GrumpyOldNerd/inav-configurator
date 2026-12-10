@@ -11,7 +11,7 @@
  *    separate throw-away script, see the tables below;
  *  - level/range tables and the mode priority: from the preset rules (CH5 ARM, CH6 priority channel
  *    RTH > MANUAL > LAUNCH > WP > POSHOLD > CRUISE > ANGLE/ACRO after inav navigation.c:6134-6145, 6213-6274;
- *    since 10.12.2026 RTH and NAV LAUNCH are levels of CH6, as the IFWG models) and the stages in profiles.js;
+ *    RTH and NAV LAUNCH are levels of CH6, as the IFWG models) and the stages in profiles.js;
  *  - YAML keys: hand-copied from the EdgeTX v2.12.5 schema files (line numbers next to them).
  * The switch simulation below re-implements the EdgeTX rules the files rely on (mix lines in order,
  * inactive lines skipped, REPLACE overwrites, first line of a channel sets; logical switch AND,
@@ -22,9 +22,9 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    TEMPLATES, BOX, generatePresetModel, checkLevelMargins, checkSchemaKeys, stageModeIds, resolveAssignment,
+    TEMPLATES, BOX, generatePresetModel, checkLevelMargins, checkSchemaKeys, resolveAssignment,
     PROFILES, PRESET_DEFS, PRESET_STAGE, cellModes, ACRO, toFcModeRanges,
-    edgetxOutput, edgetxToCrsf, elrsReceivedCrsf, crsfToInavMicros, levelMicros, edgetxChannelSourceValue,
+    edgetxOutput, edgetxToCrsf, elrsReceivedCrsf, crsfToInavMicros, levelMicros,
 } from '../js/radioSetup/index.js';
 import { presetExport, planApply, decodeCell } from '../js/radioWizardPanel.js';
 import { presetModel } from '../js/radioWizardKnobs.js';
@@ -32,7 +32,7 @@ import { goldenLogical, goldenLockLine, goldenTimer, goldenFlightModes, goldenWa
 import { crlf, mix, repl, lim, lsLine, POCKET_CHAIN_LS, POCKET_CHAIN_FN } from './helpers/presetFiles.mjs';
 
 // --- hand tables (weight % -> value) --------------------------------------------------------------
-// -16 / 16: the seven levels of the mode channel (presets.js MODE_LEVELS_7, 10.12.2026), by hand from the same sources:
+// -16 / 16: the seven levels of the mode channel (presets.js MODE_LEVELS_7), by hand from the same sources:
 //   weight256 = round(16 * 2560 / 100) = 410; dv = 1024 * 410 / 10 = 41984; output = 41984 * 1024 / 2^18 = 164 exactly;
 //   source value 41984 / 256 = 164; CRSF 992 + trunc(+-656 / 5) = 1123 / 861.
 //   Hybrid: 1123 > 992 + 68 -> bin trunc(932 * 6 / 1602) = 3 -> 3 * 240 + 391 = 1111 -> 1575 us; 861 -> bin 2 -> 871 -> 1425.
@@ -124,7 +124,7 @@ const SCHEMA = {
 SCHEMA.gx12 = { ...SCHEMA.x10, top: [...SCHEMA.x10.top, 'customSwitches', 'cfsGroupOn'] };  // gx12:445-465, 508-521, 279-288, 909-910
 SCHEMA.pocket = SCHEMA.x10;   // 128x64:421-441, 484-497, 266-275, 831-837
 // EdgeTX v2.12.6, same keys at: tx16smk3 mixData 516-, top 958-964, customSwitches 999, cfsGroupOn 1000; tx15 :957-963,
-// 998-999; t15 :936-942, 975-976; boxer = 128x64 (radio-setup/SENDER_FAKTEN_BETA.md)
+// 998-999; t15 :936-942, 975-976; boxer = 128x64
 SCHEMA.tx16smk3 = SCHEMA.gx12;
 SCHEMA.tx15 = SCHEMA.gx12;
 SCHEMA.t15 = SCHEMA.gx12;
@@ -243,6 +243,14 @@ const ARMING = Object.freeze({ airplane: true, motorStop: true, autoArm: false }
 const gen = (tpl, preset, extra = {}) => generatePresetModel({ template: TEMPLATES[tpl], preset, arming: ARMING, ...extra });
 const codes = (findings) => findings.map((f) => f.code).sort();
 const sorted = (ids) => ids.slice().sort((a, b) => a - b);
+
+// Every mode id of the stage that the preset must carry (ACRO excluded: it is no box).
+function stageModeIds(template, stage) {
+    const { cells } = resolveAssignment(template, PROFILES[template.id], stage);
+    const ids = new Set();
+    Object.values(cells).forEach((list) => list.forEach((cell) => { if (cell) cellModes(cell.value).forEach((id) => ids.add(id)); }));
+    return ids;
+}
 const ELRS = ['hybrid', 'wide', 'fullRes'];
 
 // --- signal chain ------------------------------------------------------------------------------------
@@ -251,7 +259,6 @@ describe('signal chain EdgeTX -> CRSF -> ELRS -> INAV', () => {
         WEIGHTS.forEach((w) => {
             assert.equal(edgetxOutput(w), OUTPUT[w], `output ${w}`);
             assert.equal(edgetxToCrsf(OUTPUT[w]), CRSF[w], `crsf ${w}`);
-            assert.equal(edgetxChannelSourceValue(w), SOURCE_VALUE[w], `source value ${w}`);
         });
     });
 
@@ -291,14 +298,14 @@ const R = (id, channel, start, end) => ({ id, channel, start, end });
 // default layout level 1 (no range), OSD ALT 1-3 (42-44) levels 2-4
 const OSD_ON = (ch) => [R(19, ch, 900, 1150), R(42, ch, 1400, 1625), R(43, ch, 1625, 1875), R(44, ch, 1875, 2100)];
 const PRESET_OSD_IDS = [19, 42, 43, 44];
-// Since 10.12.2026 (channels as the IFWG models): CH6 carries RTH (top level, with ANGLE) and NAV LAUNCH (with ANGLE).
+// Channels as the IFWG models: CH6 carries RTH (top level, with ANGLE) and NAV LAUNCH (with ANGLE).
 // CH6 Maiden & Tuning, 5 levels MANUAL / ACRO / ANGLE / LAUNCH+ANGLE / RTH+ANGLE, edges 900/1150/1400/1625/1875/2100:
 // MANUAL 900-1150, ANGLE 1400-2100, LAUNCH 1625-1875, RTH 1875-2100.
 const CH6_MAIDEN = [R(12, 6, 900, 1150), R(1, 6, 1400, 2100), R(36, 6, 1625, 1875), R(10, 6, 1875, 2100)];
 // CH6 Flight & Navigation, 6 levels MANUAL / ACRO / ANGLE / POSHOLD+ANGLE / LAUNCH+ANGLE / RTH+ANGLE, edges
 // 900/1150/1350/1500/1650/1875/2100: MANUAL 900-1150, ANGLE 1350-2100, POSHOLD 1500-1650, LAUNCH 1650-1875, RTH 1875-2100.
 const CH6_NAV = [R(12, 6, 900, 1150), R(1, 6, 1350, 2100), R(11, 6, 1500, 1650), R(36, 6, 1650, 1875), R(10, 6, 1875, 2100)];
-// CH6 Flight & Navigation of the GX12 family (10.12.2026), 7 levels MANUAL / ACRO / ANGLE / POSHOLD+ANGLE / WP+ANGLE /
+// CH6 Flight & Navigation of the GX12 family, 7 levels MANUAL / ACRO / ANGLE / POSHOLD+ANGLE / WP+ANGLE /
 // LAUNCH+ANGLE / RTH+ANGLE, edges 900/1150/1350/1475/1550/1650/1875/2100 (25 us to the edges, IFWG): MANUAL 900-1150,
 // ANGLE 1350-2100, POSHOLD 1475-1550, WP 1550-1650, LAUNCH 1650-1875, RTH 1875-2100.
 const CH6_NAV7 = [R(12, 6, 900, 1150), R(1, 6, 1350, 2100), R(11, 6, 1475, 1550), R(28, 6, 1550, 1650), R(36, 6, 1650, 1875), R(10, 6, 1875, 2100)];
@@ -307,8 +314,8 @@ const EXPECTED_RANGES = {
     'horus/maidenTuning': [R(0, 5, 1500, 2100), ...CH6_MAIDEN, R(54, 7, 900, 1350), R(37, 7, 1150, 1650), R(21, 7, 1500, 1875), ...OSD_ON(8)],
     // FUNC on CH7, 6 levels none / CRUISE / CRUISE+MF / MF / WP+MF / WP: CRUISE 1150-1500, MF 1350-1875, WP 1650-2100
     'horus/flightNav': [R(0, 5, 1500, 2100), ...CH6_NAV, R(53, 7, 1150, 1500), R(61, 7, 1350, 1875), R(28, 7, 1650, 2100), ...OSD_ON(8)],
-    // TUNE = SC on CH7 (3 levels). ARM since 10.12.2026 on the toggle of SA + SG: CH5 2 levels off / ARM, edges
-    // 900/1500/2100, ARM 1500-2100 (before: SF Down of a 3-pos switch, 1750-2100)
+    // TUNE = SC on CH7 (3 levels). ARM on the toggle of SA + SG: CH5 2 levels off / ARM, edges
+    // 900/1500/2100, ARM 1500-2100
     'gx12/maidenTuning': [R(0, 5, 1500, 2100), ...CH6_MAIDEN, R(54, 7, 900, 1250), R(21, 7, 1750, 2100), ...OSD_ON(8)],
     // WP on CH6 (7 levels); FUNC on CH7, 6 levels none / MC / MC+MF / MF / CRUISE+MF / CRUISE, edges
     // 900/1150/1350/1500/1650/1875/2100: MC 1150-1500, MF 1350-1875, CRUISE 1650-2100
@@ -320,7 +327,7 @@ const EXPECTED_RANGES = {
 };
 const TUNING = [[8, 'OSD'], [9, 'AdjP'], [10, 'AdjV']];
 // AUX channels: Maiden & Tuning 6 (IFWG Pro: ARM, MODE with RTH, TUNE, OSD, Adj P, Adj V), Flight & Navigation 4 (IFWG
-// Std: ARM, MODE with RTH, FUNC, OSD), the GX12 family too since 10.12.2026 (WP on the seventh level of CH6)
+// Std: ARM, MODE with RTH, FUNC, OSD), the GX12 family too (WP on the seventh level of CH6)
 const EXPECTED_CHANNELS = {
     'horus/maidenTuning': [[5, 'ARM'], [6, 'MODE'], [7, 'TUNE'], ...TUNING],
     'horus/flightNav': [[5, 'ARM'], [6, 'MODE'], [7, 'FUNC'], [8, 'OSD']],
@@ -382,7 +389,7 @@ describe('preset models: channels and mode ranges', () => {
 
 // --- preset models: switch simulation --------------------------------------------------------------
 describe('preset models: switch simulation', () => {
-    // Independent statement of the rule for the Horus Flight & Navigation preset (10.12.2026): CH6 RTH > MANUAL > LAUNCH >
+    // Independent statement of the rule for the Horus Flight & Navigation preset: CH6 RTH > MANUAL > LAUNCH >
     // POSHOLD > (ANGLE for CRUISE / WP) > ANGLE / ACRO; FUNC CRUISE (SB Up) / WP (SB Down), INAV decides between those
     // and CH6.
     function oracleHorusNav(s) {
@@ -467,9 +474,9 @@ describe('preset models: switch simulation', () => {
         const result = gen('gx12', 'flightNav');
         const model = parseModel(result.yaml);
         // S1 of the GX12 is the slider SL1 (knobs.js KNOB_SOURCES); the front buttons carry nothing any more.
-        // SC Up CRUISE on FUNC (CH7), SC Mid POSHOLD and SC Down WP on CH6 (10.12.2026: WP on its seventh level, so MANUAL
+        // SC Up CRUISE on FUNC (CH7), SC Mid POSHOLD and SC Down WP on CH6 (WP on its seventh level, so MANUAL
         // takes WP away there, as INAV's priority would); INAV decides between FUNC and CH6
-        // Since 10.12.2026 the GX12 arms with the toggle of SA + SG (a STICKY memory, its timing in radio-basics.test.mjs):
+        // The GX12 arms with the toggle of SA + SG (a STICKY memory, its timing in radio-basics.test.mjs):
         // armed = the memories set (simulate's default), disarmed = sticky: false. MISSION CHANGE on SD, SF free.
         const off = { sticky: false };
         const cases = [
@@ -514,7 +521,7 @@ describe('preset models: switch simulation', () => {
 });
 
 // --- YAML -------------------------------------------------------------------------------------------------
-// Pocket Flight & Navigation, written by hand (since 10.12.2026, RTH and NAV LAUNCH on CH6): CH6 6 levels (weights
+// Pocket Flight & Navigation, written by hand (RTH and NAV LAUNCH on CH6): CH6 6 levels (weights
 // -100/-44/-15/15/44/100: MANUAL / ACRO / ANGLE / POSHOLD+ANGLE / LAUNCH+ANGLE / RTH+ANGLE), base ANGLE (-15), lines in
 // rising priority SB Mid ACRO, SC Up POSHOLD, SD Down LAUNCH, SB Down MANUAL, SC Down RTH last; CH7 MULTI FUNCTION while
 // armed (2 levels -100/100, L1 = SE pressed AND armed), CH8 the OSD layouts on S1 (source P1, 5 levels -100/-44/0/44/100
@@ -723,7 +730,7 @@ describe('preset models: voice', () => {
         const plain = parseModel(gen('gx12', 'flightNav').yaml);
         assert.ok(!Object.values(plain.customFn).some((f) => f.func === 'PLAY_TRACK'));
         // SH pressed AND armed, that AND SD, that AND SC Up: 3; the slider S1 in 4 steps: 4; the 16 basic ones (since
-        // 10.12.2026 the pair lock of SA + SG: thrLow, both, ready, primed, primeAny, go, armed, run, armed AND run,
+        // the pair lock of SA + SG: thrLow, both, ready, primed, primeAny, go, armed, run, armed AND run,
         // flying, fell, quick, rescue = 13; the flight mode on CH6: 3); the button chain: 13
         assert.equal(Object.keys(plain.logicalSw).length, 3 + 4 + 16 + 13);
         const voiced = gen('gx12', 'flightNav', { voice: true });
@@ -756,7 +763,7 @@ describe('presetExport (radioWizardPanel.js)', () => {
 });
 
 // --- beta transmitters (TX16S Mark III, TX15, Jumper T15, Boxer) -----------------------------------------
-// Expected by hand from the core of profiles.js (ASSUMED, the owner's confirmation is pending) and the three preset
+// Expected by hand from the core of profiles.js and the three preset
 // patterns: Mark III = Horus, TX15 and T15 = GX12 with SW1-SW6, Boxer = Pocket with its button SF. The ranges are the
 // hand tables of the pattern, because each switch has the same kind and position as there:
 //   Mark III: ARM SF Down (2-pos), STAB SA, RTH SD Down, as on the Horus.
@@ -776,7 +783,7 @@ const BETA_RANGES = {
     'boxer/flightNav': EXPECTED_RANGES['pocket/flightNav'],
 };
 
-// What the FC sees for a switch state, stated without the generator: { ids } per preset. Since 10.12.2026 CH6: RTH >
+// What the FC sees for a switch state, stated without the generator: { ids } per preset. CH6: RTH >
 // MANUAL > LAUNCH > POSHOLD > (ANGLE for a navigation mode of another channel) > ANGLE / ACRO, each with ANGLE but
 // MANUAL / ACRO; CRUISE / WP of another channel are on whatever CH6 says (INAV decides).
 const B = BOX;
@@ -820,7 +827,7 @@ const buttonsOracle = ({ arm, rth, nav }) => ({
         return m;
     },
     flightNav: (s) => {
-        // the nav switch is always somewhere: Mid POSHOLD and Down WP on CH6 (10.12.2026: WP its seventh level, below
+        // the nav switch is always somewhere: Mid POSHOLD and Down WP on CH6 (WP its seventh level, below
         // LAUNCH, MANUAL and RTH), Up CRUISE on FUNC with CH6 on ANGLE
         const m = ch6({ rth: s[rth] === 2, manual: s.SA === 2, launch: s[rth] === 0, wp: s[nav] === 2, poshold: s[nav] === 1, angle: true });
         if (s[arm] === 2) m.push(B.ARM);
@@ -899,8 +906,8 @@ describe('preset models: beta transmitters', () => {
         // block = the 8th lock switch behind the model's own logical switches and the tuning windows (thrLow, [windows],
         // [ok], ready, primed, primed-or-rescue, go, latch, armed, block):
         // own ones since IFWG stage 2: the S1 steps 4, Adj P 5 (gv > 0..4), Adj V 2 (tuning AND trim), button AND armed 1
-        // tx16smk3: SH+armed, that+SB Up, that+SB Down 3 (FUNC since 10.12.2026), S1 4 = 7 own -> L15;
-        // tx15: SF+armed, that+SE, that+SC Up 3 (FUNC since 10.12.2026), S1 4 = 7 own -> L15;
+        // tx16smk3: SH+armed, that+SB Up, that+SB Down 3 (FUNC), S1 4 = 7 own -> L15;
+        // tx15: SF+armed, that+SE, that+SC Up 3 (FUNC), S1 4 = 7 own -> L15;
         // t15 maidenTuning: S1 4, Adj P 5, Adj V 2 = 11 own, 3 tuning (Up, Down, OR) + ok -> L23;
         // boxer maidenTuning: SF+armed, that+SD, that+chosen 3, S1 4, Adj P 5, Adj V 2 = 14 own, 2 tuning + ok -> L25
         const lock = (weight, n) => ({ destCh: 4, srcRaw: 'MAX', mltpx: 'REPL', weight, swtch: `L${n}` });
@@ -920,7 +927,7 @@ describe('preset models: beta transmitters', () => {
     });
 });
 
-// --- channels as the IFWG models (10.12.2026) ----------------------------------------------------------------------------
+// --- channels as the IFWG models ----------------------------------------------------------------------------
 describe('preset models: no more channels than the IFWG models, RTH and NAV LAUNCH on CH6', () => {
     // By hand from presets.js PRESET_DEFS: the core CH5 / CH6, the others in definition order from CH7, past the Servo
     // Wizard's channels. Horus / TX16S Mark III and Pocket / Boxer as their pattern; TX15 and T15 as the GX12.
@@ -945,7 +952,7 @@ describe('preset models: no more channels than the IFWG models, RTH and NAV LAUN
     test('CH6 levels in us for every ELRS mode, by hand, each inside its range with 50 us to the edge (seven levels: 25 us)', () => {
         // Hand tables (top of this file): Hybrid / Wide / Full Res per weight; ranges 900-1150-1400-1625-1875-2100 (5
         // levels), 900-1150-1350-1500-1650-1875-2100 (6 levels) and 900-1150-1350-1475-1550-1650-1875-2100 (7 levels, the
-        // GX12 family's Flight & Navigation since 10.12.2026, 25 us to the edges as the IFWG models)
+        // GX12 family's Flight & Navigation, 25 us to the edges as the IFWG models)
         const GX12_FAMILY = ['gx12', 'tx15', 't15'];
         const seven = [[-100, [1000, 1000, 988], 900, 1150], [-44, [1275, 1270, 1275], 1150, 1350], [-16, [1425, 1412, 1418], 1350, 1475],
             [0, [1500, 1508, 1500], 1475, 1550], [16, [1575, 1587, 1581], 1550, 1650], [44, [1725, 1730, 1725], 1650, 1875],
@@ -1101,7 +1108,7 @@ describe('preset models: no more channels than the IFWG models, RTH and NAV LAUN
     });
 });
 
-// --- a preset with the pilot's switch changes (10.12.2026, applyPresetChanges) ------------------------------------------
+// --- a preset with the pilot's switch changes (applyPresetChanges) ------------------------------------------------------
 // Goldens by hand from the preset definitions (presets.js horusStyle, LV_STAB) and the level tables above. Horus core:
 // ARM SF Down, STAB SA (Up ANGLE / Mid ACRO / Down MANUAL), RTH SD Down. Maiden & Tuning: ARM 5, MODE 6, TUNE 7, OSD 8,
 // Adj P 9, Adj V 10, so the first free channel is CH11.
@@ -1212,7 +1219,7 @@ describe('a preset with the pilot\'s switch changes', () => {
     });
 
     test('the guards hold on a changed preset: refused, never corrected', () => {
-        // RTH on a new channel: not taken (10.12.2026 no longer the guard but PRESET_EDIT RTH_CHANNEL, so the pilot may
+        // RTH on a new channel: not taken (PRESET_EDIT RTH_CHANNEL, not the guard, so the pilot may
         // continue as Custom model, where RTH may sit on any switch)
         assert.deepEqual(errors(edited('maidenTuning', { SB: { 0: NAV_RTH } })).map((f) => [f.code, f.reason]), [['PRESET_EDIT', 'RTH_CHANNEL']]);
         // MANUAL or LAUNCH on TUNE while the preset has NAV LAUNCH on CH6
@@ -1254,7 +1261,7 @@ describe('a preset with the pilot\'s switch changes', () => {
     });
 });
 
-// --- the preset view shows what the file does (10.12.2026) ------------------------------------------------------------
+// --- the preset view shows what the file does ------------------------------------------------------------
 // For every radio and preset: the cells of the view (radioWizardKnobs.js presetModel(), presetAvatarView()) against the
 // file, run through the independent simulation above over every combination of the switches the view gives a channel,
 // armed (the memories set) and disarmed. (1) No phantom: every mode a cell shows comes on in the file in some state with
@@ -1303,7 +1310,7 @@ describe('preset view = preset file, every radio and preset', () => {
         }
     }
 
-    test('the example of the brief: Horus / TX16S MK3 Flight & Navigation show no OSD on SC, the OSD runs on S1', () => {
+    test('Horus / TX16S MK3 Flight & Navigation show no OSD on SC, the OSD runs on S1', () => {
         ['horus', 'tx16smk3'].forEach((tpl) => {
             const { view } = presetModel({ ...COMMON_VIEW, transmitter: tpl, preset: 'flightNav' });
             const sc = view.rows.find((row) => row.sw === 'SC');

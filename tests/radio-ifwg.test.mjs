@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * IFWG stage 2 of the presets (9.12.2026): the button chain with the INAV stick commands, the in-flight tuning and the
+ * IFWG stage 2 of the presets: the button chain with the INAV stick commands, the in-flight tuning and the
  * OSD layouts on S1, run in the time replica of tests/helpers/basics.mjs (written from EdgeTX v2.12.6, not from the
- * generator). Expected values by hand: hold windows from the brief, channel values from the level weights
+ * generator). Expected values by hand: hold windows of the button chain (presets.js PRESET_BUTTONS), channel values from the level weights
  * (-100 / -44 / -15 / 15 / 44 / 100 % of 1024), stick commands from INAV's stick table.
  *
  * Safety first: no stick command ever while armed, with the ARM switch on, with the throttle not down, in the re-arm
@@ -11,7 +11,7 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { TEMPLATES, PROFILES, PRESET_BUTTONS, generatePresetModel, armingOf, chainCommandsAllowed } from '../js/radioSetup/index.js';
+import { TEMPLATES, generatePresetModel, armingOf, chainCommandsAllowed } from '../js/radioSetup/index.js';
 import { presetModel } from '../js/radioWizardKnobs.js';
 import { simulate } from './helpers/basics.mjs';
 
@@ -24,7 +24,7 @@ const PRESETS = ['maidenTuning', 'flightNav'];
 const BUTTON = { horus: 'SH', gx12: 'SH', pocket: 'SE', tx16smk3: 'SH', tx15: 'SF', t15: 'SF', boxer: 'SF' };
 const S1 = { horus: 'P1', gx12: 'SL1', pocket: 'P1', tx16smk3: 'P1', tx15: 'P1', t15: 'P1', boxer: 'P1' };
 // [switch, off, on]: horus SF 2-pos, Pocket SA 2-pos, TX15 SB Down, T15 SC Down, Boxer SA 2-pos. The GX12 presets arm
-// with the push buttons SA + SG pressed together (since 10.12.2026, ARM_PAIR): armOn() holds both, the state is a toggle.
+// with the push buttons SA + SG pressed together (ARM_PAIR): armOn() holds both, the state is a toggle.
 const ARM_PAIR = { gx12: ['SA', 'SG'] };
 const ARM_SWITCH = {
     horus: ['SF', 'up', 'down'], gx12: ['SA', 'up', 'down'], pocket: ['SA', 'up', 'down'], tx16smk3: ['SF', 'up', 'down'],
@@ -281,7 +281,7 @@ describe('mutation probes: each safety condition of the chain is load-bearing', 
 
 describe('MULTI FUNCTION only while armed', () => {
     // FUNC channel and the value of its MULTI FUNCTION level, by hand from the level weights: horus / tx16smk3 level 4 of
-    // 6 (MF alone, SB at Mid: 15 % of 1024), the GX12 family since 10.12.2026 the same on CH7 (level 4 of 6, MF alone with
+    // 6 (MF alone, SB at Mid: 15 % of 1024), the GX12 family the same on CH7 (level 4 of 6, MF alone with
     // the navigation switch not Up), Pocket / Boxer level 2 of 2 (100 %)
     const FUNC = {
         'horus flightNav': [7, 153.6], 'gx12 flightNav': [7, 153.6], 'pocket flightNav': [7, 1024], 'tx16smk3 flightNav': [7, 153.6],

@@ -42,11 +42,6 @@ function positionInEdges(edges, us) {
     return null;
 }
 
-// Position of a switch element (template inventory) for an output value in microseconds.
-export function switchPosition(element, us) {
-    return isSwitch(element) ? positionInEdges(positionEdges(element), us) : null;
-}
-
 // ---- places ------------------------------------------------------------------------------------
 
 const FUNCTION_BUTTON = /^SW(\d+)$/;
@@ -199,7 +194,7 @@ function avatarBase(drawing, elements) {
 // template: the template itself instead of TEMPLATES[view.transmitter] (a radio of the pilot's own that is still
 // being made and not registered, js/radioWizardRadio.js).
 // positions: what the pilot moved on this transmitter, { [element]: { face, x, y } } (js/radioAvatarPositions.js
-// positionsOf()). Every element gets (Henrik 10.12.2026: a drawing shows a real radio, its places are fixed)
+// positionsOf()). Every element gets (a drawing shows a real radio, its places are fixed)
 //   movable    true: its place may be moved in the wizard. Never on a built-in template (stored places of it are read
 //              over, the drawing is the radio); on a row's generated one (rowTemplates.js) only an element the drawing
 //              has no place for (it stands in the rows, or the row has no drawing); on a radio of the pilot's own every

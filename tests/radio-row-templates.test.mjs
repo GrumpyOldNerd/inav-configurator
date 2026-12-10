@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 import {
     TEMPLATES, PROFILES, RADIOS, BOX, radioTemplateId, radioModelBoard, radioById, normalizeKnobs, generatePresetModel, boardSchema,
     registerRowTemplates, unregisterRowTemplates, rowTemplateProblems, templateWithoutPresets, rowPlace, registerCustomRadios,
-    normalizeCustomRadios, customRadioStoreValue, moveRadioElement,
+    normalizeCustomRadios, moveRadioElement,
 } from '../js/radioSetup/index.js';
 import { TEMPLATE_RADIO_BOARDS, compareRadioWithTemplate, parseRadioYaml } from '../js/radioSetup/radioSd.js';
 import { assignmentModel } from '../js/radioWizardKnobs.js';
@@ -34,14 +34,15 @@ import { applyLoaded } from '../js/radioWizardEdit.js';
 import { buildAvatarModel, avatarElement } from '../js/radioAvatar.js';
 import { avatarGeometry, renderAvatarSvg } from '../js/radioAvatarSvg.js';
 import {
-    normalizeAvatarPositions, positionsOf, setElementPlace, resetElementPosition, resetTemplatePositions, withTemplatePositions, dragPlace, draggable,
+    normalizeAvatarPositions, positionsOf, setElementPlace, withTemplatePositions, dragPlace, draggable,
     positionEditActive, togglePositionEdit, positionEditKind, movablePositions, withMovablePositions,
 } from '../js/radioAvatarPositions.js';
 import {
-    newDraft, addElement, moveElement, updateElement, setRadioName, planRadioSave, saveRadio, draftOf, draftUnsaved, normalizeEdit,
+    newDraft, addElement, moveElement, setRadioName, planRadioSave, saveRadio, draftOf, draftUnsaved,
 } from '../js/radioWizardRadio.js';
 import { radioDrawing } from '../js/radioSetup/drawings/index.js';
 import { modelFileData, serializeModelFile, parseModelFile } from '../js/radioWizardFile.js';
+import { tab as tabSource, tabSource as tabFunction, evaluate as evaluateParts } from './helpers/tabSource.mjs';
 
 const CRLF = '\r\n';
 const FC_INPUT = { servoChannels: [], conditionChannels: [], triggerChannels: [], reservedChannels: [], linkChannels: 12 };
@@ -70,7 +71,7 @@ before(() => { registerRowTemplates(); });
 after(() => { unregisterRowTemplates(); });
 
 describe('templates made for the rows without one', () => {
-    test('every row without a template of its own gets one, the T-Pro too (no RTH switch: a warning since 10.12.2026)', () => {
+    test('every row without a template of its own gets one, the T-Pro too (no RTH switch: a warning)', () => {
         const own = RADIOS.filter((r) => r.template).map((r) => r.id);
         assert.deepEqual(own, ['horus', 't15', 't15pro', 't15h7', 'boxer', 'gx12', 'pocket', 'tx15', 'tx16s', 'tx16smk3']);
         RADIOS.filter((r) => !r.template).forEach((r) => {
@@ -126,7 +127,7 @@ describe('templates made for the rows without one', () => {
         assert.ok(close(si.place.x, 42.8) && close(si.place.y, 0.22 * 105.2), JSON.stringify(si.place));
         const ext1 = avatarElement(m, 'EXT1');
         assert.ok(close(ext1.place.x, 57.2) && close(ext1.place.y, 0.36 * 105.2), JSON.stringify(ext1.place));
-        // placed by the drawing: there and fixed (a real radio, Henrik 10.12.2026); only the elements in the rows move
+        // placed by the drawing: there and fixed (a real radio); only the elements in the rows move
         const sa = avatarElement(m, 'SA');
         assert.deepEqual([sa.place.x, sa.place.y, sa.movable, si.movable, ext1.movable], [15.5, 36.2, false, true, true]);
         assert.deepEqual(m.unplaced, []);
@@ -236,34 +237,31 @@ describe('the Model dropdown and the model on a generated template', () => {
 });
 
 describe('places moved on the avatar', () => {
-    test('the store: nothing, garbage and broken entries left out; a place clamped; templates not registered kept; old locks read over', () => {
+    test('the store: nothing, garbage and broken entries left out; a place clamped; templates not registered kept; other keys read over', () => {
         assert.deepEqual(normalizeAvatarPositions(null), {});
         assert.deepEqual(normalizeAvatarPositions([]), {});
         assert.deepEqual(normalizeAvatarPositions('x'), {});
         assert.deepEqual(normalizeAvatarPositions({
-            horus: { SA: { face: 'top', x: 1.5, y: -2 }, SB: { face: 'side', x: 0.1, y: 0.1 }, SC: { locked: 'no' }, SD: { locked: false }, SE: 7 },
-            t12: [], gone: { SA: { face: 'front', x: 0.2, y: 0.3, locked: true } },
+            horus: { SA: { face: 'top', x: 1.5, y: -2 }, SB: { face: 'side', x: 0.1, y: 0.1 }, SC: { extra: 'no' }, SD: { extra: false }, SE: 7 },
+            t12: [], gone: { SA: { face: 'front', x: 0.2, y: 0.3, extra: true } },
         }), {
-            // round 11 stored "locked" beside the place: the place stays, the lock goes, an entry of nothing but a lock goes
+            // another key beside the place: the place stays, the key goes; an entry of nothing but other keys goes
             horus: { SA: { face: 'top', x: 1, y: 0 } },
             gone: { SA: { face: 'front', x: 0.2, y: 0.3 } },
         });
-        assert.deepEqual(normalizeAvatarPositions({ t12: { SD: { locked: false } } }), {});
+        assert.deepEqual(normalizeAvatarPositions({ t12: { SD: { extra: false } } }), {});
         assert.deepEqual(positionsOf(null, 'horus'), {});
         assert.deepEqual(positionsOf({ horus: { SD: { face: 'front', x: 0, y: 1 } } }, 'horus'), { SD: { face: 'front', x: 0, y: 1 } });
     });
 
-    test('place, reset of one, Reset Positions of all: the other templates stay; an empty template goes', () => {
+    test('place: the other templates stay; a whole set of places for one template', () => {
         let s = setElementPlace({}, 'horus', 'SA', { face: 'front', x: 0.3, y: 0.4 });
         assert.deepEqual(s, { horus: { SA: { face: 'front', x: 0.3, y: 0.4 } } });
-        s = setElementPlace(s, 'horus', 'SB', { face: 'top', x: 0.5, y: 0.6, locked: true });   // a lock is not kept
+        s = setElementPlace(s, 'horus', 'SB', { face: 'top', x: 0.5, y: 0.6, extra: true });   // unknown keys are not kept
         s = setElementPlace(s, 't12', 'SA', { face: 'front', x: 0.1, y: 0.1 });
         assert.deepEqual(s.horus.SB, { face: 'top', x: 0.5, y: 0.6 });
         assert.equal(setElementPlace(s, 'horus', 'SA', { face: 'side', x: 0, y: 0 }), s);   // no face: unchanged
-        assert.deepEqual(resetElementPosition(s, 'horus', 'SA').horus, { SB: { face: 'top', x: 0.5, y: 0.6 } });
-        assert.deepEqual(resetTemplatePositions(s, 'horus'), { t12: { SA: { face: 'front', x: 0.1, y: 0.1 } } });
-        assert.deepEqual(resetTemplatePositions(resetTemplatePositions(s, 'horus'), 't12'), {});
-        assert.deepEqual(resetTemplatePositions(s, 'pocket'), s);
+        assert.deepEqual(withTemplatePositions(s, 'horus', {}), { t12: { SA: { face: 'front', x: 0.1, y: 0.1 } } });   // an empty template goes
         // a whole set of places for one template (a model file), broken entries left out
         assert.deepEqual(withTemplatePositions(s, 'horus', { SC: { face: 'front', x: 2, y: 0.5 }, SD: { face: 'side', x: 0, y: 0 } }),
             { horus: { SC: { face: 'front', x: 1, y: 0.5 } }, t12: { SA: { face: 'front', x: 0.1, y: 0.1 } } });
@@ -312,8 +310,8 @@ describe('places moved on the avatar', () => {
         ['SI', 'SJ', 'EXT1', 'EXT2', 'EXT3', 'EXT4'].forEach((name) => assert.equal(draggable(pl, name), true, name));
         ['SA', 'SH', 'VRA', 'VRD', 'T1', 'nope'].forEach((name) => assert.equal(draggable(pl, name), false, name));
         assert.equal(draggable(buildAvatarModel(bareView('pl18ev')), 'SI'), false);   // outside the mode
-        // an old store entry with a released lock makes nothing draggable outside the mode
-        assert.equal(draggable(buildAvatarModel(bareView('pl18ev'), { positions: { SI: { locked: false } } }), 'SI'), false);
+        // a stored place makes nothing draggable outside the mode
+        assert.equal(draggable(buildAvatarModel(bareView('pl18ev'), { positions: { SI: { face: 'front', x: 0.5, y: 0.5 } } }), 'SI'), false);
 
         // a radio of the pilot's own: every element, in the mode; the positions store is not read for it
         const { radios, id } = mine();
@@ -336,7 +334,7 @@ describe('places moved on the avatar', () => {
         const m = buildAvatarModel(bareView('pl18ev'), { positions });
         const si = avatarElement(m, 'SI');
         assert.deepEqual([si.place.face, si.place.x, si.place.y, si.place.side, si.posMoved], ['top', 50, 16.5, 'right', true]);
-        const back = avatarElement(buildAvatarModel(bareView('pl18ev'), { positions: resetElementPosition({ pl18ev: positions }, 'pl18ev', 'SI').pl18ev }), 'SI');
+        const back = avatarElement(buildAvatarModel(bareView('pl18ev'), { positions: {} }), 'SI');
         assert.ok(back.place.face === 'front' && close(back.place.x, 42.8) && close(back.place.y, 0.22 * 105.2) && !back.posMoved, JSON.stringify(back.place));
         // the shoulder of a radio drawn without one cannot take it: the place in the rows stays
         assert.equal(avatarElement(buildAvatarModel(bareView('pl18ev'), { positions, drawing: { ...radioDrawing('pl18ev'), top: null } }), 'SI').place.face, 'front');
@@ -359,7 +357,7 @@ describe('places moved on the avatar', () => {
     });
 
     test('places of a generated template: only those in the rows apply; Reset and a file replace only those', () => {
-        const SA = { face: 'front', x: 0.3, y: 0.3 };    // a drawn element, from before 10.12.2026
+        const SA = { face: 'front', x: 0.3, y: 0.3 };    // a drawn element
         const SI = { face: 'top', x: 0.5, y: 0.5 };
         const store = { pl18ev: { SA, SI }, horus: { SB: SA } };
         assert.deepEqual(movablePositions(store, TEMPLATES.pl18ev), { SI });
@@ -394,36 +392,25 @@ describe('places moved on the avatar', () => {
     });
 });
 
-describe('moving in the editor of a radio of the pilot\'s own (no lock since 10.12.2026)', () => {
-    test('every element moves; no lock is kept; an old store with locks reads as before and shows no change', () => {
+describe('moving in the editor of a radio of the pilot\'s own', () => {
+    test('every element moves; a saved radio moved is unsaved', () => {
         let d = addElement(newDraft(), { type: '2pos', face: 'front', x: 0.1, y: 0.2 }).draft;
-        assert.equal(Object.hasOwn(d.elements[0], 'locked'), false);
         d = moveElement(d, 'SA', 'front', 0.4, 0.5);
         assert.deepEqual([d.elements[0].x, d.elements[0].y], [0.4, 0.5]);
-        const renamed = updateElement(d, 'SA', { name: 'Arm', locked: true });   // a lock handed in is ignored
-        assert.equal(renamed.ok, true);
-        assert.equal(Object.hasOwn(renamed.draft.elements[0], 'locked'), false);
-
-        // round 11 stores: locked: false on released elements, no key on locked ones; read over either way
-        const old = { formatVersion: 1, id: 'own-a', name: 'Old', core: {}, edgetx: null, elements: [
+        const [radio] = normalizeCustomRadios([{ formatVersion: 1, id: 'own-a', name: 'Mine', core: {}, edgetx: null, elements: [
             { name: 'SA', type: '2pos', face: 'front', x: 0.1, y: 0.2, source: null, edgetxType: null },
-            { name: 'SB', type: '3pos', face: 'front', x: 0.2, y: 0.2, source: null, edgetxType: null, locked: false },
-            { name: 'SC', type: '3pos', face: 'front', x: 0.3, y: 0.2, source: null, edgetxType: null, locked: 'x' },
-        ] };
-        const [radio] = normalizeCustomRadios([old]);
-        assert.deepEqual(radio.elements.map((e) => [e.name, Object.hasOwn(e, 'locked')]), [['SA', false], ['SB', false], ['SC', false]]);
-        assert.equal(Object.hasOwn(customRadioStoreValue([radio], null)[0].elements[1], 'locked'), false);
+            { name: 'SB', type: '3pos', face: 'front', x: 0.2, y: 0.2, source: null, edgetxType: null },
+            { name: 'SC', type: '3pos', face: 'front', x: 0.3, y: 0.2, source: null, edgetxType: null },
+        ] }]);
         const edit = { draft: draftOf(radio), savedId: radio.id };
         assert.equal(draftUnsaved(edit, [radio]), false);
-        // the element that was locked in round 11 moves now
         const moved = moveElement(edit.draft, 'SA', 'front', 0.9, 0.9);
         assert.deepEqual([moved.elements[0].x, moved.elements[0].y], [0.9, 0.9]);
         assert.equal(draftUnsaved({ ...edit, draft: moved }, [radio]), true);
-        assert.equal(Object.hasOwn(normalizeEdit({ draft: { ...edit.draft, elements: old.elements } }, [radio]).draft.elements[1], 'locked'), false);
     });
 });
 
-describe('Jumper T-Pro and the function buttons of a generated template (10.12.2026)', () => {
+describe('Jumper T-Pro and the function buttons of a generated template', () => {
     const { ARM, ANGLE, MANUAL } = BOX;
     test('T-Pro: SA, SB 3POS, SC, SD push buttons -> ARM SA Down, stabilisation SB, no RTH proposed, NO_RTH warns', () => {
         assert.deepEqual(rowTemplateProblems('tpro'), []);
@@ -475,17 +462,11 @@ describe('Jumper T-Pro and the function buttons of a generated template (10.12.2
     });
 });
 
-// ---- the button between the drawings (Henrik 10.12.2026) ----------------------------------------------------------------
+// ---- the button between the drawings ----------------------------------------------------------------
 // tabs/auxiliary.js functions as they are, with stand-ins for jQuery and the rest of the tab.
 
-const tabSource = readFileSync(new URL('../tabs/auxiliary.js', import.meta.url), 'utf8');
 const tabHtml = readFileSync(new URL('../tabs/auxiliary.html', import.meta.url), 'utf8');
-const tabFunction = (name) => {
-    const found = new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^}`, 'm').exec(tabSource);
-    assert.ok(found, name);
-    return found[0];
-};
-const evaluate = (names, scope, result) => new Function(...Object.keys(scope), `${names.map(tabFunction).join('\n')}\nreturn ${result};`)(...Object.values(scope));
+const evaluate = (names, scope, result) => evaluateParts(names.map(tabFunction), scope, result);
 
 // A stand-in for the bit of jQuery drawRadioWizardAvatar() uses: nodes { tag, classes, kids, label, attrs }
 function fakeJquery() {
@@ -559,7 +540,7 @@ describe('Edit Physical Switch Positions: only for a radio of the pilot\'s own a
                 $, i18n: { getMessage: (key) => key }, renderAvatarSvg: (m, face) => `svg ${face}`,
                 radioWizardPlainMessage: (key) => key, radioWizardChainLine: String, radioWizardModeName: String, radioWizardChannelText: String,
             };
-            evaluate(['radioWizardPositionButtons', 'drawRadioWizardAvatar'], scope, 'drawRadioWizardAvatar')(model, buttons);
+            evaluate(['radioWizardPositionButtons', 'radioWizardAvatarTexts', 'drawRadioWizardAvatar'], scope, 'drawRadioWizardAvatar')(model, buttons);
             return avatar.kids;
         };
         const model = buildAvatarModel(bareView('pl18ev'));
@@ -590,7 +571,7 @@ describe('Edit Physical Switch Positions: only for a radio of the pilot\'s own a
     });
 });
 
-describe('moving an element of a radio of the pilot\'s own in the main view (10.12.2026)', () => {
+describe('moving an element of a radio of the pilot\'s own in the main view', () => {
     test('moveRadioElement(): face / x / y of that element, kept on the face; anything else leaves the list as it is', () => {
         const { radios, id } = mine();
         const moved = moveRadioElement(radios, id, 'SB', { face: 'top', x: 0.5, y: 0.25 });

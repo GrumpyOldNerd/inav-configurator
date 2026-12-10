@@ -16,21 +16,18 @@
 import {
     TEMPLATES, PROFILES, ELEMENT_TYPES, ELEMENT_FACES, CORE_ROLES, SCHEMA_FAMILIES, BOX, ACRO, isSwitch, sanitizeKnobs,
     allowedTypes, isSwitchType, elementNameProblem, normalizeElements, effectiveCore, coreProblems, customRadioTemplate,
-    radioNameProblem, cleanRadioName, findRadio, newRadioId, boardSchema, edgetxModelBoard, isCustomRadio,
+    radioNameProblem, findRadio, newRadioId, boardSchema, edgetxModelBoard, isCustomRadio,
 } from './radioSetup/index.js';
+import { isObject, same, normalizeName } from './radioSetup/util.js';
 import { buildAvatarModel } from './radioAvatar.js';
 import { avatarGeometry } from './radioAvatarSvg.js';
 import { encodeCell, cellText, sanitizeOverrides, sanitizeChannelPins, CUSTOM_NAME_STORE_MAX } from './radioWizardPanel.js';
 import { RADIO_WIZARD_MODEL_ASSIGNMENT } from './radioWizard.js';
-import { cleanCustomName } from './radioWizardCustom.js';
 
 // Option value of "New custom radio..." in the Transmitter dropdown
 export const NEW_RADIO_VALUE = 'new-radio';
 // Template id of the avatar of a draft (never registered)
 export const DRAFT_ID = 'own-draft';
-
-const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-const keyOf = (name) => cleanRadioName(name).toLowerCase();
 
 export function newDraft() {
     return { name: '', elements: [], core: { ARM: null, STAB: null, RTH: null }, edgetx: null, bar: [] };
@@ -84,7 +81,7 @@ export function newElementName(draft, type) {
 const place = (face, x, y) => ({ face: ELEMENT_FACES.includes(face) ? face : 'front', x: Math.min(1, Math.max(0, Number(x) || 0)), y: Math.min(1, Math.max(0, Number(y) || 0)) });
 
 // Puts an element on the avatar: a new one of the bar's type, or the one of the radio.yml list named from (it leaves
-// the list). Every element can be dragged to its place in the editor (no position lock since 10.12.2026). Returns
+// the list). Every element can be dragged to its place in the editor (no position lock). Returns
 // { draft, name }; name null when nothing was placed.
 export function addElement(draft, { type = null, from = null, face, x, y }) {
     if (from !== null) {
@@ -99,7 +96,7 @@ export function addElement(draft, { type = null, from = null, face, x, y }) {
     return { draft: { ...draft, elements: draft.elements.concat(element) }, name };
 }
 
-// Moves an element of the draft (any element: the editor has no position lock since 10.12.2026).
+// Moves an element of the draft (any element: the editor has no position lock).
 export function moveElement(draft, name, face, x, y) {
     const element = draft.elements.find((e) => e.name === name);
     if (!element) return draft;
@@ -201,11 +198,6 @@ export function applyRadioYaml(draft, imported) {
     };
 }
 
-// Forget the radio.yml: a radio without model file
-export function dropRadioYaml(draft) {
-    return { ...draft, edgetx: null, bar: [], elements: draft.elements.map((e) => ({ ...e, source: null, edgetxType: null })) };
-}
-
 // ---- checks, save, remove ------------------------------------------------------------------------------
 
 // What keeps the draft from being saved, besides the name: core problems, FAMILY (unchecked board, no family chosen).
@@ -224,7 +216,7 @@ export function planRadioSave(radios, draft, now = Date.now()) {
     if (problem) return { ok: false, ...problem, kind: 'name' };
     const first = draftProblems(draft)[0];
     if (first) return { ok: false, ...first, kind: 'radio' };
-    const name = cleanRadioName(draft.name);
+    const name = normalizeName(draft.name);
     const existing = findRadio(radios, name);
     return { ok: true, name, id: existing ? existing.id : newRadioId(radios, now), overwrites: existing };
 }
@@ -250,17 +242,15 @@ export function removeRadio(radios, id) {
     return radios.filter((r) => r.id !== id);
 }
 
-const canonical = (value) => JSON.stringify(value, (key, v) => (isObject(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
-
 // Would something be lost if the editor were closed? A saved radio being edited: name, elements, core or radio.yml
 // differ; a new one: it has a name or an element.
 export function draftUnsaved(edit, radios) {
     if (!edit) return false;
     const { draft } = edit;
     const saved = edit.savedId ? radios.find((r) => r.id === edit.savedId) : null;
-    if (!saved) return cleanRadioName(draft.name) !== '' || draft.elements.length > 0;
-    const shown = entryOf(draft, saved.id, cleanRadioName(draft.name));
-    return canonical(shown) !== canonical({ ...saved, formatVersion: 1 });
+    if (!saved) return normalizeName(draft.name) !== '' || draft.elements.length > 0;
+    const shown = entryOf(draft, saved.id, normalizeName(draft.name));
+    return !same(shown, { ...saved, formatVersion: 1 });
 }
 
 // ---- avatar ----------------------------------------------------------------------------------------------
@@ -269,7 +259,7 @@ export function draftUnsaved(edit, radios) {
 // channels. Switches open their dialog (.editable data-sw), knobs and sliders are found by data-el.
 export function draftAvatarModel(draft) {
     const core = effectiveCore(draft.elements, draft.core);
-    const template = customRadioTemplate({ id: DRAFT_ID, name: cleanRadioName(draft.name), elements: draft.elements, edgetx: draft.edgetx });
+    const template = customRadioTemplate({ id: DRAFT_ID, name: normalizeName(draft.name), elements: draft.elements, edgetx: draft.edgetx });
     const cells = {};
     const putCell = (sw, pos, value) => { cells[`${sw}:${pos}`] = value; };
     if (core.ARM) putCell(core.ARM, positionsOf(template, core.ARM) - 1, BOX.ARM);
@@ -310,7 +300,7 @@ function positionsOf(template, name) {
 export function applyLoadedCustom(state, result) {
     const id = state.transmitter;
     if (!isCustomRadio(id) || !result || result.templateId !== id || result.model !== RADIO_WIZARD_MODEL_ASSIGNMENT) return null;
-    const name = cleanCustomName(String(result.name ?? '').slice(0, CUSTOM_NAME_STORE_MAX));
+    const name = normalizeName(String(result.name ?? '').slice(0, CUSTOM_NAME_STORE_MAX));
     return {
         ...state,
         model: RADIO_WIZARD_MODEL_ASSIGNMENT,
@@ -324,8 +314,3 @@ export function applyLoadedCustom(state, result) {
         },
     };
 }
-
-// Keys used in an element's dialog for the type choice (auxiliaryRadioWizardRadioType_<type>)
-export const RADIO_ELEMENT_TYPES = ELEMENT_TYPES;
-// keyOf for the tab
-export const radioKey = keyOf;

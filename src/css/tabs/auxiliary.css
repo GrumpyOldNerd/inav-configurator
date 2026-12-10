@@ -694,13 +694,11 @@
     font-weight: normal;
 }
 
-.tab-auxiliary .radio-avatar-lock rect,
-.radio-wizard-control .radio-avatar-lock rect {
+.tab-auxiliary .radio-avatar-lock rect {
     fill: #828885;
 }
 
-.tab-auxiliary .radio-avatar-lock path,
-.radio-wizard-control .radio-avatar-lock path {
+.tab-auxiliary .radio-avatar-lock path {
     fill: none;
     stroke: #828885;
     stroke-width: 1.6;
@@ -811,7 +809,7 @@
 
 .radio-wizard-dialog__folder {
     color: inherit;            /* as the fold-out toggle above */
-    font-size: 11px;           /* .note, main.css:1311 */
+    font-size: calc(11em / 12); /* the 11px of .note (main.css:1311) in the body's 12px (main.css:15) */
 }
 
 /* One control in its dialog: the callout of the drawing, larger. Colours as .radio-avatar-box, -head,
@@ -858,11 +856,4 @@
 .radio-wizard-control__symbol {
     color: #555;               /* .input-unit, main.css:2493 */
     text-align: center;
-}
-
-.radio-wizard-control__locked {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-weight: bold;         /* .mode .info .name, auxiliary.css:91 */
 }

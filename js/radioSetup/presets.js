@@ -18,7 +18,7 @@
 // from the same switch snapshot (mixer_task.cpp:246, mixer.cpp:770-775), so an AND line never
 // sees half of a switch change.
 //
-// Fixed core on every preset (as the IFWG models, 10.12.2026): CH5 ARM (its own two-level switch: ELRS sends CH5 as
+// Fixed core on every preset (as the IFWG models): CH5 ARM (its own two-level switch: ELRS sends CH5 as
 // one bit), CH6 the priority mode channel: stabilisation, NAV RTH as its highest level, NAV LAUNCH, and the navigation
 // modes that still fit. The RTH level carries ANGLE (a pilot RTH that cannot engage, e.g. without home fix, flies
 // ANGLE), and so does the LAUNCH level (after the launch the aircraft levels itself until the switch goes back).
@@ -45,13 +45,13 @@
 // ranges keep >= MIN_MARGIN_US to every level in Hybrid, Wide and Full Res (checked on every call).
 // The source is a constant (MAX), so there is no jitter at all: the margin only has to absorb the
 // different quantisation of the ELRS modes (largest deviation 33 us, CH12 in Hybrid).
-// The mode channel CH6 alone may take a seventh level (Henrik 10.12.2026, as the IFWG models, which put their seven
+// The mode channel CH6 alone may take a seventh level (as the IFWG models, which put their seven
 // levels 25 us from the range edges): the centre of ELRS "7pos" (1500 us in Hybrid) between the bins 1425 and 1575. It
 // keeps MODE_MIN_MARGIN_US = 25 us instead of MIN_MARGIN_US in Hybrid, Wide and Full Res (MODE_LEVELS_7, checked on every
 // call); every other channel, the knobs and the Custom model keep MIN_MARGIN_US. The GX12 family uses it for NAV WP, so
 // its Flight & Navigation needs 4 AUX channels as the others.
 
-import { BOX, modeById } from './modes.js';
+import { BOX, modeById, modeName } from './modes.js';
 import { findElement } from './templates.js';
 import { PROFILES } from './profiles.js';
 import { resolveAssignment, cellModes, armPair, armPlace } from './radioSetup.js';
@@ -59,8 +59,9 @@ import { validateRanges } from './validate.js';
 import { MIN_MARGIN_US, FIRST_AUX_CHANNEL, RC_CHANNEL_COUNT, MAX_MODE_ACTIVATION_CONDITION_COUNT } from './ranges.js';
 import {
     EDGETX_BOARDS, EDGETX_STICK_SOURCES, DEFAULT_MODEL_NAME, DEFAULT_RCMAP, nextModelPath, parseRcmap, cleanName,
-    customSwitchesLines, knobMixes, modelBoard, edgetxSwitchPosition,
+    customSwitchesLines, knobMixes, modelBoard, edgetxSwitchPosition, MAX_LOGICAL_SWITCHES,
 } from './edgetxModel.js';
+import { EOL, INDENT } from './edgetxRead.js';
 import { basics, timersLines, flightModeLines, switchWarningLines, basicsSchemaBlocks } from './edgetxBasics.js';
 import { ELRS_MODES, ELRS_SWITCH_LAST_CHANNEL, levelMicros } from './elrs.js';
 // knobs.js imports this file as well; both only use the other's exports inside functions
@@ -178,11 +179,8 @@ export const PRESET_SCHEMA_KEYS = Object.freeze({
 // EdgeTX limits (dataconstants.h): 64 mixes, 64 logical switches, 64 special functions per model
 // (array sizes x10:918, 923, 924).
 const MAX_MIXES = 64;
-const MAX_LOGICAL_SWITCHES = 64;
 const MAX_CUSTOM_FUNCTIONS = 64;
 const FIRST_FREE_CHANNEL = 7;
-const EOL = '\r\n';          // as edgetxModel.js (yaml_tree_walker.cpp:202)
-const INDENT = '   ';        // as edgetxModel.js (yaml_tree_walker.cpp:610, 655)
 
 // --- preset definitions ---------------------------------------------------------------------------
 // Derived by hand from the stages in profiles.js (Maiden & Tuning = 'proving', Flight & Navigation =
@@ -231,20 +229,25 @@ const TUNING_CHANNELS = Object.freeze([
 // MULTI FUNCTION only while the radio sends ARM: disarmed, a second press of more than 3 s would run its EMERG ARM
 // (inav fc/multifunction.c:76-114), and the button belongs to the chain of stick commands then.
 const multi = (sw) => at(sw, 1);
-// CRUISE and WP, which do not fit CH6 any more, on another channel WITHOUT ANGLE: their positions put CH6 on its ANGLE
+// CRUISE and WP, which do not fit CH6, on another channel WITHOUT ANGLE: their positions put CH6 on its ANGLE
 // level instead (navLines elsewhere, above ACRO, below everything else), as their levels did on CH6. So ANGLE keeps one
 // range on CH6, and every mode of a preset one range (mode_range_logic_operator AND works as with OR).
 const LV_CRUISE = lv([BOX.NAV_CRUISE]);
 const LV_WP = lv([BOX.NAV_WP]);
 
-// --- beta transmitters (9.12.2026): the same three patterns, built on the core of profiles.js, so a change of the
-// core there stays one line. The switches of the stage cells are named here as in the stages.
+// --- the three patterns, built on the core of profiles.js, so a change of the core there stays one line. The switches
+// of the stage cells are named here as in the stages.
 function coreOf(id) {
     const { ARM, STAB, RTH } = PROFILES[id].core;
     return { arm: ARM.sw, rthSw: RTH.sw, s1: at(STAB.sw, 1), s2: at(STAB.sw, 2), rth: at(RTH.sw, RTH.pos) };
 }
 
-// IFWG stage 2 (9.12.2026) on every preset: the OSD layouts on the knob S1 (OSD_CHANNEL), MULTI FUNCTION only while
+// CH5 ARM: on the pair of push buttons when there is one, else on the core's ARM switch
+function armChannel(c, pair = null) {
+    return pair ? { role: 'ARM', name: 'ARM', channel: 5, pair: Object.freeze(pair.slice()) } : { role: 'ARM', name: 'ARM', channel: 5, direct: c.arm };
+}
+
+// IFWG stage 2 on every preset: the OSD layouts on the knob S1 (OSD_CHANNEL), MULTI FUNCTION only while
 // armed, the button chain of stick commands (PRESET_BUTTONS); "Maiden & Tuning" also the in-flight tuning (Adj P /
 // Adj V) with the tuning channel neutral while a parameter is chosen.
 
@@ -252,13 +255,12 @@ function coreOf(id) {
 // mission SB Up CRUISE / Down WP, SD Up POSHOLD, SE Up NAV LAUNCH, SH MULTI FUNCTION (SC without a mode)
 // Channels: Maiden & Tuning ARM, MODE, TUNE, OSD, Adj P, Adj V (6 as IFWG Pro); Flight & Navigation ARM, MODE, FUNC
 // (CRUISE / WP of SB with MULTI FUNCTION), OSD (4 as IFWG Std).
-function horusStyle(id, sw = { ...coreOf(id), launch: 'SE', tune: 'SC', servo: 'SG', cruise: 'SB', poshold: 'SD', button: 'SH' }) {
-    const c = sw;
+function horusStyle(id, c = { ...coreOf(id), launch: 'SE', tune: 'SC', servo: 'SG', cruise: 'SB', poshold: 'SD', button: 'SH' }) {
     const launch = at(c.launch, 0);
     const mf = [multi(c.button), ARMED];
     return Object.freeze({
         maidenTuning: Object.freeze([
-            { role: 'ARM', name: 'ARM', channel: 5, direct: c.arm },
+            armChannel(c),
             { role: 'MODE', name: 'MODE', channel: 6, levels: LV_STAB, base: 2, lines: stabLines(c, launch) },
             { role: 'TUNE', name: 'TUNE', base: 5,
                 levels: [lv([BOX.AUTO_LEVEL_TRIM]), lv([BOX.AUTO_LEVEL_TRIM, BOX.SERVO_AUTOTRIM]), lv([BOX.SERVO_AUTOTRIM]),
@@ -269,7 +271,7 @@ function horusStyle(id, sw = { ...coreOf(id), launch: 'SE', tune: 'SC', servo: '
             ...TUNING_CHANNELS,
         ]),
         flightNav: Object.freeze([
-            { role: 'ARM', name: 'ARM', channel: 5, direct: c.arm },
+            armChannel(c),
             { role: 'MODE', name: 'MODE', channel: 6, levels: LV_NAV, base: 2,
                 lines: navLines(c, at(c.poshold, 0), launch, [at(c.cruise, 0), at(c.cruise, 2)]) },
             // SB Up CRUISE / Down WP (one switch: never both), each with and without MULTI FUNCTION: 6 levels, ordered so
@@ -288,7 +290,7 @@ function horusStyle(id, sw = { ...coreOf(id), launch: 'SE', tune: 'SC', servo: '
 // LEVEL TRIM / AUTO TUNE), the RTH switch's Up NAV LAUNCH; mission the button pressed MULTI FUNCTION, mc on MISSION
 // CHANGE.
 // Channels: Maiden & Tuning ARM, MODE, TUNE, OSD, Adj P, Adj V (6 as IFWG Pro); Flight & Navigation ARM, MODE, FUNC, OSD
-// (4 as IFWG Std, 10.12.2026): the mode channel takes its seventh level (MODE_LEVELS_7) for WP of the navigation switch's
+// (4 as IFWG Std): the mode channel takes its seventh level (MODE_LEVELS_7) for WP of the navigation switch's
 // Down, next to POSHOLD of its Mid; FUNC carries its CRUISE (Up) with MULTI FUNCTION and MISSION CHANGE. MISSION CHANGE
 // works together with WP (inav navigation.c:5622-5651, maintenance-10.x: while it is on it blocks WP and steps the mission
 // on WP's rising edge), and WP on CH6 is on together with every level of FUNC. MULTI FUNCTION is on together with
@@ -298,10 +300,10 @@ function horusStyle(id, sw = { ...coreOf(id), launch: 'SE', tune: 'SC', servo: '
 const LV_NAV7 = Object.freeze([lv([BOX.MANUAL]), lv([], ACRO_SOUND), lv([BOX.ANGLE]), lv([BOX.NAV_POSHOLD, BOX.ANGLE]),
     lv([BOX.NAV_WP, BOX.ANGLE]), LV_LAUNCH, LV_RTH]);
 // ARM on two push buttons pressed together where the core of the profile has it so (profiles.js core.ARM.pair,
-// edgetxBasics.js "ARM on a pair of push buttons"; Henrik 10.12.2026: "SA und SG zusammen machen Arm und Disarm"). Only
-// these pairs: ARM stays forbidden on a single button (validate.js ARM_NOT_LATCHING), and the generator checks a pair
-// itself (ARM_PAIR). GX12: SA front left, SG shoulder left, both push buttons (templates.js). MISSION CHANGE, on SG
-// before, moved to SD, the other free push button: with SG held for it, a single press of SA would have disarmed.
+// edgetxBasics.js "ARM on a pair of push buttons": SA and SG pressed together arm and disarm). Only these pairs: ARM
+// stays forbidden on a single button (validate.js ARM_NOT_LATCHING), and the generator checks a pair itself
+// (ARM_PAIR). GX12: SA front left, SG shoulder left, both push buttons (templates.js). MISSION CHANGE is on SD, the
+// other free push button: with SG held for it, a single press of SA would disarm.
 export const ARM_PAIRS = Object.freeze(Object.fromEntries(Object.keys(PROFILES).filter((id) => armPair(PROFILES[id]))
     .map((id) => [id, Object.freeze(armPair(PROFILES[id]).slice())])));
 
@@ -310,17 +312,17 @@ function buttonsStyle(id, nav, button = 'SF', mc = 'SE') {
     const pair = ARM_PAIRS[id] || null;
     const c = coreOf(id);
     const launch = at(c.rthSw, 0);
-    const armChannel = pair ? { role: 'ARM', name: 'ARM', channel: 5, pair: Object.freeze(pair.slice()) } : { role: 'ARM', name: 'ARM', channel: 5, direct: c.arm };
+    const arm = armChannel(c, pair);
     return Object.freeze({
         maidenTuning: Object.freeze([
-            armChannel,
+            arm,
             { role: 'MODE', name: 'MODE', channel: 6, levels: LV_STAB, base: 2, lines: stabLines(c, launch) },
             { role: 'TUNE', name: 'TUNE', direct: nav, lines: [line([CHOSEN], 1)] },
             OSD_CHANNEL,
             ...TUNING_CHANNELS,
         ]),
         flightNav: Object.freeze([
-            armChannel,
+            arm,
             // (ANGLE for CRUISE on FUNC) < POSHOLD < WP < LAUNCH < MANUAL < RTH
             { role: 'MODE', name: 'MODE', channel: 6, levels: LV_NAV7, base: 2,
                 lines: [line([c.s1], 1), line([at(nav, 0)], 2, false, true), line([at(nav, 1)], 3), line([at(nav, 2)], 4),
@@ -344,7 +346,7 @@ function pocketStyle(id, button = 'SF') {
     const c = coreOf(id);
     return Object.freeze({
         maidenTuning: Object.freeze([
-            { role: 'ARM', name: 'ARM', channel: 5, direct: c.arm },
+            armChannel(c),
             { role: 'MODE', name: 'MODE', channel: 6, levels: LV_STAB, base: 2, lines: stabLines(c, at(c.rthSw, 0)) },
             // AUTO TUNE shares the channel with MULTI FUNCTION: a chosen parameter takes AUTO TUNE away, not MULTI FUNCTION
             { role: 'FUNC', name: 'FUNC', base: 0,
@@ -355,7 +357,7 @@ function pocketStyle(id, button = 'SF') {
             ...TUNING_CHANNELS,
         ]),
         flightNav: Object.freeze([
-            { role: 'ARM', name: 'ARM', channel: 5, direct: c.arm },
+            armChannel(c),
             { role: 'MODE', name: 'MODE', channel: 6, levels: LV_NAV, base: 2, lines: navLines(c, at(c.rthSw, 0), at('SD', 1)) },
             { role: 'FUNC', name: 'FUNC', base: 0, levels: [lv([]), lv([BOX.MULTI_FUNCTION])], lines: [line([multi(button), ARMED], 1)] },
             OSD_CHANNEL,
@@ -380,13 +382,6 @@ export const PRESET_DEFS = Object.freeze({
     boxer: pocketStyle('boxer'),
 });
 
-// The pair of a preset's ARM channel, null = ARM on a switch. definitions: for tests, as generatePresetModel().
-export function presetArmPair(templateId, preset, definitions = PRESET_DEFS) {
-    const defs = definitions[templateId] && definitions[templateId][preset];
-    const arm = defs ? defs.find((c) => c.role === 'ARM') : null;
-    return arm && arm.pair ? arm.pair.slice() : null;
-}
-
 // The momentary button of the chain of stick commands (the one that carries or can carry MULTI FUNCTION)
 export const PRESET_BUTTONS = Object.freeze({ horus: 'SH', gx12: 'SH', pocket: 'SE', tx16smk3: 'SH', tx15: 'SF', t15: 'SF', boxer: 'SF' });
 
@@ -398,11 +393,6 @@ export function presetKnobs(template) {
 }
 
 // --- helpers --------------------------------------------------------------------------------------
-
-function modeName(id) {
-    const m = modeById(id);
-    return m ? m.name : `box #${id}`;
-}
 
 function error(code, text) {
     return { level: 'error', code, text };
@@ -467,7 +457,7 @@ function threshold(weights, i) {
 }
 
 // --- the pilot's changes on a preset ----------------------------------------------------------------
-// A preset stays a preset when the pilot changes a switch position (10.12.2026): changes = cell values per switch and
+// A preset stays a preset when the pilot changes a switch position: changes = cell values per switch and
 // position as the overrides of the Custom model ({ sw: { pos: value } }, value null = free, js/radioWizardPanel.js),
 // applied to the preset's channels, so it keeps its channel saving:
 //   - a position the preset already uses: its lines get the new modes, on the channel they are on;
@@ -484,7 +474,7 @@ function threshold(weights, i) {
 // or margins that do not hold are errors: the pilot continues as Custom model. The safety guards of the generator (CORE_ARM,
 // CORE_RTH, LAUNCH_EXCLUSIVE, RTH_PRIORITY) check the changed preset as they check the preset; a change that breaks one
 // is refused, never corrected.
-// The core is no lock (10.12.2026): ARM may move to another latching switch or button pair that no other channel of the
+// The core is no lock: ARM may move to another latching switch or button pair that no other channel of the
 // preset uses (the ARM channel CH5 then takes that switch; ARM_CHANNEL when it is used), RTH to another position of a
 // switch on the mode channel (its line becomes the top one; RTH_CHANNEL elsewhere, NO_RTH without one: a preset is built around its RTH level, the pilot continues as Custom, where no RTH is a warning).
 
@@ -894,7 +884,7 @@ export function generatePresetModel({
                 levels = cells[c.direct].map((cell) => lv(cell ? cellModes(cell.value) : []));
                 lines = (c.lines || []).map((l) => ({ ...l, conditions: l.when.map(conditionOf) }));
             } else if (c.knob) {
-                // No such knob: the channel stays out, the layouts as before 9.12. are not built again
+                // No such knob: the channel stays out
                 if (!presetKnobs(template).includes(c.knob)) continue;
                 knob = KNOB_SOURCES[template.edgetxBoard][c.knob];
                 levels = c.levels;
@@ -1317,12 +1307,4 @@ function buttonChain({ template, button, lock, armed, sticks, arming, logical, f
         fn(ls('FUNC_EDGE', `${press},${CHAIN_TICKS[CHAIN_TICKS.length - 1]},<`, safe), 'PLAY_SOUND', `${CHAIN_END_TONE},1,1x`);
     }
     return { button, commands: allowed };
-}
-
-// Every mode id of the stage that the preset must carry (ACRO excluded: it is no box).
-export function stageModeIds(template, stage) {
-    const { cells } = resolveAssignment(template, PROFILES[template.id], stage);
-    const ids = new Set();
-    Object.values(cells).forEach((list) => list.forEach((cell) => { if (cell) cellModes(cell.value).forEach((id) => ids.add(id)); }));
-    return ids;
 }

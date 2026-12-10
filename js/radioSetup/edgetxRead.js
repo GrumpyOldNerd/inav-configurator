@@ -13,6 +13,9 @@
 // \f \r and \xHH (yaml_parser.cpp:217-272).
 
 export const EDGETX_FILE_MAX = 512 * 1024;
+// What EdgeTX writes: line end and one level of indentation (yaml_tree_walker.cpp:202, 610, 655)
+export const EOL = '\r\n';
+export const INDENT = '   ';
 const MAX_LINES = 40000;
 const MAX_DEPTH = 16;
 

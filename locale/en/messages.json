@@ -2622,20 +2622,17 @@
     "auxiliaryRadioWizardCustomChanged": {
         "message": "$1 (unsaved changes)"
     },
-    "auxiliaryRadioWizardCustomName_EMPTY": {
-        "message": "Enter a name for the model."
+    "auxiliaryRadioWizardName_EMPTY": {
+        "message": "Enter a name."
     },
-    "auxiliaryRadioWizardCustomName_TOO_LONG": {
-        "message": "The name is too long: this radio takes at most $1 characters."
+    "auxiliaryRadioWizardName_TOO_LONG": {
+        "message": "The name is too long, at most $1 characters."
     },
-    "auxiliaryRadioWizardCustomName_CHARS": {
-        "message": "The radio does not take these characters in a model name: $1. Use letters, digits, spaces and _ . + # -"
+    "auxiliaryRadioWizardName_CHARS": {
+        "message": "EdgeTX does not keep these characters in a name: $1. Use letters, digits, spaces and _ . + # -"
     },
     "auxiliaryRadioWizardCustomOverwrite": {
         "message": "A model named \"$1\" is saved for this transmitter. Overwrite it?"
-    },
-    "auxiliaryRadioWizardCustomOverwriteYes": {
-        "message": "Overwrite"
     },
     "auxiliaryRadioWizardModelFileSaved": {
         "message": "Model \"$1\" saved to $2"
@@ -2766,21 +2763,6 @@
     "auxiliaryRadioWizardRadioCore_FAMILY": {
         "message": "Choose the model file schema for the board $1."
     },
-    "auxiliaryRadioWizardRadioName_EMPTY": {
-        "message": "Enter a name for the radio."
-    },
-    "auxiliaryRadioWizardRadioName_TOO_LONG": {
-        "message": "The name is too long, at most $1 characters."
-    },
-    "auxiliaryRadioWizardRadioElement_EMPTY": {
-        "message": "Enter a name for the control."
-    },
-    "auxiliaryRadioWizardRadioElement_TOO_LONG": {
-        "message": "The name is too long, at most $1 characters."
-    },
-    "auxiliaryRadioWizardRadioElement_CHARS": {
-        "message": "EdgeTX does not keep these characters: $1"
-    },
     "auxiliaryRadioWizardRadioElement_TAKEN": {
         "message": "Another control is already named $1."
     },
@@ -2814,9 +2796,6 @@
     "auxiliaryRadioWizardPositionsResetConfirm": {
         "message": "Put every switch, button, knob and slider of this transmitter back on the place of its template?"
     },
-    "auxiliaryRadioWizardPositionsResetYes": {
-        "message": "Reset"
-    },
     "auxiliaryRadioWizardPositionsFile": {
         "message": "The file brings its own places of the switches, buttons, knobs and sliders of this transmitter. Take them over instead of the places set on this computer?"
     },
@@ -2834,9 +2813,6 @@
     },
     "auxiliaryRadioWizardRadioRemoveConfirm": {
         "message": "Remove the radio \"$1\" and its saved models ($2) from this configurator?"
-    },
-    "auxiliaryRadioWizardRadioRemoveYes": {
-        "message": "Remove"
     },
     "auxiliaryRadioWizardRadioSaved": {
         "message": "Radio \"$1\" saved"
@@ -3417,9 +3393,6 @@
     "auxiliaryRadioWizardControlDoes": {
         "message": "Function"
     },
-    "auxiliaryRadioWizardControlLocked": {
-        "message": "Positions with a lock are the fixed core: ARM, RTH and the stabilisation switch."
-    },
     "auxiliaryRadioWizardPresetEditRefused": {
         "message": "This change is not taken: it would break a safety rule of the preset (fixed core, ARM alone on CH5, RTH on the mode channel CH6 above everything, NAV LAUNCH never together with RTH or MANUAL)."
     },
@@ -3471,9 +3444,6 @@
     "auxiliaryRadioWizardFcConfirm": {
         "message": "Replace the $1 mode ranges on the flight controller with the $2 ranges of the wizard?"
     },
-    "auxiliaryRadioWizardFcApply": {
-        "message": "Save"
-    },
     "auxiliaryRadioWizardFcApplyReboot": {
         "message": "Save and reboot"
     },
@@ -3503,9 +3473,6 @@
     },
     "auxiliaryRadioWizardFcFailed_changed": {
         "message": "The settings changed while the dialog was open. Nothing was sent; check and try again."
-    },
-    "auxiliaryRadioWizardFcFailed_nothingSent": {
-        "message": "Nothing was sent to the flight controller."
     },
     "auxiliaryRadioWizardFcFailed_notStored": {
         "message": "The flight controller refused the modes and did not save them. It may use some of them until it restarts. Disarm and try again."

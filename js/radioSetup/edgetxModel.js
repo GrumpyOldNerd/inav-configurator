@@ -52,6 +52,7 @@ import { channelMap, buildModeRanges, coreSwitches } from './radioSetup.js';
 import { basics, timersLines, flightModeLines, switchWarningLines } from './edgetxBasics.js';
 import { NON_AUX_CHANNEL_COUNT } from './ranges.js';
 import { TEMPLATE_RADIO_BOARDS } from './radioSd.js';
+import { EOL, INDENT } from './edgetxRead.js';
 
 export const EDGETX_BOARDS = Object.freeze({
     x10: Object.freeze({
@@ -111,7 +112,7 @@ export const EDGETX_BOARDS = Object.freeze({
         // generalDefaultSwitches, edgetx.cpp:305-308: SA/SD 2POS, SB/SC 3POS, SE TOGGLE,
         // radio/util/hw_defs/switch_config.py:754-762).
     }),
-    // --- Beta transmitters, EdgeTX v2.12.6 (field notes radio-setup/SENDER_FAKTEN_BETA.md). Colour radios with
+    // --- Beta transmitters, EdgeTX v2.12.6. Colour radios with
     // STORAGE_MODELSLIST (targets/tx16smk3/CMakeLists.txt:20, tx15/:21, horus/:15 for the T15, t15pro/:18, t15h7/:17):
     // free file name. Six function buttons SW1..SW6 and nothing else as custom switch (customSwitches arrays of 6,
     // e.g. yaml_datastructs_tx16smk3.cpp:999), written with the defaults of initCustomSwitches (see gx12); the on
@@ -189,10 +190,8 @@ const YAML_EXT = '.yml';
 const LEN_MODEL_FILENAME = 16;
 const MIX_WEIGHT = 100;
 const DEST_CH_MAX = 31;              // destCh is 5 bits (x10:491, gx12:446)
-const MAX_LOGICAL_SWITCHES = 64;     // logicalSw array of 64 (x10:923, as presets.js)
+export const MAX_LOGICAL_SWITCHES = 64;     // logicalSw array of 64 (x10:923)
 const NAME_CHARS = /[^A-Za-z0-9 _.+#-]/g;
-const EOL = '\r\n';
-const INDENT = '   ';
 
 function baseName(name) {
     const s = String(name);

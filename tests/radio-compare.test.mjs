@@ -37,8 +37,8 @@ function wizardModel(transmitter, { preset = null, stage = 'mission', knobs = {}
 }
 
 const HORUS = wizardModel('horus');
-// The same model without the basic functions (arm lock, timer, flight modes, switch warning) = the file of before
-// 9.12.2026; the changed spots below are made in it, so CH5 is one plain switch line again.
+// The same model without the basic functions (arm lock, timer, flight modes, switch warning); the changed spots below
+// are made in it, so CH5 is one plain switch line.
 const HORUS_OLD = withoutBasics(HORUS.yaml);
 const FC = { ranges: HORUS.ranges, rcmap: 'AETR', rangeLogic: 'OR', conditions: [] };
 // The card's model with the ranges of the FC, opened as "Load Settings from Radio" does it
@@ -475,7 +475,7 @@ describe('evaluation, values by hand', () => {
         assert.throws(() => evaluator('mixData:\n' + mix('S1', weight(100)), 'gx12').channel(5), (e) => e instanceof Unevaluable && e.reason === 'MIX_END');
     });
     test('an old file on the radio, loaded', () => {
-        // The channels of the Custom model of stage mission since 9.12.: only switches with a mode, SB 8, SC 9, SE 10, SH 11
+        // The channels of the Custom model of stage mission: only switches with a mode, SB 8, SC 9, SE 10, SH 11
         const modelText = 'header:\n  name: Old\nmixData:\n' + ['Ail', 'Ele', 'Thr', 'Rud', 'SF', 'SA', 'SD', 'SB', 'SC', 'SE', 'SH']
             .map((src, i) => `  - destCh: ${i}\n    srcRaw: ${src}\n    weight: 100\n`).join('');
         const result = load({ modelText });

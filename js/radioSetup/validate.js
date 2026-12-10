@@ -73,7 +73,7 @@ export function validateStage(template, profile, stage, overrides = {}, layout =
     const unverified = new Set();
     // ARM on a button pair (armPlace(): the pressed position of exactly two push buttons, wherever the pilot put them):
     // one ARM; the arm lock makes it a toggle that holds its state, the only exception to "ARM on a latching switch".
-    // The core is no lock any more (10.12.2026): every rule below is a check of what the cells hold.
+    // The core is no lock: every rule below is a check of what the cells hold.
     const place = armPlace(template, cells);
     const pair = place && place.pair;
     const onPair = (sw, cell) => Boolean(pair) && pair.includes(sw) && Boolean(cell);
@@ -117,7 +117,7 @@ export function validateStage(template, profile, stage, overrides = {}, layout =
         }));
     }
 
-    // No RTH switch: a warning, not an error (Henrik 10.12.2026: a model without one is the pilot's decision). The FC's
+    // No RTH switch: a warning, not an error (a model without one is the pilot's decision). The FC's
     // failsafe still returns home on a lost link (failsafe_procedure), and a model without GPS has no NAV RTH at all.
     const rthCells = Object.keys(cells).some((sw) => cells[sw].some((cell) => cell && cellModes(cell.value).includes(BOX.NAV_RTH)));
     if (!rthCells) {

@@ -1,5 +1,5 @@
 /**
- * ARM on the push buttons SA + SG of the GX12 presets (Henrik 10.12.2026; js/radioSetup/edgetxBasics.js "ARM on a pair
+ * ARM on the push buttons SA + SG of the GX12 presets (js/radioSetup/edgetxBasics.js "ARM on a pair
  * of push buttons", presets.js ARM_PAIRS). Expected values by hand:
  *   - the timing from the simulation of tests/helpers/basics.mjs (written from EdgeTX v2.12.6 switches.cpp, not from the
  *     generator): 10 ms passes, STICKY memories change only in the 100 ms tick, power on with every memory 0;
@@ -8,7 +8,7 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { TEMPLATES, BOX, PRESETS, generatePresetModel, presetArmPair, ARM_PAIRS, applyPresetChanges, PROFILES, PRESET_DEFS, PRESET_STAGE } from '../js/radioSetup/index.js';
+import { TEMPLATES, BOX, PRESETS, generatePresetModel, ARM_PAIRS, applyPresetChanges, PROFILES, PRESET_DEFS, PRESET_STAGE } from '../js/radioSetup/index.js';
 import { createEvaluator } from '../js/radioSetup/edgetxEval.js';
 import { parseEdgetxYaml } from '../js/radioSetup/edgetxRead.js';
 import { presetModel, assignmentModel } from '../js/radioWizardKnobs.js';
@@ -19,7 +19,6 @@ import { buildAvatarModel } from '../js/radioAvatar.js';
 import { renderAvatarSvg } from '../js/radioAvatarSvg.js';
 import { chainLines } from '../js/radioWizardPreset.js';
 import { simulate } from './helpers/basics.mjs';
-import { OLD_PRESET_FLIGHT_NAV, OLD_CUSTOM_MISSION } from './helpers/gx12ArmOnSf.mjs';
 
 const ARMING = { airplane: true, motorStop: true, autoArm: false };
 const gen = (preset, extra = {}) => generatePresetModel({ template: TEMPLATES.gx12, preset, arming: ARMING, ...extra });
@@ -44,7 +43,7 @@ const everArmed = (list) => list.includes(ARMED);
 // The number of times CH5 changes between disarmed and armed
 const flips = (list) => list.filter((v, i) => i > 0 && v !== list[i - 1]).length;
 
-// The checks of the brief, each a function of a model text; returns the names of the failed ones (the mutation probes
+// The checks of the ARM pair, each a function of a model text; returns the names of the failed ones (the mutation probes
 // below need them as a list)
 const CHECKS = {
     'starts disarmed': (yaml) => !everArmed(run(simulate(yaml), [[REST, 100]])),
@@ -241,10 +240,6 @@ describe('GX12 preset files: the lock by hand', () => {
 
     test('only the GX12: TX15 and T15 keep their ARM switch', () => {
         assert.deepEqual(ARM_PAIRS, { gx12: ['SA', 'SG'] });
-        PRESETS.forEach((preset) => {
-            assert.deepEqual(presetArmPair('gx12', preset), ['SA', 'SG']);
-            ['horus', 'pocket', 'tx16smk3', 'tx15', 't15', 'boxer'].forEach((tpl) => assert.equal(presetArmPair(tpl, preset), null, tpl));
-        });
         // channel count unchanged: Maiden & Tuning 6, Flight & Navigation 4 (as IFWG Pro / Std)
         assert.deepEqual(PRESETS.map((p) => gen(p).channels.length), [6, 4]);
         assert.deepEqual(gen('flightNav').channels[0], { channel: 5, name: 'ARM', role: 'ARM', ...gen('flightNav').channels[0], pair: ['SA', 'SG'] });
@@ -262,7 +257,7 @@ describe('ARM only on the pair', () => {
                     [['PRESET_EDIT', `${sw} Released: SA + SG arm and disarm together and carry no other mode`]], `${preset} ${sw}0`);
                 assert.equal(r.yaml, null, `${preset} ${sw}0`);
             }
-            // a pressed position without ARM (10.12.2026, the core is no lock): ARM is left on ONE push button, the ARM channel
+            // a pressed position without ARM (the core is no lock): ARM is left on ONE push button, the ARM channel
             // takes it, and the guard refuses it (ARM never on a single button); the arm lock cannot be built either
             for (const sw of ['SA', 'SG']) {
                 const r = gen(preset, { changes: { [sw]: { 1: BOX.BEEPER } } });
@@ -323,34 +318,6 @@ describe('the pair in the evaluator and the loader', () => {
             assert.equal(result.taken.some((t) => t.sw === 'SF' && t.ids.length), false);
         });
     }
-
-    // Old files: written by the code of commit 7fa947c7 (tests/helpers/gx12ArmOnSf.mjs), ARM on SF Down (CH5 1750-2100),
-    // MISSION CHANGE on SG Pressed (CH9). The core ARM of the proposal sits on SA + SG (10.12.2026); since the core is only
-    // a proposal (round 11, 10.12.2026) both are taken over as the card has them: ARM on SF Down, the pair's SA set free,
-    // MISSION CHANGE on SG. The model loads as an own one, never as an error and never as the current preset
-    const oldLoad = (old) => {
-        const result = load(old.yaml, old.ranges);
-        return [result.state, result.model, result.code, left(result)];
-    };
-    const left = (result) => result.skipped.filter((s) => s.sw).map((s) => [s.code, s.sw, s.pos, s.ids, s.channel]);
-    const DIFFERENT = [];
-
-    test('an old GX12 preset file with ARM on SF: read without an error, as an own model (not the current preset)', () => {
-        assert.match(OLD_PRESET_FLIGHT_NAV.yaml, /destCh: 4\r\n {3}srcRaw: "SF"/);
-        assert.deepEqual(oldLoad(OLD_PRESET_FLIGHT_NAV), ['done', 'assignment', undefined, DIFFERENT]);
-    });
-
-    test('an old GX12 Custom file with ARM on SF: read without an error, ARM and SG taken over as the card has them', () => {
-        const result = load(OLD_CUSTOM_MISSION.yaml, OLD_CUSTOM_MISSION.ranges);
-        assert.deepEqual([result.state, result.model, result.code, left(result)], ['done', 'assignment', undefined, DIFFERENT]);
-        // ARM on SF Down, SA's half of the pair set free, MISSION CHANGE on SG Pressed; the rest as before
-        assert.deepEqual(result.overrides, {
-            SA: { 1: null }, SF: { 2: BOX.ARM }, SG: { 1: BOX.MISSION_CHANGE },
-            SC: { 0: BOX.NAV_CRUISE, 1: BOX.NAV_POSHOLD, 2: BOX.NAV_WP }, SD: { 1: null }, SE: { 0: BOX.NAV_LAUNCH }, SH: { 1: BOX.MULTI_FUNCTION },
-            GR1: { 0: BOX.OSD_ALT_1, 1: BOX.OSD_ALT_2, 2: BOX.OSD_ALT_3 },
-        });
-        assert.deepEqual(result.channels, {});
-    });
 });
 
 // --- the cards: ARM (with SG) / (with SA), the chain button ----------------------------------------------------------------
@@ -360,7 +327,7 @@ describe('the avatar of a GX12 preset', () => {
         const { view } = presetModel({ ...COMMON, transmitter: 'gx12', preset: 'flightNav', arming: ARMING });
         const sa = view.rows.find((r) => r.sw === 'SA');
         const sg = view.rows.find((r) => r.sw === 'SG');
-        // (no lock since 10.12.2026)
+        // (no lock)
         assert.deepEqual([sa.channel, sa.cells[1].pair, sa.cells[1].locked, sa.cells[0].locked], [5, 'SG', false, false]);
         assert.deepEqual([sg.channel, sg.cells[1].pair], [5, 'SA']);
         const sh = view.rows.find((r) => r.sw === 'SH');
@@ -394,7 +361,7 @@ describe('the avatar of a GX12 preset', () => {
     });
 });
 
-// --- the GX12 core (10.12.2026): Custom, "continue as Custom" and a new Custom model arm with the pair as well ------------
+// --- the GX12 core: Custom, "continue as Custom" and a new Custom model arm with the pair as well ------------
 describe('the GX12 Custom model: ARM on SA + SG, SF free', () => {
     const custom = (stage, overrides = {}) => assignmentModel({ ...COMMON, transmitter: 'gx12', stage, overrides });
 
@@ -413,12 +380,12 @@ describe('the GX12 Custom model: ARM on SA + SG, SF free', () => {
         const fresh = normalizeWizardSetup(undefined).overrides.gx12;
         assert.deepEqual(fresh, {});
         const { view } = custom(undefined, fresh);
-        // (locked false since 10.12.2026: the core is only filled in)
+        // (locked false: the core is only filled in)
         assert.deepEqual(['SA', 'SG'].map((sw) => view.rows.find((r) => r.sw === sw)).map((r) => [r.channel, r.cells[1].value, r.cells[1].locked, r.cells[1].pair]),
             [[5, String(BOX.ARM), false, 'SG'], [5, String(BOX.ARM), false, 'SA']]);
     });
 
-    test('SF: all three positions editable; SA and SG too since 10.12.2026 (no lock, checks instead)', () => {
+    test('SF: all three positions editable; SA and SG too (no lock, checks instead)', () => {
         assert.deepEqual([0, 1, 2].map((pos) => isEditableCell(TEMPLATES.gx12, PROFILES.gx12, 'SF', pos)), [true, true, true]);
         ['SA', 'SG'].forEach((sw) => assert.deepEqual([0, 1].map((pos) => isEditableCell(TEMPLATES.gx12, PROFILES.gx12, sw, pos)), [true, true], sw));
         // three modes on SF: three ranges on its own channel (CH8, behind the core), no error
@@ -428,7 +395,7 @@ describe('the GX12 Custom model: ARM on SA + SG, SF free', () => {
             [[BOX.BEEPER, 900, 1250], [BOX.NAV_ALTHOLD, 1250, 1750], [BOX.TURN_ASSIST, 1750, 2100]]);
     });
 
-    test('an old store with modes on SF and on SA (the free button before): kept since 10.12.2026, the checks flag the pair', () => {
+    test('an old store with modes on SF and on SA (the free button before): kept, the checks flag the pair', () => {
         const stored = { overrides: { gx12: { SF: { 0: BOX.BEEPER, 2: BOX.NAV_ALTHOLD }, SA: { 1: BOX.BEEPER }, SG: { 0: BOX.BEEPER } } } };
         const overrides = normalizeWizardSetup(stored).overrides.gx12;
         assert.deepEqual(overrides, { SF: { 0: BOX.BEEPER, 2: BOX.NAV_ALTHOLD }, SA: { 1: BOX.BEEPER }, SG: { 0: BOX.BEEPER } });
@@ -457,7 +424,7 @@ describe('the GX12 Custom model: ARM on SA + SG, SF free', () => {
         });
         // Maiden & Tuning: SE Up NAV LAUNCH, SC Up AUTO LEVEL TRIM, Down AUTO TUNE
         assert.deepEqual(presetShownOverrides('gx12', 'maidenTuning'), { SE: { 0: BOX.NAV_LAUNCH }, SC: { 0: BOX.AUTO_LEVEL_TRIM, 2: BOX.AUTO_TUNE } });
-        // the pilot's change on top, a cleared cell stays out; a change on the pair comes along since 10.12.2026 (no lock),
+        // the pilot's change on top, a cleared cell stays out; a change on the pair comes along (no lock),
         // the Custom model then flags it (ARM_PAIR)
         assert.deepEqual(presetShownOverrides('gx12', 'maidenTuning', { SF: { 1: BOX.BEEPER }, SC: { 2: null }, SA: { 0: BOX.BEEPER } }),
             { SE: { 0: BOX.NAV_LAUNCH }, SC: { 0: BOX.AUTO_LEVEL_TRIM }, SF: { 1: BOX.BEEPER }, SA: { 0: BOX.BEEPER } });

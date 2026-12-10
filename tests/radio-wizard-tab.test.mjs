@@ -23,22 +23,11 @@ import { normalizeWizardSetup } from '../js/radioWizardPanel.js';
 import { videoSystemChoices, hasMspDisplayPort, hasLegacyDjiPort } from '../js/osdVideoSystems.js';
 import { compareVideoSystem, encodeVideoSystem, videoSystemLocks, isArmed, createVideoSystemWriter } from '../js/radioWizardVideo.js';
 import { runFcApply, writeOsdLayouts } from '../js/radioWizardApply.js';
+import { tab, tabSource as source, tabBlock as block, evaluate } from './helpers/tabSource.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const tab = read('tabs/auxiliary.js');
 const messages = JSON.parse(read('locale/en/messages.json'));
 const text = (key, params = []) => params.reduce((t, p, i) => t.replaceAll(`$${i + 1}`, p), messages[key]?.message ?? `no text ${key}`);
-const source = (name) => {
-    const found = new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^}`, 'm').exec(tab);
-    assert.ok(found, name);
-    return found[0];
-};
-const block = (pattern) => {
-    const found = pattern.exec(tab);
-    assert.ok(found, String(pattern));
-    return found[0];
-};
-const evaluate = (parts, scope, result) => new Function(...Object.keys(scope), `${parts.join('\n')}\nreturn ${result};`)(...Object.values(scope));
 const settled = () => new Promise((resolve) => { setTimeout(resolve, 5); });
 
 // Firmware order, inav src/main/fc/settings.yaml:77
@@ -107,7 +96,7 @@ function fcTab({ video = 0, displayPort = false, types = VIDEO_TYPES, blocked = 
         'let radioWizardVideo = null;', block(/^const radioWizardVideoWriter = [\s\S]*?^}\);/m),
         ...['mspAccepted', 'radioWizardWriteBlocked', 'loadRadioWizardVideoSystems', 'fillRadioWizardVideoSystems', 'radioWizardVideoContext', 'radioWizardFcVideoLabel',
             'writeRadioWizardVideoSystem', 'radioWizardVideoLockText', 'radioWizardVideoFailureText', 'applyRadioWizardToFc', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation',
-            'finishRadioWizardFcApply'].map(source),
+            'finishRadioWizardFcApply', 'radioWizardCancelOr'].map(source),
         block(/^ {4}\$\('#radio-wizard-video-system'\)\.on\('change'[\s\S]*?^ {4}}\);/m),
     ], scope, '{ open: loadRadioWizardVideoSystems, apply: () => applyRadioWizardToFc("Apply") }');
     return { ...api, select, sent, seen, fc };
@@ -268,7 +257,7 @@ describe('the OSD layouts ALT 1-3 of a preset', () => {
             ...['mspAccepted', 'radioWizardWriteBlocked', 'loadRadioWizardVideoSystems', 'fillRadioWizardVideoSystems', 'radioWizardVideoContext', 'radioWizardFcVideoLabel',
                 'writeRadioWizardVideoSystem', 'radioWizardVideoLockText', 'radioWizardVideoFailureText', 'applyRadioWizardToFc', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation',
                 'finishRadioWizardFcApply', 'radioWizardOsdPlan', 'radioWizardOsdVideo', 'readRadioWizardOsdLayouts', 'loadRadioWizardOsd', 'writeRadioWizardOsd',
-                'radioWizardFindingText', 'radioWizardFindingTexts'].map(source),
+                'radioWizardFindingText', 'radioWizardFindingTexts', 'radioWizardCancelOr'].map(source),
             block(/^ {4}\$\('#radio-wizard-video-system'\)\.on\('change'[\s\S]*?^ {4}}\);/m),
         ], scope, '{ open: () => { loadRadioWizardVideoSystems(); loadRadioWizardOsd(); }, apply: () => applyRadioWizardToFc("Apply") }');
         return { ...api, select, sent, seen, fc };
@@ -364,7 +353,7 @@ describe('what the dialogs and the locks say about the model', () => {
             radioWizardKnobFunctions: {}, radioWizardLink: { channels: 12 }, radioWizardRangeLogic: logic, glider: {}, servoChannelConflicts, FIRST_AUX_CHANNEL: 5,
             radioWizardPlainMessage: text, i18n: { getMessage: text }, planAdjustments, radioWizardArming: arming, radioWizardAdjustments: adjustments,
             planOsdLayouts, radioWizardOsd: osd, radioWizardVideo: video,
-            // the core proposal of the FC's platform (10.12.2026): no FC here, the fixed-wing proposal
+            // the core proposal of the FC's platform: no FC here, the fixed-wing proposal
             CONFIGURATOR: { connectionValid: false }, PROFILES, platformProfile, wizardPlatform,
         },
         '(() => { const c = radioWizardCompute(); return { ...c, texts: radioWizardFindingTexts(c.radioFindings, false), errors: radioWizardFindingTexts(c.radioFindings, true) }; })()');
@@ -522,7 +511,7 @@ describe('a switch change on a preset in the tab', () => {
             radioWizardAsk: async (what) => { h.asks.push(what); if (moved) current = { ...current, model: 'maidenTuning' }; return answer; },
             radioWizardShown: true, $: () => ({ text: () => 'body' }),
         };
-        await evaluate([source('takeRadioWizardPresetEdit')], scope, 'takeRadioWizardPresetEdit')('SB', next);
+        await evaluate([source('takeRadioWizardPresetEdit'), source('radioWizardCancelOr')], scope, 'takeRadioWizardPresetEdit')('SB', next);
         return { h, next };
     };
     const error = (code, txt = code) => ({ level: 'error', code, text: txt });
@@ -562,5 +551,22 @@ describe('a switch change on a preset in the tab', () => {
         assert.match(text('auxiliaryRadioWizardPresetEdit_MODE_CHANNEL', ['SE Down', 'BEEPER', '6']), /^SE Down: BEEPER .*CH6/);
         ['SHARED_LEVEL', 'BASE'].forEach((reason) => assert.doesNotMatch(text(`auxiliaryRadioWizardPresetEdit_${reason}`, ['SC Mid', 'TUNE']), /\$\d|no text/));
         assert.equal(messages.auxiliaryRadioWizardControlConverts, undefined);
+    });
+});
+
+describe('name fields: stored when the field is left, not with every key', () => {
+    test('model name of the tab: the input only sets the state and the dropdown, change stores', () => {
+        const handler = block(/^ {4}\$\('#radio-wizard-custom-name'\)\.on\('input'[\s\S]*?^ {4}}\)\.on\('change', saveRadioWizardSetup\);/m);
+        const input = /\.on\('input', function \(\) \{([\s\S]*?)\n {4}}\)/.exec(handler)[1];
+        assert.doesNotMatch(input, /saveRadioWizardSetup|store\.set|renderRadioWizard\(\)/);
+        assert.match(input, /renderRadioWizardCustom\(\)/);
+    });
+    test('radio name of the editor: the input only updates the buttons and the dropdown, change stores', () => {
+        const editor = read('js/radioWizardRadioEditor.js');
+        const handler = /^ {4}\$name\.on\('input', function \(\) \{([\s\S]*?)^ {4}}\)\.on\('change', function \(\) \{([\s\S]*?)^ {4}}\);/m.exec(editor);
+        assert.ok(handler);
+        assert.doesNotMatch(handler[1], /persist|render\(\)|update\(/);
+        assert.match(handler[1], /renderButtons\(\);\s*env\.changed\(\);/);
+        assert.match(handler[2], /env\.persist\(edit\)/);
     });
 });

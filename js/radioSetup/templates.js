@@ -1,9 +1,10 @@
 'use strict';
 
 import { edgetxFunctionGroupValues, edgetxMultiposValues } from './ranges.js';
+import { deepFreeze } from './util.js';
 
 // Transmitter templates for the Modes & Radio Wizard. HARDWARE ONLY: no mode assignments here
-// (those live in profiles.js). Ported from the owner-approved mockup (radio-setup/mockup/templates).
+// (those live in profiles.js).
 //
 // inventory: what EdgeTX knows - element name as EdgeTX names it, type, switch positions.
 //   Switch types: '2pos', '3pos', 'momentary', '6pos'; other types: 'pot', 'slider', 'trim'.
@@ -15,18 +16,13 @@ import { edgetxFunctionGroupValues, edgetxMultiposValues } from './ranges.js';
 //   built on it. Per element: face ('front' or 'top' = shoulder), side ('left'/'right'), x/y
 //   normalised 0..1 on that face as seen by the pilot, optional orient ('h'/'v') and len
 //   (normalised travel of sliders/trims), points (multi-button elements), or position: null when
-//   the physical place is unknown. All positions are ESTIMATES (see sources.layout).
-//   The mockup's 2D outline, decor (screen, sticks) and colours were dropped on purpose.
+//   the physical place is unknown. All positions are ESTIMATES (see sources.layout); outline, decor
+//   (screen, sticks) and colours are not part of a template.
 
 const POS_2 = Object.freeze(['Up', 'Down']);
 const POS_3 = Object.freeze(['Up', 'Mid', 'Down']);
 const POS_BTN = Object.freeze(['Released', 'Pressed']);
 const POS_6 = Object.freeze(['1', '2', '3', '4', '5', '6']);
-
-function deepFreeze(o) {
-    Object.values(o).forEach((v) => { if (v && typeof v === 'object') deepFreeze(v); });
-    return Object.freeze(o);
-}
 
 const horus = {
     formatVersion: 1,
@@ -57,7 +53,7 @@ const horus = {
     layout: {
         aspect: 0.67,
         elements: {
-            // Shoulder after the owner's check on his X10S (1.12.): SE/SG outside at the front edge
+            // Shoulder as checked on a real X10S: SE/SG outside at the front edge
             // of the top face, SF/SH inside near the rear (bottom side of the radio). Depth values
             // still estimated.
             SE: { face: 'top', side: 'left', x: 0.12, y: 0.15 },
@@ -82,7 +78,7 @@ const horus = {
         },
     },
     sources: {
-        inventory: 'SA-SE, SG 3-pos, SF 2-pos, SH momentary: EdgeTX v2.12.5 radio/util/hw_defs/switch_config.py:708-719 (earlier research). Pots/sliders: targets/horus/hal.h:433-455,499-501 (POT1-3, SLIDER1-2). 6POS: input P2, default type MULTIPOS on x10, x10express and tx16s (radio/util/hw_defs/pot_config.py:196-202, 254-267), shown as 6POS on all three (legacy_names.py:5, 34-40); six detents checked by the owner on his X10S Express with EdgeTX 2.12.6. 6 trims: targets/horus/board.h:141 (NUM_TRIMS 6).',
+        inventory: 'SA-SE, SG 3-pos, SF 2-pos, SH momentary: EdgeTX v2.12.5 radio/util/hw_defs/switch_config.py:708-719. Pots/sliders: targets/horus/hal.h:433-455,499-501 (POT1-3, SLIDER1-2). 6POS: input P2, default type MULTIPOS on x10, x10express and tx16s (radio/util/hw_defs/pot_config.py:196-202, 254-267), shown as 6POS on all three (legacy_names.py:5, 34-40); six detents checked on a real X10S Express with EdgeTX 2.12.6. 6 trims: targets/horus/board.h:141 (NUM_TRIMS 6).',
         layout: 'ESTIMATED from the description of the IFWG X10S Express photo (shoulder SE/SF left, SG/SH right, front SA/SB left, SC/SD right, three knobs top centre, side sliders, trims at the sticks). No measurement. T1-T4 trim placement guessed (T1/T4 below sticks, T2/T3 beside). T5/T6 exist in EdgeTX, physical place unknown. Check against the real Horus.',
     },
 };
@@ -137,7 +133,7 @@ const gx12 = {
     },
     sources: {
         inventory: 'Manual A1.8 page 1 (labels: SB/SC/SE/SF 3-Position, SA/SD/SG/SH Button, S1/S2 Slider, P1/P2 Dial, T1-T4 Trim, 6 Pos Buttons). EdgeTX v2.12.5 targets/taranis/hal.h:1735-1750 confirms 2 pots + 2 sliders on GX12. The manual calls S1/S2 sliders, the bottom dials P1/P2; EdgeTX shows the same names (radio/util/hw_defs/legacy_names.py:683-710), its mix sources see knobs.js. 6 buttons: EdgeTX v2.12.5 targets/taranis/CMakeLists.txt:325 FUNCTION_SWITCHES on GX12, hal.h:1305-1340 pins SI..SN as custom switches 0..5, named SW1..SW6 (radio/util/hw_defs/hal_switches.py:131-137); SA/SD are custom switches 7/6 (hal.h:648, :906). Default per new model: SW1..SW6 2POS in group 1, group always on, SW1 starts on; SA/SD GLOBAL (model_init.cpp:105-131). Group mix source GR1 (yaml_datastructs_funcs.cpp:223-229, mixer.cpp:460-481).',
-        layout: 'Read by eye from the maker\'s product photos (radiomasterrc.com, 8.12.2026), as in drawings/gx12.js: front from the straight front view; shoulder depth from the side view with the printed names SB, SG, SE, x from the view of the back, right side mirrored. Names checked against the manual figure. Trim assignment as labelled on the radio.',
+        layout: 'Read by eye from the maker\'s product photos (radiomasterrc.com), as in drawings/gx12.js: front from the straight front view; shoulder depth from the side view with the printed names SB, SG, SE, x from the view of the back, right side mirrored. Names checked against the manual figure. Trim assignment as labelled on the radio.',
     },
 };
 
@@ -178,8 +174,7 @@ const pocket = {
     },
 };
 
-// --- Beta transmitters (9.12.2026). Facts: field notes radio-setup/SENDER_FAKTEN_BETA.md (EdgeTX v2.12.6,
-// commit d218bfef; paths relative to radio/). The places come from the drawings (drawings/<row>.js); these
+// --- Beta transmitters. Facts: EdgeTX v2.12.6 (commit d218bfef; paths relative to radio/). The places come from the drawings (drawings/<row>.js); these
 // templates have no layout estimate of their own (an empty layout is only used without a drawing).
 // Element names are those printed on the radio, as the drawings label them; knob sources see knobs.js.
 
@@ -202,7 +197,7 @@ const tx16smk3 = {
         { name: 'SE', type: '3pos', positions: POS_3 },
         { name: 'SF', type: '2pos', positions: POS_2 },
         // Before SG and SH on purpose: channelMap() hands out the channels in inventory order, so the six
-        // buttons get a channel up to CH12 that ExpressLRS 12ch still sends; SG/SH come after (owner 9.12.).
+        // buttons get a channel up to CH12 that ExpressLRS 12ch still sends; SG/SH come after.
         functionGroup(),
         { name: 'SG', type: '3pos', positions: POS_3 },
         // A push button on the radio (quick start guide 1.4 page 1), set up as 2POS by EdgeTX: both send

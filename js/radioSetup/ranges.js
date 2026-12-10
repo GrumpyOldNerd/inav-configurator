@@ -15,7 +15,7 @@ export const CHANNEL_RANGE_STEP_WIDTH = 25;
 export const MAX_MODE_ACTIVATION_CONDITION_COUNT = 40;
 // src/main/rx/rx.h:90 - AUX index 0 is RC channel 5.
 export const NON_AUX_CHANNEL_COUNT = 4;
-// Owner's assumption for the wizard (firmware allows up to 34, rx.h:88).
+// The channels the wizard uses: 16, as EdgeTX and ExpressLRS send (the firmware takes up to 34, rx.h:88).
 export const RC_CHANNEL_COUNT = 16;
 export const FIRST_AUX_CHANNEL = NON_AUX_CHANNEL_COUNT + 1;
 
@@ -106,11 +106,4 @@ export function positionRanges(element) {
 // Mirrors rc_modes.c:240-250 (IS_RANGE_USABLE + half-open test).
 export function isRangeActive(range, us) {
     return range.start < range.end && us >= range.start && us < range.end;
-}
-
-export function rangeToSteps(range) {
-    return {
-        startStep: (range.start - CHANNEL_RANGE_MIN) / CHANNEL_RANGE_STEP_WIDTH,
-        endStep: (range.end - CHANNEL_RANGE_MIN) / CHANNEL_RANGE_STEP_WIDTH,
-    };
 }

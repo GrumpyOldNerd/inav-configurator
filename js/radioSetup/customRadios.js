@@ -22,21 +22,21 @@
 //               source      EdgeTX name read from radio.yml (switchConfig or potsConfig key), null = placed from the
 //                           element bar without one
 //               edgetxType  the type radio.yml gave it (2POS, 3POS, TOGGLE, with_detent ...), null without
-//             (a "locked" key of stores from round 11 is read over: every element moves in the editor)
 //   core      { ARM, STAB, RTH }: element names (ARM and STAB always set in the store, RTH may be null; see coreProblems())
 //   edgetx    null = no radio.yml: the wizard writes the flight controller only and shows a table to set the radio
 //             up by hand (transcribeRows()); else { board, semver, family } read from radio.yml, family = the
 //             EDGETX_BOARDS entry the pilot chose for a board whose schema is not checked (boardSchema())
 
-import { BOX, ACRO, LATCH_REQUIRED } from './modes.js';
+import { BOX, LATCH_REQUIRED } from './modes.js';
 import { TEMPLATES, isSwitch, isLatching } from './templates.js';
-import { PROFILES } from './profiles.js';
+import { PROFILES, STAB_MODES } from './profiles.js';
 import { TEMPLATE_RADIO_BOARDS, parseRadioYaml } from './radioSd.js';
 import { EDGETX_BOARDS, modelBoard, invalidNameChars } from './edgetxModel.js';
 import { radioForBoard, setCustomRadioRows } from './radios.js';
 import { KNOB_FORBIDDEN_MODES, isKnob } from './knobs.js';
 import { edgetxMultiposValues, positionRanges } from './ranges.js';
 import { parseEdgetxYaml, isMap } from './edgetxRead.js';
+import { isObject, clamp01, deepFreeze, normalizeName, nameKey } from './util.js';
 
 export const CUSTOM_RADIO_STORE_KEY = 'radioWizardCustomRadios';
 // The radio being made or edited, so it survives leaving the tab: { draft, savedId } (js/radioWizardRadio.js)
@@ -66,7 +66,6 @@ const POSITIONS = Object.freeze({
 });
 // Values and edges of a 6-position element as the Horus and Boxer 6POS (templates.js)
 const SIX_EDGES = Object.freeze([900, 1100, 1325, 1500, 1675, 1900, 2100]);
-const STAB_MODES = Object.freeze([BOX.ANGLE, ACRO, BOX.MANUAL]);   // as profiles.js: Up ANGLE / Mid ACRO / Down MANUAL
 // Element types that fit a radio.yml type (switchConfig and potsConfig; potsConfig spellings lower case)
 const EDGETX_TYPES = Object.freeze({
     '2POS': Object.freeze(['2pos', 'latching']),
@@ -90,20 +89,6 @@ const TRIM_LAYOUT = Object.freeze({
 const ASPECT = 0.67;
 const SLIDER_LEN = 0.28;
 
-function deepFreeze(o) {
-    Object.values(o).forEach((v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) deepFreeze(v); });
-    return Object.freeze(o);
-}
-
-const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-
-export function cleanRadioName(text) {
-    return String(text ?? '').replace(/\s+/g, ' ').trim();
-}
-
-const keyOf = (name) => cleanRadioName(name).toLowerCase();
-
 export function isCustomRadioId(id) {
     return typeof id === 'string' && new RegExp(`^${CUSTOM_RADIO_ID_PREFIX}[a-z0-9]+$`).test(id);
 }
@@ -122,15 +107,27 @@ export function allowedTypes(element) {
 
 export const isSwitchType = (type) => Boolean(POSITIONS[type]);
 
-// Why an element name cannot be taken, null when it can: { code, params }, text auxiliaryRadioWizardRadioElement_<code>.
-//   EMPTY, TOO_LONG ($1 = the most), CHARS ($1 = characters EdgeTX does not keep), TAKEN (another element or a trim).
-// others: names of the other elements.
+// Why a name (of a model, a radio or an element) cannot be taken, null when it can: { code, params }, text
+// auxiliaryRadioWizardName_<code>. The caller hands it in as it is kept (normalizeName() or trimmed).
+//   EMPTY     nothing
+//   TOO_LONG  longer than max ($1 = max)
+//   CHARS     characters EdgeTX does not keep ($1 = those characters); checked only with edgetxChars, for a name that
+//             goes into a radio file exactly as it is
+export const NAME_PROBLEMS = Object.freeze(['EMPTY', 'TOO_LONG', 'CHARS']);
+export function nameProblem(name, max, edgetxChars = true) {
+    if (!name) return { code: 'EMPTY', params: [] };
+    if (name.length > max) return { code: 'TOO_LONG', params: [String(max)] };
+    const chars = edgetxChars ? invalidNameChars(name) : [];
+    if (chars.length) return { code: 'CHARS', params: [chars.join(' ')] };
+    return null;
+}
+
+// Why an element name cannot be taken, null when it can: { code, params }, nameProblem() or TAKEN (another element or
+// a trim, text auxiliaryRadioWizardRadioElement_TAKEN). others: names of the other elements.
 export function elementNameProblem(raw, others = []) {
     const name = String(raw ?? '').trim();
-    if (!name) return { code: 'EMPTY', params: [] };
-    if (name.length > ELEMENT_NAME_MAX) return { code: 'TOO_LONG', params: [String(ELEMENT_NAME_MAX)] };
-    const chars = invalidNameChars(name);
-    if (chars.length) return { code: 'CHARS', params: [chars.join(' ')] };
+    const problem = nameProblem(name, ELEMENT_NAME_MAX);
+    if (problem) return problem;
     if (others.includes(name) || Object.hasOwn(TRIM_LAYOUT, name)) return { code: 'TAKEN', params: [name] };
     return null;
 }
@@ -143,7 +140,6 @@ function normalizeElement(raw) {
     const edgetxType = source && typeof raw.edgetxType === 'string' && EDGETX_TYPES[raw.edgetxType] ? raw.edgetxType : null;
     const element = { name, type: raw.type, face: raw.face, x: clamp01(raw.x), y: clamp01(raw.y), source, edgetxType };
     if (!allowedTypes(element).includes(element.type)) return null;
-    // A "locked" key of the editor's former position lock (round 11, dropped 10.12.2026) is read over and not kept
     return element;
 }
 
@@ -380,7 +376,7 @@ export function customRadioProfile(entry) {
 function normalizeRadio(raw) {
     if (!isObject(raw) || !isCustomRadioId(raw.id) || typeof raw.name !== 'string') return null;
     if (raw.formatVersion !== undefined && raw.formatVersion !== CUSTOM_RADIO_FORMAT) return null;
-    const name = cleanRadioName(raw.name.slice(0, RADIO_NAME_MAX));
+    const name = normalizeName(raw.name.slice(0, RADIO_NAME_MAX));
     if (!name) return null;
     const elements = normalizeElements(raw.elements);
     const chosen = isObject(raw.core) ? raw.core : {};
@@ -396,7 +392,7 @@ export function normalizeCustomRadios(stored) {
     const out = [];
     (Array.isArray(stored) ? stored : []).forEach((raw) => {
         const radio = normalizeRadio(raw);
-        if (radio && !out.some((r) => r.id === radio.id || keyOf(r.name) === keyOf(radio.name))) out.push(radio);
+        if (radio && !out.some((r) => r.id === radio.id || nameKey(r.name) === nameKey(radio.name))) out.push(radio);
     });
     return out;
 }
@@ -421,15 +417,12 @@ export function moveRadioElement(radios, id, name, place) {
 }
 
 export function findRadio(radios, name) {
-    return radios.find((r) => keyOf(r.name) === keyOf(name)) || null;
+    return radios.find((r) => nameKey(r.name) === nameKey(name)) || null;
 }
 
-// Why a radio name cannot be saved, null when it can: { code, params }, text auxiliaryRadioWizardRadioName_<code>.
+// Why a radio name cannot be saved, null when it can (nameProblem()). It stays in the Configurator: any characters.
 export function radioNameProblem(raw) {
-    const name = cleanRadioName(raw);
-    if (!name) return { code: 'EMPTY', params: [] };
-    if (name.length > RADIO_NAME_MAX) return { code: 'TOO_LONG', params: [String(RADIO_NAME_MAX)] };
-    return null;
+    return nameProblem(normalizeName(raw), RADIO_NAME_MAX, false);
 }
 
 // A new id: prefix + now in base 36, counted up while it is taken.

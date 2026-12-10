@@ -28,11 +28,12 @@
  */
 
 import { LOGIC_OPERATORS } from './logicConditionOperators.js';
+import { FIRST_AUX_CHANNEL } from './radioSetup/ranges.js';
 
 // Operations, src/main/programming/logic_condition.h:34-35, :39 and :44
 export const LC_OP = Object.freeze({ GREATER_THAN: 2, LOWER_THAN: 3, AND: 7, NOT: 12 });
 // Operand A is the number of the channel it takes over, :70 and logic_condition.c:438-443
-const RC_CHANNEL_OVERRIDE = 38;
+export const RC_CHANNEL_OVERRIDE = 38;
 // Operand types, logic_condition.h:100-104
 export const LC_OPERAND = Object.freeze({ VALUE: 0, RC_CHANNEL: 1, FLIGHT: 2, LC: 4 });
 // Flight operand "is failsafe": logic_condition.h:136 (ARM_TIMER = 0 at :112), 1 while the
@@ -42,7 +43,6 @@ export const FLIGHT_IS_FAILSAFE = 24;
 export const MAX_LOGIC_CONDITIONS = 64;
 // The RC operand is the 1-based channel number, 1..34 (logic_condition.c:1117-1121, rx.h:88)
 const MAX_RC_CHANNEL = 34;
-export const FIRST_AUX_CHANNEL = 5;
 
 // Same scale and step as the mode ranges (tabs/auxiliary.js addRangeToMode)
 export const TRIGGER_MIN = 900;
@@ -53,7 +53,7 @@ export const TRIGGER_STEP = 25;
 export const CAMBER_MIN_GAP = 100;
 // As the mode ranges' slider margin
 export const BUTTERFLY_MIN_WIDTH = 50;
-// CH5 ARM, CH6 stabilisation, CH7 RTH stay reserved (radio-setup, Henrik)
+// CH5 ARM, CH6 stabilisation, CH7 RTH stay reserved for the core of the radio wizard
 export const CORE_CHANNELS = Object.freeze([5, 6, 7]);
 export const SERVO_WIZARD_BUILDS_KEY = 'servoWizardBuilds';
 // Reset values of a slot, logic_condition.c:71-88
@@ -90,7 +90,7 @@ export function hasFlapRules(rules) {
     return Array.isArray(rules) && rules.some((r) => Boolean(r) && r.used && Number(r.input) === SERVO_INPUT_FLAPS);
 }
 
-// What the Modes tab shows for camber (10.12.2026): 'boxes' with the Servo Wizard's roles (readTriggers() as before),
+// What the Modes tab shows for camber: 'boxes' with the Servo Wizard's roles (readTriggers()),
 // 'hint' for an aircraft with flaps but no roles (camber and butterfly come with the Servo Wizard), 'none' otherwise,
 // also while the servo rules are not read.
 export function camberDisplay(roles, rules) {

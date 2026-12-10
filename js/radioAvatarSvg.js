@@ -19,7 +19,7 @@
 // The housing is drawn from data (js/radioSetup/drawings), in units of 1 % of its width.
 
 import { ACRO, modeById } from './radioSetup/index.js';
-import { placeSymbols, placeCallouts, spreadButtons, firstFree } from './radioAvatarLayout.js';
+import { placeSymbols, placeCallouts, spreadButtons, firstFree, PLACE_R } from './radioAvatarLayout.js';
 
 export const AVATAR_W = 1300;
 const BX = 300;          // left edge of the housing
@@ -55,10 +55,9 @@ const STRIP_MARGIN = 3;
 const STICK_CAP = 0.2;
 const STICK_LEN = 4;
 
-// Switch symbols. Twice their first size (owner 8.12.); the position dots keep theirs (owner 6.12.:
-// r 7.2, 6-position ring 9) and belong to the click target. A toggle switch or button
-// holds its name and, right of it, the column of dots in the direction the lever travels (owner
-// 1.12.), position 0 at the top. A 6-position element has its dots on a ring around its body.
+// Switch symbols. The position dots (r 7.2, 6-position ring 9) belong to the click target. A toggle switch or
+// button holds its name and, right of it, the column of dots in the direction the lever travels, position 0 at
+// the top. A 6-position element has its dots on a ring around its body.
 // Symbols stand on the true place of the switch; where neighbours are too close they are moved
 // (js/radioAvatarLayout.js), and a symbol that no longer covers its place is linked to a mark there.
 export const SWITCH_R = 34;
@@ -74,7 +73,6 @@ const NAME_SIZE = 16;
 export const SIX_DOT_R = 9;
 const SIX_RING = SIX_BODY_R + SIX_DOT_R;
 const UNVERIFIED_GAP = 4;
-const PLACE_R = 5;
 const HIT_HALF = 22;             // click target of a knob or slider, at least
 const HIT_LABEL = 5;             // and around its name
 
@@ -260,7 +258,7 @@ export function dotCentres(e, px, py) {
             return { x: px + SIX_RING * Math.cos(a), y: py + SIX_RING * Math.sin(a), r: SIX_DOT_R };
         });
     }
-    // Owner (1.12.): the dots lie in the direction the lever travels. Toggle switches and buttons
+    // The dots lie in the direction the lever travels. Toggle switches and buttons
     // on both faces travel along the face's y axis (shoulder: front/rear, front face: up/down), so
     // the dots form a column right of the name, position 0 ("Up") at the top of the drawing.
     return e.positions.map((_, p) => ({ x: px + DOT_X, y: py + (p - (count - 1) / 2) * DOT_STEP, r: DOT_R }));

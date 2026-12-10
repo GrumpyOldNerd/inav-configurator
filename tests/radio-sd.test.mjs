@@ -181,7 +181,7 @@ describe('sdWritePlan', () => {
         assert.deepEqual(sdWritePlan({ sd: null, compare: null, edgetx }).reasons, ['NO_SD']);
     });
 
-    test('board blocked, model not ready, target taken (failure case 3 of the brief)', () => {
+    test('board blocked, model not ready, target taken', () => {
         assert.deepEqual(sdWritePlan({ sd, compare: { blocked: true }, edgetx }).reasons, ['RADIO_MISMATCH']);
         assert.deepEqual(sdWritePlan({ sd, compare: fine, edgetx: { ok: false, path: null } }).reasons, ['MODEL_NOT_READY']);
         assert.deepEqual(sdWritePlan({ sd, compare: fine, edgetx: { ok: true, path: 'MODELS/MODEL2.yml' } }).reasons, ['TARGET_EXISTS']);
