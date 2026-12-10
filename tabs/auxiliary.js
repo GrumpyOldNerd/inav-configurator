@@ -3988,7 +3988,8 @@ function finishGliderSave(result, modesSave, accepted) {
 
 auxiliaryTab.cleanup = function (callback) {
     // Unbind the wizard from this tab's DOM: late MSP callbacks (stick order, RC data) then render
-    // and update nothing.
+    // and update nothing. A name field still in focus is stored first (it stores on change).
+    $(document.activeElement).filter('.tab-auxiliary input[type="text"]').trigger('change');
     radioWizardAvatarLive.detach();
     radioWizardShown = false;
     if (radioWizardRadioEditor) {
