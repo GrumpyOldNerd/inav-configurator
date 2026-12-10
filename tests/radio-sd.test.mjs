@@ -97,14 +97,20 @@ describe('compareRadioWithTemplate', () => {
         });
     });
 
-    test('failure case 3: SH switched to 3POS on the radio -> warning, confirmation needed', () => {
+    test('failure case 3: SH switched to 3POS on the radio -> blocked: its middle sends 0 = 1500 us, the edge of "Pressed"', () => {
         const c = compareRadioWithTemplate(horus, parseRadioYaml(radioYml({ types: { SH: '3POS' } })), { usedSwitches: HORUS_USED });
-        assert.equal(c.blocked, false);
-        assert.equal(c.needsConfirm, true);
+        assert.equal(c.blocked, true);
         assert.deepEqual(c.mismatches, [{ sw: 'SH', expected: 'TOGGLE', actual: '3POS', used: true }]);
-        const f = c.findings.find((x) => x.code === 'SWITCH_TYPE_DIFFERS');
-        assert.equal(f.level, 'warn');
-        assert.deepEqual(f.i18n, { key: 'auxiliaryRadioWizardSdSwitchDiffersUsed', params: ['SH', '3POS', 'TOGGLE'] });
+        const f = c.findings.find((x) => x.code === 'SWITCH_VALUES_DIFFER');
+        assert.equal(f.level, 'error');
+        assert.deepEqual(f.i18n, { key: 'auxiliaryRadioWizardSdSwitchValuesDiffer', params: ['SH', '3POS', 'TOGGLE'] });
+        // A 3-position switch set up as 2POS only loses its middle: confirmation, no block
+        const two = compareRadioWithTemplate(horus, parseRadioYaml(radioYml({ types: { SB: '2POS' } })), { usedSwitches: HORUS_USED });
+        assert.deepEqual([two.blocked, two.needsConfirm, codes(two.findings)], [false, true, ['BOARD_OK', 'SWITCH_TYPE_DIFFERS']]);
+        assert.deepEqual(two.findings[1].i18n, { key: 'auxiliaryRadioWizardSdSwitchDiffersUsed', params: ['SB', '2POS', '3POS'] });
+        // Not used by the model: only said
+        const unused = compareRadioWithTemplate(horus, parseRadioYaml(radioYml({ types: { SH: '3POS' } })), { usedSwitches: ['SF', 'SA', 'SD'] });
+        assert.deepEqual([unused.blocked, unused.needsConfirm, unused.findings[1].level], [false, false, 'info']);
     });
 
     test('difference on an unused switch is only reported', () => {
@@ -114,9 +120,10 @@ describe('compareRadioWithTemplate', () => {
     });
 
     test('switch disabled (NONE) or missing on the radio', () => {
+        // NONE sends 0 whatever the switch does (mixer.cpp:449-451): the used switch is dead, blocked
         const none = compareRadioWithTemplate(horus, parseRadioYaml(radioYml({ types: { SF: 'NONE' } })), { usedSwitches: HORUS_USED });
         assert.deepEqual(none.mismatches, [{ sw: 'SF', expected: '2POS', actual: 'NONE', used: true }]);
-        assert.equal(none.needsConfirm, true);
+        assert.deepEqual([none.blocked, codes(none.findings)], [true, ['BOARD_OK', 'SWITCH_VALUES_DIFFER']]);
         const missing = compareRadioWithTemplate(horus, parseRadioYaml(radioYml({ types: { SE: undefined } })), { usedSwitches: HORUS_USED });
         assert.deepEqual(missing.mismatches, [{ sw: 'SE', expected: '3POS', actual: null, used: true }]);
         assert.equal(missing.findings.find((x) => x.code === 'SWITCH_MISSING').level, 'warn');

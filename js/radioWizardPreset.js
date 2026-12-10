@@ -4,7 +4,9 @@
 // Modes & Radio Wizard panel: which switch feeds which channel, for the avatar, the switch table
 // and the SD card check. Pure: no DOM, no FC, no MSP.
 
-import { TEMPLATES, EDGETX_BOARDS, findElement } from './radioSetup/index.js';
+import { TEMPLATES, PROFILES, PRESET_STAGE, EDGETX_BOARDS, BOX, ACRO, findElement, cellModes, resolveAssignment } from './radioSetup/index.js';
+import { CHAIN_COMMANDS, CHAIN_TICKS } from './radioSetup/presets.js';
+import { encodeCell, decodeCell, cellText, buildWizardView, presetExport, sanitizeOverrides } from './radioWizardPanel.js';
 
 // Template element of an EdgeTX switch position as the preset lines name it ("SA1", "SD2",
 // "SW12"): the position digit is the last character. A custom function switch (SW1..SW6) of a
@@ -32,6 +34,7 @@ export function presetSwitchChannels(templateId, channels) {
     };
     (channels || []).forEach((c) => {
         if (c.source) add(c.source, c.channel);
+        (c.pair || []).forEach((sw) => add(sw, c.channel));
         (c.lines || []).forEach((l) => (l.when || []).forEach((pos) => add(presetElementName(template, pos), c.channel)));
     });
     Object.keys(out).forEach((name) => out[name].sort((a, b) => a - b));
@@ -46,14 +49,82 @@ export function presetUsedSwitches(templateId, channels) {
 // The wizard view of the preset's stage (buildWizardView without overrides) with the preset's
 // channels: row.channel = lowest channel the switch feeds (null = not used), row.channels = all of
 // them. Rows are ordered as buildWizardView orders them: by channel, free switches last.
-export function presetAvatarView(view, channels) {
+// The view shows only what the file and the FC do (10.12.2026): a cell keeps a mode only when a channel the switch feeds
+// carries it (a stage proposal the preset puts elsewhere or leaves out, e.g. OSD ALT 1 / 2 on the Horus SC in Flight &
+// Navigation, where the OSD layouts sit on the knob S1, is shown free); ACRO only on a switch that feeds a channel.
+// ARM on a button pair (the preset's ARM channel): each button's pressed position shows ARM, with pair = the other
+// button. chain (presetExport().chain, null = none): the row of the chain's button gets chain = { commands }, what holding
+// and releasing it does on the radio (radioWizardPreset.js chainLines()).
+export function presetAvatarView(view, channels, chain = null) {
     const bySwitch = presetSwitchChannels(view.transmitter, channels);
+    const carried = new Map((channels || []).map((c) => [c.channel, new Set((c.levels || []).flatMap((l) => l.modes))]));
+    const armPair = ((channels || []).find((c) => c.role === 'ARM' && Array.isArray(c.pair)) || {}).pair || null;
     const rows = view.rows.map((row) => {
         const list = bySwitch[row.sw] || [];
-        return { ...row, channel: list.length ? list[0] : null, channels: list };
+        const modes = new Set(list.flatMap((ch) => [...(carried.get(ch) || [])]));
+        const cells = row.cells.map((cell) => {
+            // a button of the ARM pair: pressed ARM with the other one, released nothing. No lock (10.12.2026): a change goes
+            // through presets.js applyPresetChanges() (ARM moved, or ARM_PAIR for a mode next to the pair)
+            if (armPair && armPair.includes(row.sw)) {
+                return cell.pos === 1
+                    ? { ...cell, value: encodeCell(BOX.ARM), text: cellText(BOX.ARM), src: 'core', locked: false, pair: armPair.find((sw) => sw !== row.sw) }
+                    : { ...cell, value: '', text: '', src: null, locked: false };
+            }
+            const decoded = decodeCell(cell.value);
+            if (decoded === ACRO) return list.length ? cell : { ...cell, value: '', text: '', src: null };
+            const ids = cellModes(decoded);
+            const kept = ids.filter((id) => modes.has(id));
+            if (kept.length === ids.length) return cell;
+            const value = kept.length > 1 ? kept : (kept.length ? kept[0] : null);
+            return { ...cell, value: encodeCell(value), text: cellText(value), src: value === null ? null : cell.src };
+        });
+        const out = { ...row, cells, channel: list.length ? list[0] : null, channels: list };
+        if (chain && chain.button === row.sw) out.chain = { commands: Boolean(chain.commands) };
+        return out;
     });
     rows.sort((a, b) => (a.channel || Infinity) - (b.channel || Infinity) || a.order - b.order);
     return { ...view, rows };
+}
+
+// The cells a preset shows (presetAvatarView() with the channels of its file) as overrides of a Custom model, with the
+// pilot's changes on top ("continue as Custom", radioWizardEdit.js presetToCustom()). A stage cell no channel of the
+// preset carries (e.g. OSD on SC of the Horus Flight & Navigation, the OSD runs on S1) is not taken; cells of the core
+// proposal (src 'core') come from the Custom model's own core, so none is lost; a core cell the pilot changed or cleared on
+// the preset comes with his changes (a cleared one stays an explicit free cell, else the proposal would fill it again). The channels come from the preset without the changes, so a
+// change that does not fit the preset (the reason to continue as Custom) cannot hide the rest.
+export function presetShownOverrides(templateId, preset, changes = {}) {
+    const stage = PRESET_STAGE[preset];
+    const { channels } = presetExport({ transmitter: templateId, preset });
+    const view = presetAvatarView(buildWizardView({ transmitter: templateId, stage }), channels);
+    const out = {};
+    view.rows.forEach((row) => row.cells.forEach((cell) => {
+        if (cell.src === 'core' || cell.value === '') return;
+        out[row.sw] = out[row.sw] || {};
+        out[row.sw][cell.pos] = decodeCell(cell.value);
+    }));
+    const own = sanitizeOverrides(TEMPLATES[templateId], PROFILES[templateId], changes);
+    Object.keys(own).forEach((sw) => { out[sw] = { ...(out[sw] || {}), ...own[sw] }; });
+    // a change that clears a cell: nothing there in the Custom model either (kept as null where the Custom model's own core
+    // would fill it)
+    const proposal = resolveAssignment(TEMPLATES[templateId], PROFILES[templateId], 'none').cells;
+    Object.keys(out).forEach((sw) => {
+        Object.keys(out[sw]).forEach((pos) => { if (out[sw][pos] === null && !(proposal[sw] && proposal[sw][pos])) delete out[sw][pos]; });
+        if (!Object.keys(out[sw]).length) delete out[sw];
+    });
+    return sanitizeOverrides(TEMPLATES[templateId], PROFILES[templateId], out);
+}
+
+// What the chain of the preset's button does, one line per hold time (presets.js buttonChain(), CHAIN_COMMANDS): { key,
+// from, to } with the seconds of the release window (to null = open end); key reset (timer 1 of the radio), osdMenu, save,
+// loadMission (stick commands on CH1-CH4 while disarmed, throttle down), end (a tone, nothing runs). commands false:
+// only the timer reset is written (presets.js chainCommandsAllowed()).
+export function chainLines(commands) {
+    const ticks = CHAIN_TICKS.map((t) => t / 10);
+    const lines = [{ key: 'reset', from: 0, to: ticks[0] }];
+    if (!commands) return lines;
+    CHAIN_COMMANDS.forEach((command, k) => lines.push({ key: command.key, from: ticks[k], to: ticks[k + 1] }));
+    lines.push({ key: 'end', from: ticks[ticks.length - 1], to: null });
+    return lines;
 }
 
 // RC channels (5..24) the servo mixer rules read. rules: [{ used, input }] with the firmware's

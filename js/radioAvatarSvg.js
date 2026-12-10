@@ -4,13 +4,18 @@
 // Pure: returns a string, no DOM. Sizes are user units of the viewBox, so the drawing scales with
 // its container; colours come from classes in src/css/tabs/auxiliary.css. The tab finds the live
 // parts by data-sw / data-pos and only moves classes and the live text:
-//   .radio-avatar-row[data-sw][data-pos]   callout row of a position (.locked or .editable),
+//   .radio-avatar-callout[data-sw]         callout of a control
+//   .radio-avatar-switch[data-sw]          symbol of a switch
+//   .radio-avatar-row[data-sw][data-pos]   callout row of a position (.locked = fixed core),
 //                                          of a proportional knob without data-pos
 //   .radio-avatar-dot[data-sw][data-pos]   position marker on the switch
 //   .radio-avatar-btn[data-sw][data-pos]   button of a multi-button switch (GX12 GR1)
-//   .radio-avatar-analog[data-sw]          assignable knob or slider (.editable, .used)
+//   .radio-avatar-analog[data-sw]          assignable knob or slider (.used)
 //   .radio-avatar-live[data-sw]            live text in the callout header
 //   tspan[data-mode]                       one mode of a row
+//   .radio-avatar-hit[data-sw]             invisible click target under a knob or slider and its name
+// Symbol, name and callout of a control with .editable open its dialog; by keyboard each control is one
+// stop, the callout, or the symbol of a knob without one.
 // The housing is drawn from data (js/radioSetup/drawings), in units of 1 % of its width.
 
 import { ACRO, modeById } from './radioSetup/index.js';
@@ -51,7 +56,7 @@ const STICK_CAP = 0.2;
 const STICK_LEN = 4;
 
 // Switch symbols. Twice their first size (owner 8.12.); the position dots keep theirs (owner 6.12.:
-// r 7.2, 6-position ring 9) and are click targets like the callout rows. A toggle switch or button
+// r 7.2, 6-position ring 9) and belong to the click target. A toggle switch or button
 // holds its name and, right of it, the column of dots in the direction the lever travels (owner
 // 1.12.), position 0 at the top. A 6-position element has its dots on a ring around its body.
 // Symbols stand on the true place of the switch; where neighbours are too close they are moved
@@ -70,6 +75,8 @@ export const SIX_DOT_R = 9;
 const SIX_RING = SIX_BODY_R + SIX_DOT_R;
 const UNVERIFIED_GAP = 4;
 const PLACE_R = 5;
+const HIT_HALF = 22;             // click target of a knob or slider, at least
+const HIT_LABEL = 5;             // and around its name
 
 export function escapeSvg(text) {
     return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -85,10 +92,11 @@ export function positionSymbols(element) {
     return element.positions.map((_, p) => String(p + 1));
 }
 
-export function modeLabel(mode) {
+// names(id): what the tab calls the mode (texts.modeName), default its name in the firmware.
+export function modeLabel(mode, names) {
     if (mode === ACRO) return ACRO;
     const found = modeById(mode);
-    return found ? found.name : `box #${mode}`;
+    return (names && names(mode)) || (found ? found.name : `box #${mode}`);
 }
 
 // ---- shapes of the drawing -----------------------------------------------------------------------
@@ -378,6 +386,8 @@ function trimOf(e, here) {
 
 // Switches always have a callout, knobs and sliders once they are assigned (js/radioAvatar.js).
 const hasCallout = (e) => Boolean(e.positions);
+// Rows of a callout: one per position, one more per line of a button chain (e.chain.lines)
+const calloutRows = (e) => e.positions.length + (e.chain ? e.chain.lines.length : 0);
 
 const layoutCache = new WeakMap();
 
@@ -388,7 +398,7 @@ const layoutCache = new WeakMap();
 // Depends only on the drawing and the kinds of the elements, not on modes or live state, so it is
 // computed once per transmitter and face.
 export function avatarGeometry(model, face) {
-    const key = face + JSON.stringify(model.elements.map((e) => [e.name, e.type, e.unverified, e.positions ? e.positions.length : 0, e.place]));
+    const key = face + JSON.stringify(model.elements.map((e) => [e.name, e.type, e.unverified, e.positions ? calloutRows(e) : 0, e.place]));
     let known = layoutCache.get(model.drawing);
     if (!known) layoutCache.set(model.drawing, known = new Map());
     if (!known.has(key)) known.set(key, computeGeometry(model, face));
@@ -506,7 +516,7 @@ function computeGeometry(model, face) {
         const at = symbols[e.name] || { x: map.x(e.place.x), y: map.y(e.place.y) };
         // The leader of a button block ends at the button next to its callout.
         const end = at.buttons ? at.buttons.slice().sort((a, b) => (e.place.side === 'left' ? a[0] - b[0] : b[0] - a[0]))[0] : [at.x, at.y];
-        return { sw: e.name, side: e.place.side, h: HH + e.positions.length * RH + 6, w: CW, ex: end[0], ey: end[1], x: 0, y: 0, path: null };
+        return { sw: e.name, side: e.place.side, h: HH + calloutRows(e) * RH + 6, w: CW, ex: end[0], ey: end[1], x: 0, y: 0, path: null };
     });
     placeCallouts(boxes, { obstacles, columns, width: CW, gap: GAP, top: MARGIN, bottom });
     boxes.forEach((b) => { bottom = Math.max(bottom, b.y + b.h); });
@@ -517,22 +527,22 @@ function computeGeometry(model, face) {
 
 // ---- markup --------------------------------------------------------------------------------------
 
-// A dot is a click target like its callout row: editable unless it is a locked core cell.
 function dots(e, px, py, texts) {
     return dotCentres(e, px, py).map((d, p) => {
         const cell = e.positions[p];
-        return `<circle class="radio-avatar-dot ${cellClass(cell)}" data-sw="${escapeSvg(e.name)}" data-pos="${p}" cx="${n(d.x)}" cy="${n(d.y)}" r="${d.r}"><title>${escapeSvg(cellTitle(e, cell, texts))}</title></circle>`;
+        return `<circle class="radio-avatar-dot${lockedClass(cell)}" data-sw="${escapeSvg(e.name)}" data-pos="${p}" cx="${n(d.x)}" cy="${n(d.y)}" r="${d.r}"><title>${escapeSvg(cellTitle(e, cell, texts))}</title></circle>`;
     }).join('');
 }
 
-// locked: fixed core (lock icon); editable: click target; fixed: only shown (preset model).
-function cellClass(cell) {
-    if (cell.locked) return 'locked';
-    return cell.editable === false ? 'fixed' : 'editable';
-}
+const lockedClass = (cell) => (cell.locked ? ' locked' : '');
+const editableClass = (e) => (e.editable ? ' editable' : '');
+const button = (e, label) => (e.editable ? ` tabindex="0" role="button" aria-label="${escapeSvg(label)}"` : '');
+
+// " (with SG)" behind ARM on a button pair; texts.withPair(name) as the tab says it
+const pairNote = (cell, texts) => (cell.pair ? ` (${texts.withPair ? texts.withPair(cell.pair) : `with ${cell.pair}`})` : '');
 
 function cellTitle(e, cell, texts) {
-    const what = cell.modes.length ? cell.modes.map(modeLabel).join(' + ') : texts.free;
+    const what = (cell.modes.length ? cell.modes.map((m) => modeLabel(m, texts.modeName)).join(' + ') : texts.free) + pairNote(cell, texts);
     return `${e.name} ${cell.label}: ${what}${cell.locked ? ` (${texts.locked})` : ''}`;
 }
 
@@ -542,17 +552,18 @@ function switchGlyph(e, g, texts) {
     const name = escapeSvg(e.name);
     const at = g.symbols[e.name];
     const { x: px, y: py } = at;
-    let s = `<g class="radio-avatar-el radio-avatar-switch ${e.used ? 'used' : 'free'}${e.unverified ? ' unverified' : ''}" data-sw="${name}">`;
+    let s = `<g class="radio-avatar-el radio-avatar-switch ${e.used ? 'used' : 'free'}${e.unverified ? ' unverified' : ''}${editableClass(e)}" data-sw="${name}">`;
     if (at.buttons) {
         const symbols = positionSymbols(e);
         at.buttons.forEach(([x, y], p) => {
             const cell = e.positions[p];
             if (!cell) return;
-            s += `<g class="radio-avatar-btn ${cellClass(cell)}" data-sw="${name}" data-pos="${p}">`;
+            s += `<g class="radio-avatar-btn${lockedClass(cell)}" data-sw="${name}" data-pos="${p}">`;
             s += `<rect x="${n(x - BLOCK_HALF)}" y="${n(y - BLOCK_HALF)}" width="${2 * BLOCK_HALF}" height="${2 * BLOCK_HALF}" rx="6"/>`;
             s += `${text('', x, y + 6, NAME_SIZE, symbols[p])}</g>`;
         });
-        return `${s}${e.unverified ? doubtSvg(boundsOf(at.buttons)) : ''}</g>`;
+        const note = e.shownOnly && texts.shownOnlyNote ? `<title>${escapeSvg(texts.shownOnlyNote)}</title>` : '';
+        return `${s}${e.unverified ? doubtSvg(boundsOf(at.buttons)) : ''}${note}</g>`;
     }
     const six = e.type === '6pos';
     s += isSquare(e)
@@ -580,10 +591,12 @@ function placeMark(e, g) {
         + `<circle cx="${n(at.placeX)}" cy="${n(at.placeY)}" r="${PLACE_R}"/></g>`;
 }
 
-// What an assignable knob does, in one line.
-function knobTitle(e, texts) {
+// What a switch, knob or slider does, in one line.
+function controlTitle(e, texts) {
     if (!e.positions) return texts.free;
-    return e.proportional ? texts.proportional(e) : e.positions.map((cell) => `${cell.label} ${cell.modes.map(modeLabel).join(' + ') || texts.free}`).join(', ');
+    if (e.proportional) return texts.proportional(e);
+    const cells = e.positions.map((cell) => `${cell.label} ${cell.modes.map((m) => modeLabel(m, texts.modeName)).join(' + ') || texts.free}${pairNote(cell, texts)}`);
+    return cells.concat(chainTexts(e, texts)).join(', ');
 }
 
 function analogGlyph(e, g, under, texts) {
@@ -595,9 +608,10 @@ function analogGlyph(e, g, under, texts) {
     const rect = (w, h, r, cls = '') => `<rect${cls} x="${n(px - w)}" y="${n(py - h)}" width="${n(2 * w)}" height="${n(2 * h)}" rx="${r}"/>`;
     const knob = ' class="radio-avatar-knob"';
     const turn = e.place.rot ? ` transform="rotate(${e.place.rot} ${n(px)} ${n(py)})"` : '';
-    // An assignable knob is a click target for its choice.
+    // An assignable knob is a click target; without a callout it is also the stop of the keyboard.
     const state = e.editable ? ` editable${e.used ? ' used' : ''}" data-sw="${escapeSvg(e.name)}` : '';
-    let s = `<g class="radio-avatar-el radio-avatar-analog${state}"${e.name ? ` data-el="${escapeSvg(e.name)}"` : ''}${under ? ` data-under="${escapeSvg(under)}"` : ''}${turn}>`;
+    const stop = hasCallout(e) ? '' : button(e, `${e.name}: ${e.editable ? controlTitle(e, texts) : ''}`);
+    let s = `<g class="radio-avatar-el radio-avatar-analog${state}"${e.name ? ` data-el="${escapeSvg(e.name)}"` : ''}${under ? ` data-under="${escapeSvg(under)}"` : ''}${turn}${stop}>`;
     if (e.place.form === 'wheel') {
         // Thumb wheel or thumb lever: ribs across the direction of travel (the longer side).
         s += rect(half.w, half.h, 4);
@@ -619,13 +633,37 @@ function analogGlyph(e, g, under, texts) {
         s += `<circle cx="${n(px)}" cy="${n(py)}" r="${n(half.r)}"/><circle cx="${n(px)}" cy="${n(py)}" r="${n(half.r * 0.72)}"/>`;
         s += `<line x1="${n(px + half.r * 0.16)}" y1="${n(py - half.r * 0.23)}" x2="${n(px + half.r * 0.41)}" y2="${n(py - half.r * 0.57)}"/>`;
     }
-    if (e.editable) s += `<title>${escapeSvg(`${e.name}: ${knobTitle(e, texts)}`)}</title>`;
+    if (e.editable) s += `<title>${escapeSvg(`${e.name}: ${controlTitle(e, texts)}`)}</title>`;
     if (e.unverified) s += `</g><g class="radio-avatar-el unverified" data-el="${escapeSvg(e.name)}">${doubtSvg(shape)}`;
     return `${s}</g>`;
 }
 
-function lockIcon(x, y) {
+// Knobs and sliders are narrow: a click beside one or on its name counts too. Drawn below everything
+// else, so a neighbour keeps its own place.
+function hitAreas(knobs, g) {
+    const area = (e, x0, y0, x1, y1) => `<rect class="radio-avatar-hit editable" data-sw="${escapeSvg(e.name)}" x="${n(x0)}" y="${n(y0)}" width="${n(x1 - x0)}" height="${n(y1 - y0)}"/>`;
+    const around = knobs.map((e) => {
+        const s = analogShape(e, g.map.x, g.map.y, g.map.sy);
+        const b = s.r === undefined ? s : { x0: s.x - s.r, x1: s.x + s.r, y0: s.y - s.r, y1: s.y + s.r };
+        const x = g.map.x(e.place.x);
+        const y = g.map.y(e.place.y);
+        return area(e, Math.min(b.x0, x - HIT_HALF), Math.min(b.y0, y - HIT_HALF), Math.max(b.x1, x + HIT_HALF), Math.max(b.y1, y + HIT_HALF));
+    });
+    const names = knobs.flatMap((e) => g.labels.filter((l) => l.text === e.name).map((l) => {
+        const half = (labelWidth(l.text) * LABEL_SIZE) / 2 + HIT_LABEL;
+        return area(e, l.x - half, l.baseline - 9.5 - HIT_LABEL, l.x + half, l.baseline + 1.5 + HIT_LABEL);
+    }));
+    return around.concat(names).join('');
+}
+
+export function lockIcon(x, y) {
     return `<g class="radio-avatar-lock" transform="translate(${n(x)},${n(y)})"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3,6 V4 a3,3 0 0 1 6,0 V6"/></g>`;
+}
+
+// The lines of a button chain as the tab says them: texts.chainLine(line), default the key with its seconds
+function chainTexts(e, texts) {
+    if (!e.chain) return [];
+    return e.chain.lines.map((line) => (texts.chainLine ? texts.chainLine(line) : `${line.from}-${line.to === null ? '' : line.to} s ${line.key}`));
 }
 
 function callout(e, b, texts, displayOnly) {
@@ -633,33 +671,45 @@ function callout(e, b, texts, displayOnly) {
     const symbols = positionSymbols(e);
     const channels = e.channels && e.channels.length ? e.channels : (e.channel ? [e.channel] : []);
     const head = channels.length ? `${e.name} → ${channels.map((c) => `CH${c}`).join(', ')}` : e.name;
-    let s = `<g class="radio-avatar-callout ${e.used ? 'used' : 'free'}${e.unverified ? ' unverified' : ''}" data-sw="${name}">`;
+    let s = `<g class="radio-avatar-callout ${e.used ? 'used' : 'free'}${e.unverified ? ' unverified' : ''}${editableClass(e)}" data-sw="${name}"${button(e, `${e.name}: ${controlTitle(e, texts)}`)}>`;
     s += `<rect class="radio-avatar-box" x="${n(b.x)}" y="${n(b.y)}" width="${CW}" height="${b.h}" rx="6"/>`;
     s += `<path class="radio-avatar-head" d="M${n(b.x)},${n(b.y + HH)} V${n(b.y + 6)} Q${n(b.x)},${n(b.y)} ${n(b.x + 6)},${n(b.y)} H${n(b.x + CW - 6)} Q${n(b.x + CW)},${n(b.y)} ${n(b.x + CW)},${n(b.y + 6)} V${n(b.y + HH)} Z"/>`;
     s += `<text class="radio-avatar-head-text" x="${n(b.x + 10)}" y="${n(b.y + 17)}" font-size="13">${escapeSvg(head)}${e.unverified ? ` (${escapeSvg(texts.unverified)})` : ''}</text>`;
-    s += `<text class="radio-avatar-live" data-sw="${name}" x="${n(b.x + CW - 10)}" y="${n(b.y + 17)}" text-anchor="end" font-size="11">${e.used || displayOnly ? '' : escapeSvg(texts.notMixed)}</text>`;
+    // A chain button without a channel works on the radio itself: its hint instead of "no channel"
+    // Function buttons the wizard only draws (radioAvatar.js shownOnly): that instead of "no channel", the reason as title
+    const idle = (e.shownOnly && texts.shownOnly !== undefined && texts.shownOnly)
+        || (e.chain && texts.chainHint !== undefined ? texts.chainHint : texts.notMixed);
+    s += `<text class="radio-avatar-live" data-sw="${name}" x="${n(b.x + CW - 10)}" y="${n(b.y + 17)}" text-anchor="end" font-size="11">${e.used || displayOnly ? '' : escapeSvg(idle)}</text>`;
     if (e.unverified && e.verifyNote) s += `<title>${escapeSvg(e.verifyNote)}</title>`;
+    if (e.shownOnly && texts.shownOnlyNote) s += `<title>${escapeSvg(texts.shownOnlyNote)}</title>`;
     if (e.proportional) {
-        // One row without a position: what the channel moves; a click opens the choice of the knob.
-        const what = escapeSvg(texts.proportional(e));
-        return `${s}<g class="radio-avatar-row editable" data-sw="${name}"><title>${name}: ${what}</title>`
+        // One row without a position: what the channel moves.
+        const moves = escapeSvg(texts.proportional(e));
+        return `${s}<g class="radio-avatar-row" data-sw="${name}"><title>${name}: ${moves}</title>`
             + `<rect class="radio-avatar-row-bg" x="${n(b.x + 3)}" y="${n(b.y + HH + 1)}" width="${CW - 6}" height="${RH - 2}" rx="4"/>`
-            + `<text class="radio-avatar-mode" x="${n(b.x + 12)}" y="${n(b.y + HH + 15)}" font-size="13">${what}</text></g></g>`;
+            + `<text class="radio-avatar-mode" x="${n(b.x + 12)}" y="${n(b.y + HH + 15)}" font-size="13">${moves}</text></g></g>`;
     }
     e.positions.forEach((cell, p) => {
         const ry = b.y + HH + p * RH;
-        s += `<g class="radio-avatar-row ${cellClass(cell)}" data-sw="${name}" data-pos="${p}">`;
+        s += `<g class="radio-avatar-row${lockedClass(cell)}" data-sw="${name}" data-pos="${p}">`;
         s += `<title>${escapeSvg(cellTitle(e, cell, texts))}</title>`;
         s += `<rect class="radio-avatar-row-bg" x="${n(b.x + 3)}" y="${n(ry + 1)}" width="${CW - 6}" height="${RH - 2}" rx="4"/>`;
         s += `<text class="radio-avatar-symbol" x="${n(b.x + 12)}" y="${n(ry + 15)}" font-size="14">${escapeSvg(symbols[p])}</text>`;
         if (cell.modes.length) {
-            const spans = cell.modes.map((m) => `<tspan data-mode="${escapeSvg(String(m))}">${escapeSvg(modeLabel(m))}</tspan>`).join(' + ');
-            s += `<text class="radio-avatar-mode" x="${n(b.x + 34)}" y="${n(ry + 15)}" font-size="13">${spans}</text>`;
+            const spans = cell.modes.map((m) => `<tspan data-mode="${escapeSvg(String(m))}">${escapeSvg(modeLabel(m, texts.modeName))}</tspan>`).join(' + ');
+            s += `<text class="radio-avatar-mode" x="${n(b.x + 34)}" y="${n(ry + 15)}" font-size="13">${spans}${escapeSvg(pairNote(cell, texts))}</text>`;
         } else {
             s += `<text class="radio-avatar-mode radio-avatar-mode-free" x="${n(b.x + 34)}" y="${n(ry + 15)}" font-size="13">${escapeSvg(texts.free)}</text>`;
         }
         if (cell.locked) s += lockIcon(b.x + CW - 22, ry + 3);
         s += '</g>';
+    });
+    // The chain of a button, one row per hold time, in the rows' own classes
+    chainTexts(e, texts).forEach((line, k) => {
+        const ry = b.y + HH + (e.positions.length + k) * RH;
+        s += `<g class="radio-avatar-row" data-sw="${name}"><title>${escapeSvg(`${e.name}: ${line}`)}</title>`;
+        s += `<rect class="radio-avatar-row-bg" x="${n(b.x + 3)}" y="${n(ry + 1)}" width="${CW - 6}" height="${RH - 2}" rx="4"/>`;
+        s += `<text class="radio-avatar-mode" x="${n(b.x + 12)}" y="${n(ry + 15)}" font-size="13">${escapeSvg(line)}</text></g>`;
     });
     return `${s}</g>`;
 }
@@ -707,13 +757,13 @@ function tiltBody(model, g) {
 
 // texts: { title, free, locked, notMixed, unverified } as plain text (escaped here), unplaced(list)
 // returns the plain note for the elements whose place is unknown, proportional(element) what the
-// channel of a proportional knob moves.
+// channel of a proportional knob moves, modeName(id) (optional) what the tab calls a mode.
 export function renderAvatarSvg(model, face, texts) {
     const g = avatarGeometry(model, face);
     const here = model.elements.filter((e) => e.place && e.place.face === face);
     const switches = here.filter((e) => e.kind === 'switch');
     const byName = new Map(here.filter(hasCallout).map((e) => [e.name, e]));
-    let s = `<svg xmlns="http://www.w3.org/2000/svg" class="radio-avatar-svg" data-face="${face}" data-transmitter="${escapeSvg(model.radio || model.transmitter)}" viewBox="0 0 ${g.width} ${g.height}" role="img" aria-label="${escapeSvg(`${model.name}: ${texts.title}`)}">`;
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" class="radio-avatar-svg" data-face="${face}" data-transmitter="${escapeSvg(model.radio || model.transmitter)}" viewBox="0 0 ${g.width} ${g.height}" role="${model.displayOnly ? 'img' : 'group'}" aria-label="${escapeSvg(`${model.name}: ${texts.title}`)}">`;
     if (face === 'front') {
         s += housing(model.drawing.front, g.map, 'radio-avatar-outline');
         model.sticks.forEach((st) => { s += frontStick(st, g); });
@@ -721,6 +771,7 @@ export function renderAvatarSvg(model, face, texts) {
         s += tiltBody(model, g);
     }
     const analogs = here.filter((e) => e.kind !== 'switch');
+    s += hitAreas(analogs.filter((e) => e.editable), g);
     const glyph = (e) => {
         const pressed = e.kind === 'trim' && switches.find((sw) => trimOf(sw, here) === e);
         s += analogGlyph(e, g, pressed ? pressed.name : '', texts);
@@ -732,7 +783,11 @@ export function renderAvatarSvg(model, face, texts) {
     analogs.filter(hasCallout).forEach(glyph);   // like the switches on top of their leader
     switches.forEach((e) => { s += placeMark(e, g); });
     switches.forEach((e) => { s += switchGlyph(e, g, texts); });
-    g.labels.forEach((l) => { s += text(`radio-avatar-label radio-avatar-label-${l.kind}`, l.x, l.baseline, LABEL_SIZE, l.text); });
+    g.labels.forEach((l) => {
+        const label = text(`radio-avatar-label radio-avatar-label-${l.kind}`, l.x, l.baseline, LABEL_SIZE, l.text);
+        const named = here.find((e) => e.editable && e.name === l.text);
+        s += named ? `<g class="editable" data-sw="${escapeSvg(named.name)}">${label}</g>` : label;
+    });
     g.boxes.forEach((b) => { s += callout(byName.get(b.sw), b, texts, model.displayOnly); });
     if (g.noteY !== null) {
         s += `<text class="radio-avatar-note" x="${BX}" y="${g.noteY}" font-size="12">${escapeSvg(texts.unplaced(model.unplaced.join(', ')))}</text>`;

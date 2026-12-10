@@ -1,7 +1,7 @@
 'use strict';
 
 // Radio SD card of the Modes & Radio Wizard: reading RADIO/radio.yml, comparing the radio with the
-// chosen template, and the gate in front of "Write to radio". Pure: no DOM, no file system, no
+// chosen template, and the gate in front of "Apply Settings to Radio". Pure: no DOM, no file system, no
 // imports (the main process uses parseRadioYaml as well). File access is js/main/radioSd.js.
 //
 // RADIO/radio.yml (EdgeTX v2.12.5, radio/src/...):
@@ -23,15 +23,42 @@
 
 // Boards each template is made for (FLAVOUR values above). A radio with another board is refused:
 // a model file of a foreign schema could load with wrong switches or not at all.
-export const TEMPLATE_RADIO_BOARDS = Object.freeze({
+// The pilot's own radios are added and removed by customRadios.js registerCustomRadios(); the built-in lists are frozen.
+export const TEMPLATE_RADIO_BOARDS = {
     horus: Object.freeze(['x10', 'x10express', 'tx16s']),
     gx12: Object.freeze(['gx12']),
     pocket: Object.freeze(['pocket']),
-});
+    // FLAVOUR of the beta transmitters, EdgeTX v2.12.6: targets/tx16smk3/CMakeLists.txt:66, tx15/:62,
+    // horus/:61-62 (t15), t15pro/:49, t15h7/:48, taranis/:290-293 (boxer)
+    tx16smk3: Object.freeze(['tx16smk3']),
+    tx15: Object.freeze(['tx15']),
+    t15: Object.freeze(['t15', 't15pro', 't15h7']),
+    boxer: Object.freeze(['boxer']),
+};
 
 // Template switch type -> EdgeTX switchConfig type. 6-position elements (6POS pot, GX12 group
-// GR1) are no switchConfig entries and are not compared.
+// GR1) are no switchConfig entries; a 6POS element (edgetxSource) is compared with potsConfig.
 export const EDGETX_SWITCH_TYPES = Object.freeze({ '2pos': '2POS', '3pos': '3POS', momentary: 'TOGGLE' });
+
+// switchConfig types a template switch may have on the radio: its own, or those of element.edgetxTypes (the
+// TX16S Mark III's SH, a push button EdgeTX sets up as 2POS: both send the same two values).
+export function acceptedSwitchTypes(element) {
+    if (!element) return [];
+    if (Array.isArray(element.edgetxTypes)) return element.edgetxTypes.slice();
+    return EDGETX_SWITCH_TYPES[element.type] ? [EDGETX_SWITCH_TYPES[element.type]] : [];
+}
+
+// Values a switch of a switchConfig type sends (mixer.cpp:335-345, 447-457; NONE gives 0 whatever the switch
+// does). A radio type whose values are not all among the template's own would send what the model does not
+// expect: a 3POS module where the template has a 2-position switch or a button sends 0 = 1500 us in the middle,
+// which is the edge of the "Down" range.
+const TYPE_VALUES = Object.freeze({ TOGGLE: [-1024, 1024], '2POS': [-1024, 1024], '3POS': [-1024, 0, 1024], NONE: [0] });
+// A switch that is NONE on the radio counts as well: it is dead. Unknown types are only confirmed.
+function sendsForeignValues(expectedTypes, actual) {
+    const own = new Set(expectedTypes.flatMap((t) => TYPE_VALUES[t] || []));
+    const sent = TYPE_VALUES[actual];
+    return actual === 'NONE' || (Boolean(sent) && sent.some((v) => !own.has(v)));
+}
 
 function unquote(value) {
     const v = value.trim();
@@ -96,11 +123,15 @@ function finding(level, code, text, key, params) {
 // Radio (parseRadioYaml) against the template.
 //   usedSwitches: switches that get a channel in the model (a differing type there changes what
 //   the pilot flies; on unused switches it is only reported).
+//   modelBoards:  radio boards the model file is made for (edgetxModel.js modelRadioBoards()); null = every
+//                 board of the template. A card of another board is refused (T15 file on a T15 Pro and back).
 // Returns { blocked, needsConfirm, findings, mismatches: [{ sw, expected, actual, used }] }.
-//   blocked:      board unknown or not the template's -> no write at all
-//   needsConfirm: a used switch differs or is missing, or radio.yml has no switchConfig -> write only
+//   blocked:      board unknown, not the template's or not the model's, or a used switch would send values the
+//                 model does not expect (a 3POS type where the template has two positions, a switch set to NONE)
+//                 -> no write. 6POS elements are not checked: their setup on the radio is the pilot's (owner 9.12.)
+//   needsConfirm: a used switch differs otherwise or is missing, or radio.yml has no switchConfig -> write only
 //                 after the pilot confirmed the listed differences
-export function compareRadioWithTemplate(template, radio, { usedSwitches = [] } = {}) {
+export function compareRadioWithTemplate(template, radio, { usedSwitches = [], modelBoards = null } = {}) {
     const findings = [];
     const mismatches = [];
     if (!radio || !radio.ok) {
@@ -114,15 +145,22 @@ export function compareRadioWithTemplate(template, radio, { usedSwitches = [] } 
             'auxiliaryRadioWizardSdBoardMissing', [expectedBoards]));
         return { blocked: true, needsConfirm: false, findings, mismatches };
     }
-    if (!boards.includes(radio.board.toLowerCase())) {
+    const board = radio.board.toLowerCase();
+    if (!boards.includes(board)) {
         findings.push(finding('error', 'BOARD_MISMATCH', `The radio is a "${radio.board}", the template "${template.name}" is for ${expectedBoards}`,
             'auxiliaryRadioWizardSdBoardMismatch', [radio.board, template.name, expectedBoards]));
+        return { blocked: true, needsConfirm: false, findings, mismatches };
+    }
+    if (Array.isArray(modelBoards) && !modelBoards.includes(board)) {
+        findings.push(finding('error', 'MODEL_BOARD_MISMATCH', `The radio is a "${radio.board}", the model is made for ${modelBoards.join(', ')}`,
+            'auxiliaryRadioWizardSdModelBoardMismatch', [radio.board, modelBoards.join(', ')]));
         return { blocked: true, needsConfirm: false, findings, mismatches };
     }
     findings.push(finding('info', 'BOARD_OK', `Radio ${radio.board}, EdgeTX ${radio.semver || '?'}`,
         'auxiliaryRadioWizardSdBoardOk', [radio.board, radio.semver || '?']));
 
     let needsConfirm = false;
+    let blocked = false;
     if (!radio.hasSwitchConfig) {
         needsConfirm = true;
         findings.push(finding('warn', 'SWITCHES_UNKNOWN', 'radio.yml lists no switch types; they cannot be compared with the template',
@@ -131,13 +169,20 @@ export function compareRadioWithTemplate(template, radio, { usedSwitches = [] } 
     }
     const used = new Set(usedSwitches);
     template.inventory.forEach((element) => {
-        const expected = EDGETX_SWITCH_TYPES[element.type];
-        if (!expected) return;
+        const accepted = acceptedSwitchTypes(element);
+        if (!accepted.length) return;
+        const expected = accepted.join('/');
         const entry = radio.switches[element.name];
         const actual = entry && entry.type ? entry.type : null;
-        if (actual === expected) return;
+        if (accepted.includes(actual)) return;
         const isUsed = used.has(element.name);
         mismatches.push({ sw: element.name, expected, actual, used: isUsed });
+        if (isUsed && actual !== null && sendsForeignValues(accepted, actual)) {
+            blocked = true;
+            findings.push(finding('error', 'SWITCH_VALUES_DIFFER', `${element.name}: radio ${actual}, template ${expected}; it would send values the model does not expect`,
+                'auxiliaryRadioWizardSdSwitchValuesDiffer', [element.name, actual, expected]));
+            return;
+        }
         if (isUsed) needsConfirm = true;
         const level = isUsed ? 'warn' : 'info';
         if (actual === null) {
@@ -148,10 +193,10 @@ export function compareRadioWithTemplate(template, radio, { usedSwitches = [] } 
                 isUsed ? 'auxiliaryRadioWizardSdSwitchDiffersUsed' : 'auxiliaryRadioWizardSdSwitchDiffers', [element.name, actual, expected]));
         }
     });
-    return { blocked: false, needsConfirm, findings, mismatches };
+    return { blocked, needsConfirm, findings, mismatches };
 }
 
-// Gate of "Write to radio".
+// Gate of "Apply Settings to Radio".
 //   sd:      result of the main process inspect (null = no card chosen)
 //   compare: compareRadioWithTemplate result (null while unknown)
 //   edgetx:  edgetxExport result computed with the card's MODELS/ listing

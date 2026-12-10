@@ -295,39 +295,51 @@
     gap: 8px;                  /* .content_toolbar > div, main.css:1351 */
 }
 
+/* Name of a Custom model: framed like the selects next to it (select, main.css:2232-2236) */
+.tab-auxiliary .radio-wizard-options input[type="text"] {
+    border: 1px solid silver;
+    border-radius: 3px;
+    padding: 1px;
+}
+
+/* Without the Save bar the content takes its room (.toolbar_fixed_bottom, main.css:1415-1421) */
+.tab-auxiliary.modes-folded .content_wrapper {
+    height: 100%;
+    box-sizing: border-box;
+}
+
+.tab-auxiliary .radio-wizard-panel > .radio-wizard-expand,
 .tab-auxiliary .radio-wizard-panel .spacer_box > *,
-.tab-auxiliary .radio-wizard-expandable > * {
+.tab-auxiliary .radio-wizard-expandable > *,
+.tab-auxiliary .radio-wizard-radio-editor > *,
+.tab-auxiliary .radio-wizard-transcribe > * {
     margin-top: 3px;           /* .note, main.css:1309 */
     margin-bottom: 7px;        /* .note, main.css:1308 */
 }
 
-.tab-auxiliary .radio-wizard-panel p:empty,
 .tab-auxiliary .radio-wizard-panel ul:empty {
     display: none;
 }
 
-.tab-auxiliary .radio-wizard-ports-hint,
-.tab-auxiliary .radio-wizard-video-status,
-.tab-auxiliary .radio-wizard-video-locks,
-.tab-auxiliary .radio-wizard-edgetx-path,
-.tab-auxiliary .radio-wizard-sd-path,
-.tab-auxiliary .radio-wizard-sd-status,
-.tab-auxiliary .radio-wizard-compare-status {
-    max-width: 80ch;
-    overflow-wrap: anywhere;
+/* While a radio of the pilot's own is made or edited (js/radioWizardRadioEditor.js), the panel shows the Transmitter
+   dropdown and the editor only; the rest keeps its own state underneath. */
+.tab-auxiliary .radio-wizard-editing .spacer_box > :not(.radio-wizard-options):not(.radio-wizard-radio-editor),
+.tab-auxiliary .radio-wizard-editing .spacer_box > .radio-wizard-options > :not(.radio-wizard-transmitter) {
+    display: none !important;
 }
 
-/* Tables as the mixer tables in their gui_box grey (mixer.css:13-52) */
-.tab-auxiliary .radio-wizard-assignment,
-.tab-auxiliary .radio-wizard-preview,
-.tab-auxiliary .radio-wizard-compare-table {
+.tab-auxiliary .radio-wizard-ports-hint {
+    width: fit-content;
+    max-width: 80ch;
+}
+
+/* Table as the mixer tables in their gui_box grey (mixer.css:13-52) */
+.tab-auxiliary .radio-wizard-assignment{
     width: 100%;
     text-align: center;
 }
 
-.tab-auxiliary .radio-wizard-assignment thead tr,
-.tab-auxiliary .radio-wizard-preview thead tr,
-.tab-auxiliary .radio-wizard-compare-table thead tr {
+.tab-auxiliary .radio-wizard-assignment thead tr {
     border-left: 1px solid #e4e4e4;
     border-right: 1px solid #e4e4e4;
     background-color: #828885;
@@ -335,18 +347,12 @@
 }
 
 .tab-auxiliary .radio-wizard-assignment td,
-.tab-auxiliary .radio-wizard-assignment th,
-.tab-auxiliary .radio-wizard-preview td,
-.tab-auxiliary .radio-wizard-preview th,
-.tab-auxiliary .radio-wizard-compare-table td,
-.tab-auxiliary .radio-wizard-compare-table th {
+.tab-auxiliary .radio-wizard-assignment th {
     padding: 2px;
     height: 2.5em;
 }
 
-.tab-auxiliary .radio-wizard-assignment tr:nth-child(even) td,
-.tab-auxiliary .radio-wizard-preview tr:nth-child(even) td,
-.tab-auxiliary .radio-wizard-compare-table tr:nth-child(even) td {
+.tab-auxiliary .radio-wizard-assignment tr:nth-child(even) td {
     background-color: #ebe7e7;
 }
 
@@ -368,8 +374,9 @@
 }
 
 /* Errors in the error colour of the Setup tab's arming flags and the CLI (setup.css:274-277,
-   cli.css:73-75); warnings and notes get .note note_spacer from tabs/auxiliary.js. */
-.tab-auxiliary .radio-wizard-finding-error {
+   cli.css:73-75) */
+.tab-auxiliary .radio-wizard-errors,
+.radio-wizard-dialog__error {
     color: red;
     font-weight: bold;
 }
@@ -386,7 +393,8 @@
    (auxiliary.css:13-41); warning and error badges as the DroneCAN health badges
    (dronecan.css:57-58); live position in the yellow of this tab (auxiliary.css:8). Body, sticks and
    switch bodies are part of the drawing. */
-.tab-auxiliary .radio-wizard-avatar {
+.tab-auxiliary .radio-wizard-avatar,
+.tab-auxiliary .radio-wizard-radio-avatar {
     display: flex;
     flex-direction: column;
     gap: 10px;                 /* .content_toolbar, main.css:1345 */
@@ -395,6 +403,12 @@
 .tab-auxiliary .radio-avatar-view {
     position: relative;
     max-width: 80em;
+}
+
+/* "Edit Physical Switch Positions" between the front and the shoulder drawing, in the middle of their width */
+.tab-auxiliary .radio-wizard-positions-bar {
+    max-width: 80em;
+    justify-content: center;
 }
 
 .tab-auxiliary .radio-avatar-face {
@@ -524,11 +538,31 @@
     fill: #303030;             /* body, main.css:16 */
 }
 
-.tab-auxiliary .radio-avatar-analog.editable,
-.tab-auxiliary .radio-avatar-btn.editable,
-.tab-auxiliary .radio-avatar-dot.editable,
-.tab-auxiliary .radio-avatar-row.editable {
+.tab-auxiliary .radio-avatar-hit {
+    fill: transparent;
+}
+
+/* Symbol and callout of a control are one click target (js/radioAvatarSvg.js .editable); .hover is set on
+   both by tabs/auxiliary.js. White parts take the tint of osd.css:573, blue ones the
+   hover colour of the Configurator's blue buttons (main.css:1376). */
+.tab-auxiliary .radio-avatar-svg .editable {
     cursor: pointer;
+}
+
+.tab-auxiliary .radio-avatar-callout.hover .radio-avatar-box,
+.tab-auxiliary .radio-avatar-switch.free.hover .radio-avatar-body-sw,
+.tab-auxiliary .radio-avatar-switch.free.hover .radio-avatar-btn:not(.active) rect,
+.tab-auxiliary .radio-avatar-analog.hover:not(.used) rect:not(.radio-avatar-knob),
+.tab-auxiliary .radio-avatar-analog.hover:not(.used) circle {
+    fill: #e8f4fd;
+}
+
+.tab-auxiliary .radio-avatar-callout.used.hover:not(.nosignal):not(.outofrange) .radio-avatar-head,
+.tab-auxiliary .radio-avatar-switch.used.hover .radio-avatar-body-sw,
+.tab-auxiliary .radio-avatar-switch.used.hover .radio-avatar-btn:not(.active) rect,
+.tab-auxiliary .radio-avatar-analog.used.hover rect:not(.radio-avatar-knob),
+.tab-auxiliary .radio-avatar-analog.used.hover circle {
+    fill: #3394b5;
 }
 
 .tab-auxiliary .radio-avatar-unverified-ring {
@@ -620,10 +654,6 @@
     fill: transparent;
 }
 
-.tab-auxiliary .radio-avatar-row.editable:hover .radio-avatar-row-bg {
-    fill: rgba(55, 168, 219, 0.15);
-}
-
 .tab-auxiliary .radio-avatar-row.active .radio-avatar-row-bg {
     fill: rgba(130, 136, 133, 0.25);
     stroke: #828885;
@@ -664,11 +694,13 @@
     font-weight: normal;
 }
 
-.tab-auxiliary .radio-avatar-lock rect {
+.tab-auxiliary .radio-avatar-lock rect,
+.radio-wizard-control .radio-avatar-lock rect {
     fill: #828885;
 }
 
-.tab-auxiliary .radio-avatar-lock path {
+.tab-auxiliary .radio-avatar-lock path,
+.radio-wizard-control .radio-avatar-lock path {
     fill: none;
     stroke: #828885;
     stroke-width: 1.6;
@@ -687,21 +719,6 @@
 .tab-auxiliary .radio-avatar-note {
     fill: #555;                /* .input-unit, main.css:2493 */
     font-style: italic;
-}
-
-/* Cell picker on the avatar: frame of .gui_box (main.css:1504-1506), padding of .note_spacer
-   (main.css:1321), outer shadow of main.css:229 */
-.tab-auxiliary .radio-avatar-picker {
-    position: absolute;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    gap: 8px;                  /* .content_toolbar > div, main.css:1351 */
-    padding: 5px 7px;
-    background-color: #fff;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
 }
 
 /* Tilted shoulder view: visible strip of the stick face and its orientation marks. */
@@ -732,7 +749,7 @@
     stroke-linecap: round;
 }
 
-/* Radio wizard confirmation dialog (jBox modal, js/radioWizardDialog.js): modal__title,
+/* Radio wizard dialogs (jBox modal, js/radioWizardDialog.js): modal__title,
    modal__text, modal__button(--main) and .note from main.css; spacing of the mixer wizard dialog
    (mixer.css:145, mixer.css:267). */
 .radio-wizard-dialog .modal__text,
@@ -775,4 +792,77 @@
 
 .radio-wizard-dialog__buttons .modal__button {
     white-space: nowrap;
+}
+
+/* Long lists (notes of an action, preview of a loaded model) scroll inside the dialog. */
+.radio-wizard-dialog__list,
+.radio-wizard-dialog__preview {
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+.radio-wizard-dialog label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;                  /* .content_toolbar > div, main.css:1351 */
+    margin: 10px 0;            /* .wizard-checklist, mixer.css:145 */
+}
+
+.radio-wizard-dialog__folder {
+    color: inherit;            /* as the fold-out toggle above */
+    font-size: 11px;           /* .note, main.css:1311 */
+}
+
+/* One control in its dialog: the callout of the drawing, larger. Colours as .radio-avatar-box, -head,
+   -row and -symbol above. */
+.radio-wizard-control {
+    border: 2px solid #37a8db;
+    border-radius: 6px;
+    font-size: 1.3em;          /* .modal__text, main.css:2355 */
+}
+
+.radio-wizard-control__head {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 10px;
+    background-color: #37a8db;
+    color: #fff;
+    font-weight: bold;
+}
+
+.radio-wizard-control.free {
+    border-color: #828885;
+}
+
+.radio-wizard-control.free .radio-wizard-control__head {
+    background-color: #828885;
+}
+
+.radio-wizard-control__live {
+    font-weight: normal;
+}
+
+.radio-wizard-control__row {
+    display: grid;
+    grid-template-columns: 1.5em 5em 1fr;
+    align-items: center;
+    gap: 8px;                  /* .content_toolbar > div, main.css:1351 */
+    padding: 5px 10px;
+}
+
+.radio-wizard-control__row.active {
+    background-color: rgba(130, 136, 133, 0.25);
+}
+
+.radio-wizard-control__symbol {
+    color: #555;               /* .input-unit, main.css:2493 */
+    text-align: center;
+}
+
+.radio-wizard-control__locked {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: bold;         /* .mode .info .name, auxiliary.css:91 */
 }

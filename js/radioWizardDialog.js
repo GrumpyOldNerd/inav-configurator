@@ -2,65 +2,110 @@
 
 import jBox from 'jbox';
 
-// Confirmation dialog of the radio wizard in the Configurator's own modal style (jBox plus the
-// modal__* classes of the calibration dialogs), instead of the OS message box. Text goes in via
-// jQuery text(), never as HTML. Resolves true only on the confirm button; Cancel, Esc and closing
-// resolve false. Options: title, intro, rows ([label, value] pairs, [label, path, 'path'] for a
-// wrapping file path), notes (paragraphs),
-// warning (paragraph in the Configurator's .note box), confirmLabel, cancelLabel (leave out for a notice).
-export function radioWizardConfirm(options) {
-    return new Promise(function (resolve) {
-        let confirmed = false;
-        const $content = $('<div class="radio-wizard-dialog">');
-        $('<h1 class="modal__title">').text(options.title).appendTo($content);
-        if (options.intro) {
-            $('<p class="modal__text">').text(options.intro).appendTo($content);
-        }
-        if (options.rows && options.rows.length > 0) {
-            const $table = $('<table class="radio-wizard-dialog__rows">').appendTo($content);
-            options.rows.forEach(function (row) {
-                const $tr = $('<tr>').appendTo($table);
-                $('<th>').text(row[0]).appendTo($tr);
-                // A third element 'path' lets a long file path wrap instead of widening the dialog.
-                $('<td>').text(row[1]).toggleClass('radio-wizard-dialog__path', row[2] === 'path').appendTo($tr);
-            });
-        }
-        (options.notes || []).forEach(function (note) {
-            $('<p class="modal__text">').text(note).appendTo($content);
+// Dialogs of the radio wizard in the Configurator's own modal style (jBox plus the modal__* classes of
+// the calibration dialogs), instead of the OS message box. Text goes in via jQuery text(), never as HTML.
+// Options: title, intro, rows ([label, value] pairs, [label, path, 'path'] for a wrapping file path),
+// body (jQuery element between the rows and the notes), notes (paragraphs), warning (paragraph in the
+// Configurator's .note box), findings (texts, each in a .note box), buttons, width, onClose (called first).
+//   buttons: [{ label, value, main }], left to right.
+// Returns { closed, $content, enable(value, on), close() }: closed resolves with the value of the button,
+// null for Esc, a click beside the dialog and close().
+export function radioWizardDialog(options) {
+    let result = null;
+    const $content = $('<div class="radio-wizard-dialog">');
+    $('<h1 class="modal__title">').text(options.title).appendTo($content);
+    if (options.intro) {
+        $('<p class="modal__text">').text(options.intro).appendTo($content);
+    }
+    if (options.rows && options.rows.length > 0) {
+        const $table = $('<table class="radio-wizard-dialog__rows">').appendTo($content);
+        options.rows.forEach(function (row) {
+            const $tr = $('<tr>').appendTo($table);
+            $('<th>').text(row[0]).appendTo($tr);
+            // A third element 'path' lets a long file path wrap instead of widening the dialog.
+            $('<td>').text(row[1]).toggleClass('radio-wizard-dialog__path', row[2] === 'path').appendTo($tr);
         });
-        if (options.warning) {
-            $('<p class="modal__text note note_spacer">').text(options.warning).appendTo($content);
-        }
-        const $buttons = $('<div class="radio-wizard-dialog__buttons">').appendTo($content);
-        // Without cancelLabel the dialog is a notice with a single button.
-        const $cancel = options.cancelLabel
-            ? $('<a class="modal__button" href="#">').text(options.cancelLabel).appendTo($buttons)
-            : $();
-        const $confirm = $('<a class="modal__button modal__button--main" href="#">').text(options.confirmLabel).appendTo($buttons);
+    }
+    if (options.body) {
+        options.body.appendTo($content);
+    }
+    (options.notes || []).forEach(function (note) {
+        $('<p class="modal__text">').text(note).appendTo($content);
+    });
+    if (options.warning) {
+        $('<p class="modal__text note note_spacer">').text(options.warning).appendTo($content);
+    }
+    if (options.findings && options.findings.length > 0) {
+        const $list = $('<ul class="radio-wizard-dialog__list">').appendTo($content);
+        options.findings.forEach(function (finding) {
+            $('<li class="note note_spacer">').text(finding).appendTo($list);
+        });
+    }
+    const buttons = options.buttons || [];
+    const $buttons = buttons.length > 0 ? $('<div class="radio-wizard-dialog__buttons">').appendTo($content) : $();
 
-        const modal = new jBox('Modal', {
-            width: 460,
+    let modal = null;
+    // Stays centred, with its buttons in sight, when the content grows
+    const resized = new ResizeObserver(function () {
+        modal.position();
+    });
+    const links = new Map();
+    const closed = new Promise(function (resolve) {
+        modal = new jBox('Modal', {
+            width: options.width || 460,
             animation: false,
             closeButton: false,
-            closeOnClick: 'overlay',
-            closeOnEsc: true,
+            // Without a button the dialog only tells that something is running; the caller closes it.
+            closeOnClick: buttons.length > 0 ? 'overlay' : false,
+            closeOnEsc: buttons.length > 0,
             content: $content,
             onClose: function () {
-                resolve(confirmed);
+                resized.disconnect();
+                if (options.onClose) {
+                    options.onClose();
+                }
+                resolve(result);
             },
             onCloseComplete: function () {
                 this.destroy();
             },
         });
-        $cancel.on('click', function (event) {
-            event.preventDefault();
-            modal.close();
-        });
-        $confirm.on('click', function (event) {
-            event.preventDefault();
-            confirmed = true;
-            modal.close();
-        });
-        modal.open();
     });
+    buttons.forEach(function (button) {
+        const $link = $('<a class="modal__button" href="#">').toggleClass('modal__button--main', Boolean(button.main)).text(button.label).appendTo($buttons);
+        links.set(button.value, { $link: $link, main: Boolean(button.main) });
+        $link.on('click', function (event) {
+            event.preventDefault();
+            if ($link.hasClass('disabled')) {
+                return; // Enter on the link, which the style alone does not stop
+            }
+            result = button.value;
+            modal.close();
+        });
+    });
+    modal.open();
+    resized.observe($content[0]);
+    // For the keyboard: the first choice, else the button that does nothing (Cancel, OK), so an Enter still
+    // held from the button that opened the dialog never confirms it
+    const $first = $content.find('select:visible').first();
+    const harmless = buttons.findIndex(function (button) { return button.value === null; });
+    ($first.length > 0 ? $first : $buttons.children().eq(harmless)).trigger('focus');   // eq(-1): the last one
+    return {
+        closed: closed,
+        $content: $content,
+        enable: function (value, on) {
+            const { $link, main } = links.get(value);
+            $link.toggleClass('disabled modal__button--disabled', !on).toggleClass('modal__button--main', main && on).attr('aria-disabled', String(!on));
+        },
+        close: function () {
+            modal.close();
+        },
+    };
+}
+
+// A question: true only on the confirm button. confirmLabel, cancelLabel (leave out for a notice).
+export function radioWizardConfirm(options) {
+    const buttons = options.cancelLabel ? [{ label: options.cancelLabel, value: null }] : [];
+    buttons.push({ label: options.confirmLabel, value: true, main: true });
+    return radioWizardDialog({ ...options, buttons: buttons }).closed.then(Boolean);
 }

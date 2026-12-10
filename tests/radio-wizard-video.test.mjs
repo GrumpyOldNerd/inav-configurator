@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Modes tab wizard: writing the chosen video system to the FC as osd_video_system. Comparison FC
- * against wizard, the locks of the write button, the index sent, unsaved mode ranges, and the
+ * against wizard, what locks the write, the index sent, unsaved mode ranges, and the
  * write sequence (confirm, write, read back, EEPROM, read back) with its failure cases.
  */
 
@@ -12,7 +12,6 @@ import {
     isArmed, compareVideoSystem, encodeVideoSystem, videoSystemLocks, modeRangesChanged, createVideoSystemWriter,
 } from '../js/radioWizardVideo.js';
 import { videoSystemChoices } from '../js/osdVideoSystems.js';
-import { pickVideoSystem } from '../js/radioWizard.js';
 
 // Firmware order, inav maintenance-10.x src/main/fc/settings.yaml:77 and videoSystem_e in
 // src/main/drivers/osd.h:46: AUTO 0, PAL 1, NTSC 2, HDZERO 3, DJIWTF 4, AVATAR 5, BF43COMPAT 6,
@@ -79,6 +78,7 @@ test('locks: none when everything is in order, each reason on its own', () => {
     assert.deepEqual(videoSystemLocks(ctx({ fcType: null })), ['fcUnread']);
     assert.deepEqual(videoSystemLocks(ctx({ modesDirty: true })), ['unsavedModes']);
     assert.deepEqual(videoSystemLocks(ctx({ busy: true })), ['busy']);
+    assert.deepEqual(videoSystemLocks(ctx({ unreadable: true })), ['unreadable']);
     assert.deepEqual(videoSystemLocks(ctx({ choices: analog, wizardName: 'HDZERO' })), ['needsDisplayPort']);
     assert.deepEqual(videoSystemLocks(ctx({ choices: displayPort, wizardName: 'NTSC' })), ['analogWithDisplayPort']);
     assert.deepEqual(videoSystemLocks(ctx({ wizardName: 'SECAM' })), ['invalidChoice']);
@@ -89,11 +89,9 @@ test('locks: none when everything is in order, each reason on its own', () => {
         ['disconnected', 'armed', 'unsavedModes']);
 });
 
-test('failure 3: DisplayPort port removed after the choice, the next opening locks the stored HD choice', () => {
-    // Stored choice HDZERO, FC holds HDZERO; the Ports tab no longer has an MSP DisplayPort port.
-    assert.equal(pickVideoSystem(analog, 'HDZERO', 3).name, 'AUTO');
+test('failure 3: the FC holds HDZERO, but the Ports tab no longer has an MSP DisplayPort port', () => {
     assert.deepEqual(videoSystemLocks(ctx({ choices: analog, fcType: 3, wizardName: 'HDZERO' })), ['needsDisplayPort']);
-    // The dropdown then shows AUTO; that one may be written, after confirmation.
+    // AUTO may be written, if the pilot chooses it.
     assert.deepEqual(compareVideoSystem(analog, 3, 'AUTO').inSync, false);
     assert.deepEqual(videoSystemLocks(ctx({ choices: analog, fcType: 3, wizardName: 'AUTO' })), []);
 });

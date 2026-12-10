@@ -8,13 +8,16 @@
  * js/radioSetup/ranges.js, never computed with the code under test:
  *   us = round(1500 + value / 2); 2-pos/momentary -1024/+1024 -> 988 / 2012, 3-pos adds 0 -> 1500.
  *   GX12 GR1 (-1024, -615, -206, 203, 612, 1021) -> 988, 1193 (1192.5 up), 1397, 1602 (1601.5 up),
- *   1806, 2011 (2010.5 up). Horus 6POS assumed -1024 + i * 409.6 -> 988, 1193, 1398, 1602, 1807, 2012.
+ *   1806, 2011 (2010.5 up). Horus 6POS (-1024, -615, -205, 205, 615, 1024) -> 988, 1193 (1192.5 up),
+ *   1398 (1397.5 up), 1603 (1602.5 up), 1808 (1807.5 up), 2012.
  *   Edges = midpoints snapped to 25 us: 3-pos 900/1250/1750/2100 (1244 -> 1250, 1756 -> 1750),
- *   2-pos 900/1500/2100, 6 positions 900/1100/1300/1500/1700/1900/2100 for both 6-step elements.
+ *   2-pos 900/1500/2100, GR1 900/1100/1300/1500/1700/1900/2100,
+ *   6POS 900/1100/1325/1500/1675/1900/2100 (its own edges, js/radioSetup/templates.js).
  *   INAV: start inclusive, end exclusive; < 900 and >= 2100 match no range.
  *   Channels Horus: SF CH5, SA CH6, SD CH7, SB CH8, SC CH9, SE CH10, SG CH11, SH CH12, 6POS none.
- *   Channels GX12: SF CH5 (ARM), SB CH6 (stab), SE CH7 (RTH), then in inventory order the switches
- *   used in any stage: SC CH8, SG CH9, SH CH10, GR1 CH11; SA and SD none.
+ *   Channels GX12 (since 10.12.2026): SA + SG CH5 (ARM pair, the lock's channel), SB CH6 (stab), SE CH7 (RTH),
+ *   then in inventory order the switches used in any stage: SC CH8, SD CH9 (MISSION CHANGE), SH CH10, GR1 CH11;
+ *   SF none (free, no mode in any stage).
  * Places from js/radioSetup/drawings (1 unit = 1 % of the housing width = 7 canvas units, housing at
  * x 300). Horus front: antenna 11.5 units above the housing, so y 0 is at 20 + 80.5 = 100.5.
  * Tilted shoulder view (75 deg): sin 75 = 0.9659258, cos 75 = 0.2588190; one unit of the shoulder is
@@ -29,7 +32,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    switchPosition, buildAvatarModel, buildRadioAvatarModel, avatarLiveState, avatarPickTarget, createAvatarLive, avatarElement,
+    switchPosition, buildAvatarModel, buildRadioAvatarModel, avatarLiveState, createAvatarLive, avatarElement,
     LIVE_OK, LIVE_OUT_OF_RANGE, LIVE_NO_SIGNAL,
 } from '../js/radioAvatar.js';
 import {
@@ -59,8 +62,8 @@ describe('switch position from microseconds (same edges as the mode ranges)', ()
         { tx: 'gx12', sw: 'SA', type: 'momentary', us: [988, 2012], edges: [[1499, 0], [1500, 1]] },
         { tx: 'gx12', sw: 'GR1', type: '6pos', us: [988, 1193, 1397, 1602, 1806, 2011],
             edges: [[900, 0], [1099, 0], [1100, 1], [1299, 1], [1300, 2], [1499, 2], [1500, 3], [1699, 3], [1700, 4], [1899, 4], [1900, 5], [2099, 5]] },
-        { tx: 'horus', sw: '6POS', type: '6pos', us: [988, 1193, 1398, 1602, 1807, 2012],
-            edges: [[1099, 0], [1100, 1], [1300, 2], [1500, 3], [1700, 4], [1900, 5]] },
+        { tx: 'horus', sw: '6POS', type: '6pos', us: [988, 1193, 1398, 1603, 1808, 2012],
+            edges: [[900, 0], [1099, 0], [1100, 1], [1324, 1], [1325, 2], [1499, 2], [1500, 3], [1674, 3], [1675, 4], [1899, 4], [1900, 5], [2099, 5]] },
     ];
     cases.forEach(({ tx, sw, type, us, edges }) => {
         test(`${tx} ${sw} (${type}): every output value gives its own position, edges start-inclusive`, () => {
@@ -97,24 +100,25 @@ describe('avatar model', () => {
 
         const sa = avatarElement(m, 'SA');
         assert.deepEqual(sa.positions.map((p) => p.modes), [[BOX.ANGLE], [ACRO], [BOX.MANUAL]]);
-        assert.deepEqual(sa.positions.map((p) => p.locked), [true, true, true]);
+        // no lock since 10.12.2026 (the core is only filled in)
+        assert.deepEqual(sa.positions.map((p) => p.locked), [false, false, false]);
         const sd = avatarElement(m, 'SD');
         assert.deepEqual(sd.positions.map((p) => p.modes), [[BOX.NAV_POSHOLD], [], [BOX.NAV_RTH]]);
-        assert.deepEqual(sd.positions.map((p) => p.locked), [false, false, true]);
+        assert.deepEqual(sd.positions.map((p) => p.locked), [false, false, false]);
         assert.deepEqual(sd.positions.map((p) => p.src), ['stage', null, 'core']);
         assert.deepEqual(avatarElement(m, 'SB').positions.map((p) => p.text), ['NAV CRUISE', '', 'NAV WP']);
         assert.deepEqual(avatarElement(m, 'SF').positions.map((p) => p.label), ['Up', 'Down']);
         assert.deepEqual(sd.edges, [900, 1250, 1750, 2100]);
     });
 
-    test('status: used = has a channel; free switch, analog elements and unverified 6POS', () => {
+    test('status: used = has a channel; free switch, free 6POS, analog elements', () => {
         const m = model('horus', 'none');
         assert.equal(avatarElement(m, 'SG').used, true);    // channel from stage proving, free in none
         assert.equal(avatarElement(m, 'SG').channel, 11);
         const sixPos = avatarElement(m, '6POS');
         assert.equal(sixPos.used, false);
-        assert.equal(sixPos.unverified, true);
-        assert.match(sixPos.verifyNote, /X10S not verified/);
+        assert.equal(sixPos.unverified, false);
+        assert.equal(sixPos.editable, true);
         assert.equal(avatarElement(m, 'SA').unverified, false);
         assert.equal(avatarElement(m, 'S1').kind, 'pot');
         assert.equal(avatarElement(m, 'LS').kind, 'slider');
@@ -123,11 +127,13 @@ describe('avatar model', () => {
         assert.deepEqual(m.unplaced, []);
     });
 
-    test('GX12: free buttons SA/SD, GR1 with six button points, anchor in the middle', () => {
+    test('GX12: ARM on the buttons SA + SG (both CH5), SF free, GR1 with six button points, anchor in the middle', () => {
         const m = model('gx12');
         const channels = {};
         m.elements.filter((e) => e.kind === 'switch').forEach((e) => { channels[e.name] = e.channel; });
-        assert.deepEqual(channels, { SA: null, SB: 6, SC: 8, SD: null, SE: 7, SF: 5, SG: 9, SH: 10, GR1: 11 });
+        assert.deepEqual(channels, { SA: 5, SB: 6, SC: 8, SD: 9, SE: 7, SF: null, SG: 5, SH: 10, GR1: 11 });
+        // the pressed position of each: ARM, with the other one (not locked since 10.12.2026)
+        assert.deepEqual(['SA', 'SG'].map((sw) => avatarElement(m, sw).positions[1]).map((p) => [p.modes, p.locked, p.pair]), [[[BOX.ARM], false, 'SG'], [[BOX.ARM], false, 'SA']]);
         const gr1 = avatarElement(m, 'GR1');
         assert.equal(gr1.place.points.length, 6);
         assert.ok(Math.abs(gr1.place.x - 50) < 1e-9);      // (35.4+39.9+44.4+55.6+60.1+64.6)/6
@@ -149,20 +155,18 @@ describe('avatar model', () => {
         assert.equal(avatarElement(model('gx12'), 'P1').place.face, 'front');
     });
 
-    test('TX16S: same template, own drawing; its six buttons stay not verified like the template that blocks them', () => {
+    test('TX16S: same template, own drawing with six buttons', () => {
         const view = buildWizardView({ transmitter: 'horus', stage: 'mission' });
         const m = buildAvatarModel(view, { radio: 'tx16s' });
         assert.equal(m.transmitter, 'horus');
         assert.equal(m.radio, 'tx16s');
-        assert.equal(m.name, 'RadioMaster TX16S');
+        assert.equal(m.name, 'RadioMaster TX16S / TX16S MKII / TX16S MAX');
         assert.notEqual(m.drawing, model('horus').drawing);
         assert.equal(avatarElement(m, '6POS').place.points.length, 6);
-        assert.equal(avatarElement(m, '6POS').unverified, true);
-        assert.equal(avatarElement(model('horus'), '6POS').unverified, true);
+        assert.equal(avatarElement(m, '6POS').unverified, false);
         const front = renderAvatarSvg(m, 'front', TEXTS);
-        assert.equal(count(front, 'class="radio-avatar-btn editable" data-sw="6POS"'), 6);
+        assert.equal(count(front, 'class="radio-avatar-btn" data-sw="6POS"'), 6);
         assert.match(front, /data-transmitter="tx16s"/);
-        assert.deepEqual(avatarPickTarget(m, '6POS', 2), { sw: '6POS', pos: 2, label: '3', value: '', text: '' });
     });
 
     test('template without a drawing: plain body with the places of the layout, sticks from the trims', () => {
@@ -210,36 +214,6 @@ describe('avatar model', () => {
     });
 });
 
-describe('click on a position: same override logic as the table', () => {
-    test('editable cell: target with the cell, setCellOverride changes it', () => {
-        const m = model('horus');
-        assert.deepEqual(avatarPickTarget(m, 'SB', '1'), { sw: 'SB', pos: 1, label: 'Mid', value: '', text: '' });
-        assert.deepEqual(avatarPickTarget(m, 'SD', 0), { sw: 'SD', pos: 0, label: 'Up', value: String(BOX.NAV_POSHOLD), text: 'NAV POSHOLD' });
-        const next = setCellOverride(TEMPLATES.horus, PROFILES.horus, {}, 'SB', 1, String(BOX.BEEPER));
-        assert.deepEqual(next, { SB: { 1: BOX.BEEPER } });
-    });
-
-    test('GX12 GR1 button and free button SA are editable', () => {
-        const m = model('gx12');
-        assert.equal(avatarPickTarget(m, 'GR1', 5).label, '6');
-        assert.equal(avatarPickTarget(m, 'SA', 1).label, 'Pressed');
-    });
-
-    test('core cells, unknown switches and positions give no target', () => {
-        const m = model('horus');
-        assert.equal(avatarPickTarget(m, 'SF', 1), null);     // ARM
-        assert.equal(avatarPickTarget(m, 'SD', 2), null);     // RTH
-        assert.equal(avatarPickTarget(m, 'SA', 0), null);     // stabilisation
-        assert.equal(avatarPickTarget(m, 'SA', 1), null);
-        assert.equal(avatarPickTarget(m, 'GR1', 0), null);    // GX12 element, Horus model
-        assert.equal(avatarPickTarget(m, 'SB', 3), null);
-        assert.equal(avatarPickTarget(m, 'SB', -1), null);
-        assert.equal(avatarPickTarget(m, 'SB', 'x'), null);
-        assert.equal(avatarPickTarget(m, 'S1', 0), null);     // pot
-        assert.equal(avatarPickTarget(null, 'SB', 0), null);
-    });
-});
-
 describe('live state', () => {
     const armed = (id) => id === BOX.ARM;
 
@@ -272,8 +246,10 @@ describe('live state', () => {
     });
 
     test('free switches (no channel) and analog elements get no live state', () => {
-        const live = avatarLiveState(model('gx12'), { channels: rc({}), activeChannels: 16 });
-        assert.deepEqual(Object.keys(live).sort(), ['GR1', 'SB', 'SC', 'SE', 'SF', 'SG', 'SH']);
+        // GX12 since 10.12.2026: SF free (no channel); SA + SG on CH5, but CH5 is the arm lock's output, not where
+        // the buttons are: no live state either, armed would show both pressed
+        const live = avatarLiveState(model('gx12'), { channels: rc({ 5: 2012 }), activeChannels: 16 });
+        assert.deepEqual(Object.keys(live).sort(), ['GR1', 'SB', 'SC', 'SD', 'SE', 'SH']);
     });
 
     test('failure 1: value outside all ranges (failsafe, < 900, >= 2100, no number): no active position', () => {
@@ -318,8 +294,8 @@ describe('live state', () => {
 
         live.attach(model('gx12'));
         const gx12 = live.tick(input);
-        assert.deepEqual(Object.keys(gx12.state).sort(), ['GR1', 'SB', 'SC', 'SE', 'SF', 'SG', 'SH']);
-        assert.deepEqual(gx12.changed.sort(), ['GR1', 'SB', 'SC', 'SE', 'SF', 'SG', 'SH']);
+        assert.deepEqual(Object.keys(gx12.state).sort(), ['GR1', 'SB', 'SC', 'SD', 'SE', 'SH']);
+        assert.deepEqual(gx12.changed.sort(), ['GR1', 'SB', 'SC', 'SD', 'SE', 'SH']);
         assert.equal(gx12.state.SB.pos, 0);             // GX12 SB (stab) on CH6
         assert.deepEqual(gx12.state.SB.modes, [{ mode: BOX.ANGLE, state: 'inRange' }]);
         assert.equal(gx12.state.SE.pos, 1);             // GX12 SE (RTH) on CH7, Mid
@@ -328,23 +304,19 @@ describe('live state', () => {
 
         const svg = renderAvatarSvg(live.model, 'front', TEXTS) + renderAvatarSvg(live.model, 'top', TEXTS);
         assert.equal(count(svg, 'data-sw="6POS"'), 0);
-        assert.equal(count(svg, 'class="radio-avatar-row editable" data-sw="SD"'), 2);   // GX12 SD: 2-position button
+        assert.equal(count(svg, 'class="radio-avatar-row" data-sw="SD"'), 2);   // GX12 SD: 2-position button
     });
 
-    test('failure 4: core cell override from a manipulated store is dropped; avatar keeps the lock', () => {
-        const setup = normalizeWizardSetup({ stage: 'mission', overrides: { horus: { SF: { 1: BOX.BEEPER }, SA: { 1: BOX.HORIZON }, SD: { 2: null }, SB: { 1: BOX.BEEPER } } } });
-        assert.deepEqual(setup.overrides.horus, { SB: { 1: BOX.BEEPER } });
+    test('failure 4: core cell overrides from the store are kept since 10.12.2026 (no lock); the avatar shows them, unlocked', () => {
+        const setup = normalizeWizardSetup({ overrides: { horus: { SF: { 1: BOX.BEEPER }, SA: { 1: BOX.HORIZON }, SD: { 2: null }, SB: { 1: BOX.BEEPER } } } });
+        assert.deepEqual(setup.overrides.horus, { SF: { 1: BOX.BEEPER }, SA: { 1: BOX.HORIZON }, SD: { 2: null }, SB: { 1: BOX.BEEPER } });
         const m = model('horus', 'mission', setup.overrides.horus);
-        assert.deepEqual(avatarElement(m, 'SF').positions[1].modes, [BOX.ARM]);
-        assert.equal(avatarElement(m, 'SF').positions[1].locked, true);
-        assert.deepEqual(avatarElement(m, 'SA').positions[1].modes, [ACRO]);
-        assert.deepEqual(avatarElement(m, 'SD').positions[2].modes, [BOX.NAV_RTH]);
-        assert.equal(avatarPickTarget(m, 'SF', 1), null);
-        // Even when the click handler is bypassed, the override logic leaves the core alone.
-        assert.deepEqual(setCellOverride(TEMPLATES.horus, PROFILES.horus, setup.overrides.horus, 'SF', 1, String(BOX.BEEPER)), { SB: { 1: BOX.BEEPER } });
-        // Raw, unsanitised overrides reaching the view would change the core; the tab never passes those.
+        assert.deepEqual(avatarElement(m, 'SF').positions[1].modes, [BOX.BEEPER]);
+        assert.equal(avatarElement(m, 'SF').positions[1].locked, false);
+        assert.deepEqual(avatarElement(m, 'SA').positions[1].modes, [BOX.HORIZON]);
+        assert.deepEqual(avatarElement(m, 'SD').positions[2].modes, []);
         const svg = renderAvatarSvg(m, 'top', TEXTS);
-        assert.match(svg, /class="radio-avatar-row locked" data-sw="SF" data-pos="1"/);
+        assert.doesNotMatch(svg, /radio-avatar-row locked/);
     });
 
     test('failure 5: detached (tab left, wizard off): tick does nothing and never throws', () => {
@@ -376,18 +348,19 @@ describe('SVG markup', () => {
         assert.deepEqual(positionSymbols(el('gx12', 'GR1')), ['1', '2', '3', '4', '5', '6']);
     });
 
-    test('Horus mission: rows per face, locked rows, unverified 6POS, unplaced note, channel headers', () => {
+    test('Horus mission: rows per face, locked rows, free 6POS, unplaced note, channel headers', () => {
         const m = model('horus');
         const front = renderAvatarSvg(m, 'front', TEXTS);
         const top = renderAvatarSvg(m, 'top', TEXTS);
-        assert.equal(count(front, 'class="radio-avatar-row '), 3 * 4 + 6);
-        assert.equal(count(top, 'class="radio-avatar-row '), 3 + 2 + 3 + 2);
-        assert.equal(count(front, 'class="radio-avatar-row locked"'), 4);   // SA x3, SD Down
-        assert.equal(count(top, 'class="radio-avatar-row locked"'), 1);     // SF Down
-        assert.equal(count(front, 'class="radio-avatar-lock"'), 4);
-        assert.match(front, /class="radio-avatar-callout free unverified" data-sw="6POS"/);
-        assert.match(front, /class="radio-avatar-el radio-avatar-switch free unverified" data-sw="6POS"/);
-        assert.match(front, /6POS \(not verified\)/);
+        assert.equal(count(front, 'class="radio-avatar-row'), 2 * (3 * 4 + 6));
+        assert.equal(count(top, 'class="radio-avatar-row'), 2 * (3 + 2 + 3 + 2));
+        // no locked rows since 10.12.2026 (the core is only filled in)
+        assert.equal(count(front, 'class="radio-avatar-row locked"'), 0);
+        assert.equal(count(top, 'class="radio-avatar-row locked"'), 0);
+        assert.equal(count(front, 'class="radio-avatar-lock"'), 0);
+        assert.match(front, /class="radio-avatar-callout free editable" data-sw="6POS"/);
+        assert.match(front, /class="radio-avatar-el radio-avatar-switch free editable" data-sw="6POS"/);
+        assert.equal(count(front + top, 'not verified'), 0);
         assert.equal(count(front + top, 'Not drawn'), 0);
         assert.match(top, />SF → CH5</);
         assert.match(front, />SA → CH6</);
@@ -398,11 +371,15 @@ describe('SVG markup', () => {
         assert.equal(count(front, 'class="radio-avatar-el radio-avatar-analog"'), 2 + 2 + 6);   // S1 S2, LS RS, T1-T6
     });
 
-    test('GX12: GR1 buttons are click targets, free buttons labelled without channel', () => {
+    test('GX12: six GR1 buttons in one click target, free buttons labelled without channel', () => {
         const front = renderAvatarSvg(model('gx12'), 'front', TEXTS);
-        assert.equal(count(front, 'class="radio-avatar-btn editable" data-sw="GR1"'), 6);
-        assert.match(front, /class="radio-avatar-callout free" data-sw="SA"/);
-        assert.match(front, />no channel</);
+        assert.equal(count(front, 'class="radio-avatar-btn" data-sw="GR1"'), 6);
+        assert.match(front, /<g class="radio-avatar-el radio-avatar-switch used editable" data-sw="GR1"><g class="radio-avatar-btn" /);
+        // the free switch since 10.12.2026 is SF (on the top face), SA is half of the ARM pair
+        const top = renderAvatarSvg(model('gx12'), 'top', TEXTS);
+        assert.match(top, /class="radio-avatar-callout free editable" data-sw="SF"/);
+        assert.match(top, />no channel</);
+        assert.match(front, /class="radio-avatar-callout used editable" data-sw="SA"/);
         assert.match(front, />GR1 → CH11</);
         assert.match(front, /<tspan data-mode="42">OSD ALT 1<\/tspan>/);
     });

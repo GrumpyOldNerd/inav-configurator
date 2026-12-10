@@ -1,7 +1,8 @@
 'use strict';
 
 // EdgeTX model file generator for the Modes & Radio Wizard: resolved radio setup -> text of an
-// EdgeTX model .yml (x10 family incl. TX16S, GX12 and RadioMaster Pocket). Pure: no DOM, no file
+// EdgeTX model .yml (x10 family incl. TX16S, GX12, RadioMaster Pocket; the beta transmitters see
+// EDGETX_BOARDS). Pure: no DOM, no file
 // system, no MSP. The caller writes the text to <SD root>/<path> later; nothing here touches the radio.
 //
 // Every key and encoding below is taken from the EdgeTX v2.12.5 source (radio/src/...):
@@ -35,7 +36,8 @@
 //   - carryTrim 0 = trim on, but trims only exist for stick/input sources
 //     (getSourceTrimOrigin, mixer.cpp:722-730): switch channels never get a trim.
 //   - no expoData (inputs): the mixer reads the sticks directly; no special functions, no curves;
-//     logical switches only for a knob or slider that selects steps.
+//     logical switches for a knob or slider that selects steps and for the basic functions (edgetxBasics.js:
+//     arm lock with one more CH5 line, flight timer, trims only in MANUAL, switch warning).
 //   - moduleData is NOT written (module unknown): it stays 0 = TYPE_NONE
 //     (yaml_datastructs_x10.cpp:23) -> the radio transmits nothing until the module is set.
 //     Reported as finding MODULE_NOT_SET; the UI must handle it.
@@ -46,14 +48,17 @@
 
 import { isSwitch, findElement } from './templates.js';
 import { PROFILES } from './profiles.js';
-import { channelMap } from './radioSetup.js';
+import { channelMap, buildModeRanges, coreSwitches } from './radioSetup.js';
+import { basics, timersLines, flightModeLines, switchWarningLines } from './edgetxBasics.js';
 import { NON_AUX_CHANNEL_COUNT } from './ranges.js';
+import { TEMPLATE_RADIO_BOARDS } from './radioSd.js';
 
 export const EDGETX_BOARDS = Object.freeze({
     x10: Object.freeze({
         schema: 'radio/src/storage/yaml/yaml_datastructs_x10.cpp',
         modelNameMax: 15,      // x10:463
         channelNameMax: 6,     // x10:521
+        ...basicsLimits(10, 8, 6),     // EdgeTX v2.12.6 x10: flightModeData.name :587, timers.name :482, trim[6] :586
         // Colour radio, STORAGE_MODELSLIST (targets/horus/CMakeLists.txt:15): free file name.
         storage: 'list',
     }),
@@ -61,6 +66,7 @@ export const EDGETX_BOARDS = Object.freeze({
         schema: 'radio/src/storage/yaml/yaml_datastructs_gx12.cpp',
         modelNameMax: 10,      // gx12:420
         channelNameMax: 4,     // gx12:476
+        ...basicsLimits(6, 3, 6),      // v2.12.6 gx12: flightModeData.name :542, timers.name :437, trim[6] :541
         // B&W radio without STORAGE_MODELSLIST: fixed slots MODELS/model00..59.yml
         // (getModelNumberStr, storage/sdcard_yaml.cpp:400-406; MAX_MODELS 60, dataconstants.h:76-77).
         storage: 'slots',
@@ -90,6 +96,7 @@ export const EDGETX_BOARDS = Object.freeze({
         schema: 'radio/src/storage/yaml/yaml_datastructs_128x64.cpp',
         modelNameMax: 10,      // 128x64:396
         channelNameMax: 4,     // 128x64:452
+        ...basicsLimits(6, 3, 6),      // v2.12.6 128x64: flightModeData.name :518, timers.name :413, trim[6] :517
         // B&W radio without STORAGE_MODELSLIST (only colour targets set it, e.g.
         // targets/horus/CMakeLists.txt:15; not the taranis targets): slots MODELS/model00..59.yml
         // (getModelNumberStr, storage/sdcard_yaml.cpp:396-406; MAX_MODELS 60 for PCBTARANIS,
@@ -104,7 +111,70 @@ export const EDGETX_BOARDS = Object.freeze({
         // generalDefaultSwitches, edgetx.cpp:305-308: SA/SD 2POS, SB/SC 3POS, SE TOGGLE,
         // radio/util/hw_defs/switch_config.py:754-762).
     }),
+    // --- Beta transmitters, EdgeTX v2.12.6 (field notes radio-setup/SENDER_FAKTEN_BETA.md). Colour radios with
+    // STORAGE_MODELSLIST (targets/tx16smk3/CMakeLists.txt:20, tx15/:21, horus/:15 for the T15, t15pro/:18, t15h7/:17):
+    // free file name. Six function buttons SW1..SW6 and nothing else as custom switch (customSwitches arrays of 6,
+    // e.g. yaml_datastructs_tx16smk3.cpp:999), written with the defaults of initCustomSwitches (see gx12); the on
+    // colour only where the build has FUNCTION_SWITCHES_RGB_LEDS (CMakeLists.txt above; the T15 has none, its schema
+    // has no colour fields, yaml_datastructs_t15.cpp:896-903).
+    // Flight mode name 10, timer name 8 on all five; trims per flight mode 8 (trim arrays tx16smk3 :612, tx15 :611,
+    // t15pro/t15h7 :610), the T15 6 (:595).
+    tx16smk3: functionSwitchBoard('yaml_datastructs_tx16smk3.cpp', true, 8),    // header.name :489, limitData.name :547
+    tx15: functionSwitchBoard('yaml_datastructs_tx15.cpp', true, 8),            // :488, :546
+    t15: functionSwitchBoard('yaml_datastructs_t15.cpp', false, 6),             // :472, :530
+    t15pro: functionSwitchBoard('yaml_datastructs_t15pro.cpp', true, 8),        // :487, :545
+    t15h7: functionSwitchBoard('yaml_datastructs_t15h7.cpp', true, 8),          // :487, :545
+    // RadioMaster Boxer: PCB X7, PCBREV BOXER (targets/taranis/CMakeLists.txt:290-298), schema 128x64 and slots as
+    // the Pocket, no function switches.
+    boxer: Object.freeze({
+        schema: 'radio/src/storage/yaml/yaml_datastructs_128x64.cpp',
+        modelNameMax: 10,      // 128x64:396
+        channelNameMax: 4,     // 128x64:452
+        ...basicsLimits(6, 3, 6),
+        storage: 'slots',
+        slots: 60,
+    }),
 });
+
+// Lengths and sizes the basic functions (edgetxBasics.js) need: flightModeData.name, timers.name, trims per flight mode
+function basicsLimits(flightModeNameMax, timerNameMax, trimsPerFlightMode) {
+    return { flightModeNameMax, timerNameMax, trimsPerFlightMode };
+}
+
+function functionSwitchBoard(schema, colours, trims) {
+    return Object.freeze({
+        schema: `radio/src/storage/yaml/${schema}`,
+        modelNameMax: 15,
+        channelNameMax: 6,
+        ...basicsLimits(10, 8, trims),
+        storage: 'list',
+        customSwitches: Object.freeze(['SW1', 'SW2', 'SW3', 'SW4', 'SW5', 'SW6'].map((sw) => Object.freeze({
+            sw, type: '2POS', group: 1, start: sw === 'SW1' ? 'START_ON' : 'START_OFF', ...(colours ? { onColor: [255, 255, 255] } : {}),
+        }))),
+        cfsGroupsAlwaysOn: Object.freeze([1]),
+    });
+}
+
+// EDGETX_BOARDS key of the model file for a radio of the template. radioBoard: "board" of RADIO/radio.yml or of
+// the chosen row of the dropdown; null = the template's own. A board with an entry of its own gets its own file
+// (the T15 without, the T15 Pro and H7 with colours); the others of a template share the template's (x10,
+// x10express and tx16s all read the x10 schema). Throws for a board the template is not made for.
+export function modelBoard(template, radioBoard = null) {
+    if (radioBoard === null || radioBoard === undefined) return template.edgetxBoard;
+    const board = String(radioBoard).trim().toLowerCase();
+    if (!(TEMPLATE_RADIO_BOARDS[template.id] || []).includes(board)) {
+        throw new Error(`Board "${radioBoard}" is no radio of the template ${template.id}`);
+    }
+    return EDGETX_BOARDS[board] ? board : template.edgetxBoard;
+}
+
+// Boards of RADIO/radio.yml that read the model file made for the EDGETX_BOARDS entry board: the same entry, or
+// one that writes the same file (everything but the schema reference equal; the T15 Pro and the T15-H7). A file
+// made for one of them may go to each of them, to no other one.
+export function modelRadioBoards(template, board) {
+    const file = (key) => JSON.stringify({ ...EDGETX_BOARDS[key], schema: null });
+    return (TEMPLATE_RADIO_BOARDS[template.id] || []).filter((b) => file(modelBoard(template, b)) === file(board));
+}
 
 // INAV rcmap letter -> EdgeTX stick source (canonical label, see header).
 export const EDGETX_STICK_SOURCES = Object.freeze({ A: 'Ail', E: 'Ele', T: 'Thr', R: 'Rud' });
@@ -119,6 +189,7 @@ const YAML_EXT = '.yml';
 const LEN_MODEL_FILENAME = 16;
 const MIX_WEIGHT = 100;
 const DEST_CH_MAX = 31;              // destCh is 5 bits (x10:491, gx12:446)
+const MAX_LOGICAL_SWITCHES = 64;     // logicalSw array of 64 (x10:923, as presets.js)
 const NAME_CHARS = /[^A-Za-z0-9 _.+#-]/g;
 const EOL = '\r\n';
 const INDENT = '   ';
@@ -164,6 +235,11 @@ export function parseRcmap(rcmap) {
     return [...map];
 }
 
+// Characters of a text that cleanName() would replace, each once, in order of appearance.
+export function invalidNameChars(text) {
+    return [...new Set(String(text).match(NAME_CHARS) || [])];
+}
+
 export function cleanName(raw, max, what, findings) {
     const text = String(raw);
     let name = text.replace(NAME_CHARS, '_');
@@ -179,14 +255,15 @@ export function cleanName(raw, max, what, findings) {
 // cfs_idx_write, yaml_datastructs_funcs.cpp:2734-2741; written as "<name>:" by
 // yaml_tree_walker.cpp:606-620), enum_SwitchConfig gx12:92-100, enum_fsStartPositionType
 // gx12:104-108, struct_RGBLedColor gx12:289-294, struct_cfsGroupOn funcs.cpp:2743-2747.
-// offColor (0,0,0), state 0 and the Lua overrides 0 are the zero default and left out.
+// offColor (0,0,0), state 0 and the Lua overrides 0 are the zero default and left out; onColor only
+// on a board whose entries have one (the T15 schema has no colour fields).
 export function customSwitchesLines(def) {
     if (!def.customSwitches) return [];
     const I2 = INDENT + INDENT;
     const lines = ['customSwitches:'];
     def.customSwitches.forEach((c) => {
-        lines.push(`${INDENT}${c.sw}:`, `${I2}type: ${c.type}`, `${I2}group: ${c.group}`, `${I2}start: ${c.start}`,
-            `${I2}onColor:`, `${I2}${INDENT}r: ${c.onColor[0]}`, `${I2}${INDENT}g: ${c.onColor[1]}`, `${I2}${INDENT}b: ${c.onColor[2]}`);
+        lines.push(`${INDENT}${c.sw}:`, `${I2}type: ${c.type}`, `${I2}group: ${c.group}`, `${I2}start: ${c.start}`);
+        if (c.onColor) lines.push(`${I2}onColor:`, `${I2}${INDENT}r: ${c.onColor[0]}`, `${I2}${INDENT}g: ${c.onColor[1]}`, `${I2}${INDENT}b: ${c.onColor[2]}`);
     });
     lines.push('cfsGroupOn:');
     def.cfsGroupsAlwaysOn.forEach((g) => lines.push(`${INDENT}${g}:`, `${I2}v: 1`));
@@ -209,39 +286,63 @@ export function knobMixes({ channel, source, weights = null, thresholds = [] }, 
     });
 }
 
-// Readable channel names: the core roles by name, every other switch by its own name.
-function switchChannelNames(profile) {
+// EdgeTX switch-position name for a template position (r_swtchSrc, yaml_datastructs_funcs.cpp:1300-1330;
+// getSwitch switches.cpp:686-713): 3-pos "SA0/1/2"; 2-pos and push buttons use 0 (up / released)
+// and 2 (down / pressed, also matched for 2POS/TOGGLE in a 3POS slot, switches.cpp:702-708);
+// a GX12 front button group position p = custom switch SW<n> of that group "on" = "SW<n>2"
+// (custom switch state rem 2 = on, switches.cpp:688-693).
+export function edgetxSwitchPosition(template, sw, pos) {
+    const element = findElement(template, sw);
+    if (!element || !Array.isArray(element.positions) || pos < 0 || pos >= element.positions.length) {
+        throw new Error(`${sw} position ${pos} does not exist on ${template.id}`);
+    }
+    if (element.verified === false) {
+        throw new Error(`${sw} on ${template.id} is not verified (${element.verifyNote || 'no note'})`);
+    }
+    if (element.type === '3pos') return `${sw}${pos}`;
+    if (element.type === '2pos' || element.type === 'momentary') return `${sw}${pos === 0 ? 0 : 2}`;
+    const group = /^GR(\d)$/.exec(sw);
+    const board = EDGETX_BOARDS[template.edgetxBoard];
+    if (group && board && board.customSwitches) {
+        const members = board.customSwitches.filter((c) => c.group === Number(group[1])).map((c) => c.sw);
+        if (members.length === element.positions.length) return `${members[pos]}2`;
+    }
+    throw new Error(`${sw} (${element.type}) on ${template.id} has no EdgeTX switch position`);
+}
+
+// Readable channel names: the core roles by name, every other switch by its own name. roles: coreSwitches(), where the
+// cells have the core (the pilot may move it).
+function switchChannelNames(roles) {
     const names = {};
-    const { ARM, STAB, RTH } = profile.core;
-    [[ARM.sw, 'ARM'], [STAB.sw, 'STAB'], [RTH.sw, 'RTH']].forEach(([sw, role]) => {
-        if (!names[sw]) names[sw] = role;
+    [[roles.arm, 'ARM'], [roles.stab, 'STAB'], [roles.rth, 'RTH']].forEach(([sw, role]) => {
+        if (sw && !names[sw]) names[sw] = role;
     });
     return names;
 }
 
 // generateEdgetxModel({ template, profile?, stage, overrides?, modelName?, rcmap?, existingFiles? })
-//   template:      TEMPLATES entry (its edgetxBoard selects the schema: 'x10' or 'gx12')
+//   template:      TEMPLATES entry (its edgetxBoard selects the schema, EDGETX_BOARDS)
 //   profile:       defaults to PROFILES[template.id]
-//   stage:         checked for existence only - the radio file is identical for every stage on
-//                  purpose (channelMap is stage independent; a stage change only moves FC ranges),
-//                  except with a layout
+//   stage:         without a layout checked for existence only (channelMap looks at every stage);
+//                  with a layout (the Custom model, a preset's knobs) its switches decide the channels
 //   overrides:     user cell overrides as for channelMap()
 //   modelName:     header name, default 'INAV'
 //   rcmap:         INAV stick channel order (default 'AETR'): letter k = source of CH(k+1)
 //   existingFiles: file names already in MODELS/ (for the path)
 //   layout:        as for channelMap()
 //   knobs:         assigned knobs and sliders (knobs.js planKnobs().mixes)
+//   board:         radio board the file is for (modelBoard()), default the template's
 // Returns { path, yaml, findings }. path is null when no slot is free (finding NO_FREE_SLOT).
 // Findings: { level: 'error' | 'warn' | 'info', code, text }; do not write the file while an
 // error finding is present. Throws on invalid arguments (unknown board, bad rcmap, no profile).
 export function generateEdgetxModel({
     template, profile, stage, overrides = {}, modelName = DEFAULT_MODEL_NAME, rcmap = DEFAULT_RCMAP, existingFiles = [],
-    layout = null, knobs = [],
+    layout = null, knobs = [], board: radioBoard = null,
 } = {}) {
     if (!template || !EDGETX_BOARDS[template.edgetxBoard]) {
         throw new Error(`Template without supported EdgeTX board: ${template && template.edgetxBoard}`);
     }
-    const board = template.edgetxBoard;
+    const board = modelBoard(template, radioBoard);
     const def = EDGETX_BOARDS[board];
     const prof = profile || PROFILES[template.id];
     if (!prof) {
@@ -262,10 +363,21 @@ export function generateEdgetxModel({
     });
 
     const map = channelMap(template, prof, overrides, layout);
-    const roleNames = switchChannelNames(prof);
+    // Basic functions (edgetxBasics.js) below, from the cells and the ranges the FC gets with this model: the switches'
+    // (buildModeRanges() with the same channels as above) and the stepped knobs' (planKnobs()).
+    const built = buildModeRanges(template, prof, stage, overrides, layout);
+    const roles = coreSwitches(template, prof, built.assignment.cells);
+    const roleNames = switchChannelNames(roles);
+    // ARM on a button pair (radioSetup.js armPlace(), wherever the pilot put it): the channel is the arm lock's, MAX at
+    // the disarm value and one line MAX REPL to ARM on "armed" (below); no switch feeds it
+    const pair = roles.pair;
     Object.keys(map).forEach((sw) => {
         const channel = map[sw];
         const element = findElement(template, sw);
+        if (pair && pair.includes(sw)) {
+            if (sw === pair[0]) channels.push({ channel, name: 'ARM', armPair: true });
+            return;
+        }
         if (channel <= NON_AUX_CHANNEL_COUNT || channel - 1 > DEST_CH_MAX) {
             findings.push({ level: 'error', code: 'BAD_CHANNEL', text: `${sw} maps to CH${channel}, outside CH${NON_AUX_CHANNEL_COUNT + 1}..CH${DEST_CH_MAX + 1}` });
             return;
@@ -278,20 +390,41 @@ export function generateEdgetxModel({
             findings.push({ level: 'error', code: 'UNVERIFIED_SOURCE', text: `CH${channel}: ${sw} has no verified EdgeTX source (${element.verifyNote || 'not verified'}); channel left empty, it would sit at 1500 us` });
             return;
         }
-        channels.push({ channel, source: sw, name: roleNames[sw] || sw });
+        channels.push({ channel, source: element.edgetxSource || sw, name: roleNames[sw] || sw });
     });
     knobs.forEach((knob) => channels.push({ channel: knob.channel, name: knob.name, knob }));
     channels.sort((a, b) => a.channel - b.channel);
 
     const logical = [];
     const addLogicalSwitch = (entry) => `L${logical.push(entry)}`;
+    const mixes = channels.flatMap((c) => (c.armPair
+        ? [[['destCh', c.channel - 1], ['srcRaw', '"MAX"'], ['weight', -MIX_WEIGHT]]]
+        : knobMixes(c.knob || c, addLogicalSwitch)));
+
+    const position = (sw, pos) => edgetxSwitchPosition(template, sw, pos);
+    const extra = basics({
+        template, board: def, cells: built.assignment.cells, logical, throttle: EDGETX_STICK_SOURCES.T,
+        ranges: built.ranges.concat(knobs.flatMap((k) => k.ranges || [])),
+        position, pair: pair ? pair.map((sw) => position(sw, 1)) : null,
+    });
+    findings.push(...extra.findings);
+    // the extra CH5 line: behind the switch line the disarm value while not armed; with a pair ARM while armed
+    const armLine = extra.arm && (extra.arm.mix
+        || (pair && extra.armed ? [['destCh', extra.arm.channel - 1], ['srcRaw', '"MAX"'], ['mltpx', 'REPL'], ['weight', MIX_WEIGHT], ['swtch', `"${extra.armed}"`]] : null));
+    if (armLine) {
+        const at = mixes.map((m) => m[0][1]).lastIndexOf(extra.arm.channel - 1);
+        mixes.splice(at + 1, 0, armLine);
+    }
+    if (logical.length > MAX_LOGICAL_SWITCHES) findings.push({ level: 'error', code: 'TOO_MANY_LOGICAL_SWITCHES', text: `${logical.length} logical switches, EdgeTX holds ${MAX_LOGICAL_SWITCHES}` });
+
+    // Top-level order of the schema (struct_ModelData x10:896-975, gx12, 128x64 and the beta boards the same):
+    // header, timers, mixData, limitData, logicalSw, flightModeData, switchWarning, customSwitches, cfsGroupOn.
     const lines = [];
     const name = cleanName(modelName, def.modelNameMax, 'Model name', findings);
     lines.push('header:', `${INDENT}name: "${name}"`);
+    lines.push(...timersLines(extra.timers));
     lines.push('mixData:');
-    channels.forEach((c) => {
-        knobMixes(c.knob || c, addLogicalSwitch).forEach((mix) => lines.push(' -', ...mix.map(([k, v]) => `${INDENT}${k}: ${v}`)));
-    });
+    mixes.forEach((mix) => lines.push(' -', ...mix.map(([k, v]) => `${INDENT}${k}: ${v}`)));
     lines.push('limitData:');
     channels.forEach((c) => {
         const chName = cleanName(c.name, def.channelNameMax, `CH${c.channel} name`, findings);
@@ -299,6 +432,7 @@ export function generateEdgetxModel({
     });
     if (logical.length) lines.push('logicalSw:');
     logical.forEach((entry, i) => lines.push(`${INDENT}${i}:`, ...entry.map(([k, v]) => `${INDENT}${INDENT}${k}: ${v}`)));
+    lines.push(...flightModeLines(extra.flightModes), ...switchWarningLines(extra.switchWarning));
     lines.push(...customSwitchesLines(def));
 
     findings.push({ level: 'warn', code: 'MODULE_NOT_SET', text: 'No RF module settings in the file: the model transmits nothing until the module is set up (copy it from an existing model or set it on the radio)' });

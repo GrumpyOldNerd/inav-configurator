@@ -48,7 +48,7 @@ describe('Pocket avatar', () => {
 
     test('symbols: squares for the flat buttons, circles for the levers, trims without text', () => {
         const top = renderAvatarSvg(model(), 'top', TEXTS);
-        const body = (sw) => new RegExp(`radio-avatar-switch [a-z]+" data-sw="${sw}"><(rect|circle) class="radio-avatar-body-sw"`).exec(top)[1];
+        const body = (sw) => new RegExp(`radio-avatar-switch [a-z]+ editable" data-sw="${sw}"><(rect|circle) class="radio-avatar-body-sw"`).exec(top)[1];
         assert.deepEqual(['SA', 'SB', 'SC', 'SD', 'SE'].map(body), ['rect', 'circle', 'circle', 'rect', 'rect']);
         const front = renderAvatarSvg(model(), 'front', TEXTS);
         assert.equal(front.split('radio-avatar-analog').length - 1, 2);

@@ -2356,10 +2356,13 @@
         "message": "SPOILERS"
     },
     "auxiliaryGliderMode_landAssist": {
-        "message": "LAND ASSIST"
+        "message": "GLIDER LAND ASSIST"
     },
     "auxiliaryGliderCamber": {
         "message": "Camber"
+    },
+    "auxiliaryGliderFlapsHint": {
+        "message": "This aircraft has flaps. Camber (Speed, Neutral, Thermal) and Butterfly come with the Servo Wizard: once it has set up the flaps, they appear here."
     },
     "auxiliaryGliderButterfly": {
         "message": "Butterfly"
@@ -2472,12 +2475,6 @@
     "auxiliaryRadioWizardPortsHintLegacyDji": {
         "message": "A port is set to DJI FPV VTX, the legacy protocol of the original DJI FPV system: the goggles draw their own OSD, so only AUTO, PAL and NTSC apply. For DJI O3, O4, Avatar, HDZero or Walksnail, set the port to MSP DisplayPort in the Ports tab instead."
     },
-    "auxiliaryRadioWizardVideoInSync": {
-        "message": "Flight controller and wizard: $1"
-    },
-    "auxiliaryRadioWizardVideoDiffers": {
-        "message": "Flight controller: $1, wizard: $2"
-    },
     "auxiliaryRadioWizardVideoFcUnread": {
         "message": "not read"
     },
@@ -2487,62 +2484,38 @@
     "auxiliaryRadioWizardVideoUnknownName": {
         "message": "$1 (unknown to this Configurator)"
     },
-    "auxiliaryRadioWizardVideoNoOsd": {
-        "message": "This flight controller has no OSD (no osd_video_system setting), so there is no video system to set."
-    },
-    "auxiliaryRadioWizardVideoReadFailed": {
-        "message": "The video system of the flight controller could not be read. Reopen the tab to try again."
-    },
-    "auxiliaryRadioWizardVideoWrite": {
-        "message": "Write video system to FC"
-    },
     "auxiliaryRadioWizardVideoLock_disconnected": {
-        "message": "Locked: no connection to the flight controller."
+        "message": "No connection to the flight controller."
     },
     "auxiliaryRadioWizardVideoLock_noOsd": {
-        "message": "Locked: this flight controller has no OSD."
+        "message": "This flight controller has no OSD."
     },
     "auxiliaryRadioWizardVideoLock_osdFeatureOff": {
-        "message": "Locked: the OSD feature is off (Configuration tab)."
+        "message": "The OSD feature is off (Configuration tab)."
     },
     "auxiliaryRadioWizardVideoLock_armed": {
-        "message": "Locked: the flight controller is armed."
+        "message": "The flight controller is armed."
     },
     "auxiliaryRadioWizardVideoLock_fcUnread": {
-        "message": "Locked: the current value of the flight controller is not known."
+        "message": "The current value of the flight controller is not known."
     },
     "auxiliaryRadioWizardVideoLock_needsDisplayPort": {
-        "message": "Locked: this HD video system needs a serial port set to MSP DisplayPort."
+        "message": "This HD video system needs a serial port set to MSP DisplayPort."
     },
     "auxiliaryRadioWizardVideoLock_analogWithDisplayPort": {
-        "message": "Locked: with an MSP DisplayPort port only PAL and the HD video systems can be chosen."
+        "message": "With an MSP DisplayPort port only PAL and the HD video systems can be chosen."
     },
     "auxiliaryRadioWizardVideoLock_invalidChoice": {
-        "message": "Locked: the chosen video system is not a value this Configurator can write to this firmware."
+        "message": "The chosen video system is not a value this Configurator can write to this firmware."
     },
     "auxiliaryRadioWizardVideoLock_unsavedModes": {
-        "message": "Locked: the mode ranges have unsaved changes. Save them first, the flight controller reboots after writing the video system."
+        "message": "The mode ranges have unsaved changes, which the reboot would discard."
     },
     "auxiliaryRadioWizardVideoLock_busy": {
-        "message": "Locked: the video system is being written."
+        "message": "The video system is being written."
     },
-    "auxiliaryRadioWizardVideoConfirmTitle": {
-        "message": "Write video system"
-    },
-    "auxiliaryRadioWizardVideoConfirm": {
-        "message": "Write the video system (osd_video_system) to the flight controller? The mode ranges are not touched."
-    },
-    "auxiliaryRadioWizardVideoConfirmFc": {
-        "message": "Flight controller now"
-    },
-    "auxiliaryRadioWizardVideoConfirmNew": {
-        "message": "New"
-    },
-    "auxiliaryRadioWizardVideoConfirmButton": {
-        "message": "Write"
-    },
-    "auxiliaryRadioWizardVideoConfirmButtonReboot": {
-        "message": "Write and reboot"
+    "auxiliaryRadioWizardVideoLock_unreadable": {
+        "message": "An answer of the flight controller with its settings could not be read. Reconnect first."
     },
     "auxiliaryRadioWizardDialogCancel": {
         "message": "Cancel"
@@ -2550,17 +2523,11 @@
     "auxiliaryRadioWizardDialogOk": {
         "message": "OK"
     },
-    "auxiliaryRadioWizardVideoFailedTitle": {
-        "message": "Video system not written"
-    },
     "auxiliaryRadioWizardVideoConfirmUnknown": {
         "message": "The flight controller holds $1, which this Configurator does not know (newer firmware?). It will be replaced."
     },
-    "auxiliaryRadioWizardVideoConfirmReboot": {
-        "message": "The value is saved to EEPROM and the flight controller reboots, because the OSD takes the video system only at startup."
-    },
     "auxiliaryRadioWizardVideoSaved": {
-        "message": "Wizard: video system $1 written and saved to EEPROM, read back from the flight controller."
+        "message": "Video system $1 written and saved. The flight controller reboots now."
     },
     "auxiliaryRadioWizardVideoNothingSent": {
         "message": "Video system not written ($1). Nothing was sent to the flight controller."
@@ -2598,18 +2565,6 @@
     "auxiliaryRadioWizardVoice": {
         "message": "Voice output"
     },
-    "auxiliaryRadioWizardStage": {
-        "message": "Stage"
-    },
-    "auxiliaryRadioWizardStage_none": {
-        "message": "Core only"
-    },
-    "auxiliaryRadioWizardStage_proving": {
-        "message": "Proving"
-    },
-    "auxiliaryRadioWizardStage_mission": {
-        "message": "Mission"
-    },
     "auxiliaryRadioWizardChannel": {
         "message": "CH"
     },
@@ -2628,17 +2583,8 @@
     "auxiliaryRadioWizardReset": {
         "message": "Reset changes"
     },
-    "auxiliaryRadioWizardFindings": {
-        "message": "Findings ($1)"
-    },
     "auxiliaryRadioWizardAssignmentTable": {
         "message": "Switch table"
-    },
-    "auxiliaryRadioWizardRangesTable": {
-        "message": "Range table"
-    },
-    "auxiliaryRadioWizardDetails": {
-        "message": "Details"
     },
     "auxiliaryRadioWizardNoTemplate": {
         "message": "No template for this transmitter yet."
@@ -2647,13 +2593,289 @@
         "message": "Model"
     },
     "auxiliaryRadioWizardModel_assignment": {
-        "message": "Your assignment"
+        "message": "Custom"
     },
     "auxiliaryRadioWizardModel_maidenTuning": {
         "message": "Maiden & Tuning preset"
     },
     "auxiliaryRadioWizardModel_flightNav": {
         "message": "Flight & Navigation preset"
+    },
+    "auxiliaryRadioWizardModelGroup_custom": {
+        "message": "Custom models"
+    },
+    "auxiliaryRadioWizardModelGroup_preset": {
+        "message": "Presets"
+    },
+    "auxiliaryRadioWizardModelGroup_presetFixedWing": {
+        "message": "Presets (fixed wing only)"
+    },
+    "auxiliaryRadioWizardModelSavedPreset": {
+        "message": "$1 ($2)"
+    },
+    "auxiliaryRadioWizardCustomName": {
+        "message": "Name"
+    },
+    "auxiliaryRadioWizardCustomSave": {
+        "message": "Save Model to File"
+    },
+    "auxiliaryRadioWizardCustomChanged": {
+        "message": "$1 (unsaved changes)"
+    },
+    "auxiliaryRadioWizardCustomName_EMPTY": {
+        "message": "Enter a name for the model."
+    },
+    "auxiliaryRadioWizardCustomName_TOO_LONG": {
+        "message": "The name is too long: this radio takes at most $1 characters."
+    },
+    "auxiliaryRadioWizardCustomName_CHARS": {
+        "message": "The radio does not take these characters in a model name: $1. Use letters, digits, spaces and _ . + # -"
+    },
+    "auxiliaryRadioWizardCustomOverwrite": {
+        "message": "A model named \"$1\" is saved for this transmitter. Overwrite it?"
+    },
+    "auxiliaryRadioWizardCustomOverwriteYes": {
+        "message": "Overwrite"
+    },
+    "auxiliaryRadioWizardModelFileSaved": {
+        "message": "Model \"$1\" saved to $2"
+    },
+    "auxiliaryRadioWizardModelFileLoad": {
+        "message": "Load Model File from File"
+    },
+    "auxiliaryRadioWizardModelFileFilter": {
+        "message": "INAV radio model"
+    },
+    "auxiliaryRadioWizardModelFileAll": {
+        "message": "All files"
+    },
+    "auxiliaryRadioWizardModelFileWriteFailed": {
+        "message": "The model file could not be written: $1"
+    },
+    "auxiliaryRadioWizardModelFileReadFailed": {
+        "message": "The file could not be read."
+    },
+    "auxiliaryRadioWizardModelFileLoaded": {
+        "message": "Model \"$1\" loaded from file"
+    },
+    "auxiliaryRadioWizardModelFileDropped": {
+        "message": "Some assignments in the file do not fit this transmitter and were left out. Check the model before you save it to the flight controller or the radio."
+    },
+    "auxiliaryRadioWizardModelFileAddRadio": {
+        "message": "The model was made on the radio \"$1\", which is not in this configurator. Add it to your own radios?"
+    },
+    "auxiliaryRadioWizardModelFileAddRadioYes": {
+        "message": "Add Radio"
+    },
+    "auxiliaryRadioWizardModelFile_FOREIGN": {
+        "message": "This is not a model file of the Modes & Radio Wizard."
+    },
+    "auxiliaryRadioWizardModelFile_NEWER": {
+        "message": "This model file was saved by a newer INAV Configurator (file format $1, this version reads up to $2). Update the configurator to load it."
+    },
+    "auxiliaryRadioWizardModelFile_BROKEN": {
+        "message": "The model file is damaged or incomplete."
+    },
+    "auxiliaryRadioWizardModelFile_UNKNOWN_PRESET": {
+        "message": "The model file uses a preset this configurator does not know ($1)."
+    },
+    "auxiliaryRadioWizardModelFile_UNKNOWN_TRANSMITTER": {
+        "message": "The model file was made for a transmitter this configurator does not know ($1)."
+    },
+    "auxiliaryRadioWizardModelFile_NO_PRESETS": {
+        "message": "The model file uses a preset on a radio of your own; such radios have no presets."
+    },
+    "auxiliaryRadioWizardCustomDiscardChanges": {
+        "message": "The changes to \"$1\" are not saved. Discard them?"
+    },
+    "auxiliaryRadioWizardCustomDiscardUnsaved": {
+        "message": "The changes are not saved. Discard them?"
+    },
+    "auxiliaryRadioWizardCustomDiscard": {
+        "message": "Discard"
+    },
+    "auxiliaryRadioWizardRadioGroup": {
+        "message": "Custom radios"
+    },
+    "auxiliaryRadioWizardRadioNew": {
+        "message": "New custom radio…"
+    },
+    "auxiliaryRadioWizardRadioEdit": {
+        "message": "Edit Radio"
+    },
+    "auxiliaryRadioWizardRadioName": {
+        "message": "Radio name"
+    },
+    "auxiliaryRadioWizardRadioSave": {
+        "message": "Save Radio"
+    },
+    "auxiliaryRadioWizardRadioRemove": {
+        "message": "Remove Radio"
+    },
+    "auxiliaryRadioWizardRadioRead": {
+        "message": "Read from Radio Card"
+    },
+    "auxiliaryRadioWizardRadioClose": {
+        "message": "Close"
+    },
+    "auxiliaryRadioWizardRadioHelp": {
+        "message": "Drag the controls of your radio from the bar onto the drawing, where they sit on the radio: on the front or on the shoulder. Click a control to name it as printed on the radio, change its type or remove it; drag it to move it while its position is not locked (Lock position in its dialog). Then choose the switches for ARM, stabilisation and RTH. EdgeTX radios (also FreedomTX): read the radio.yml from the card or the internal storage first, the bar then holds the switches and pots of the radio."
+    },
+    "auxiliaryRadioWizardRadioBar": {
+        "message": "Controls:"
+    },
+    "auxiliaryRadioWizardRadioType_2pos": {
+        "message": "2-position switch"
+    },
+    "auxiliaryRadioWizardRadioType_3pos": {
+        "message": "3-position switch"
+    },
+    "auxiliaryRadioWizardRadioType_momentary": {
+        "message": "Push button (momentary)"
+    },
+    "auxiliaryRadioWizardRadioType_latching": {
+        "message": "Push button (latching)"
+    },
+    "auxiliaryRadioWizardRadioType_pot": {
+        "message": "Pot"
+    },
+    "auxiliaryRadioWizardRadioType_slider": {
+        "message": "Slider"
+    },
+    "auxiliaryRadioWizardRadioType_6pos": {
+        "message": "6-position switch"
+    },
+    "auxiliaryRadioWizardRadioCoreARM": {
+        "message": "ARM"
+    },
+    "auxiliaryRadioWizardRadioCoreSTAB": {
+        "message": "Stabilisation"
+    },
+    "auxiliaryRadioWizardRadioCoreRTH": {
+        "message": "RTH"
+    },
+    "auxiliaryRadioWizardRadioCore_NO_ARM": {
+        "message": "ARM needs a latching 2- or 3-position switch, the radio has none. The radio cannot be saved."
+    },
+    "auxiliaryRadioWizardRadioCore_NO_STAB": {
+        "message": "Stabilisation needs a 3-position switch of its own."
+    },
+    "auxiliaryRadioWizardRadioCore_NO_RTH": {
+        "message": "RTH needs a latching switch of its own."
+    },
+    "auxiliaryRadioWizardRadioCore_FAMILY": {
+        "message": "Choose the model file schema for the board $1."
+    },
+    "auxiliaryRadioWizardRadioName_EMPTY": {
+        "message": "Enter a name for the radio."
+    },
+    "auxiliaryRadioWizardRadioName_TOO_LONG": {
+        "message": "The name is too long, at most $1 characters."
+    },
+    "auxiliaryRadioWizardRadioElement_EMPTY": {
+        "message": "Enter a name for the control."
+    },
+    "auxiliaryRadioWizardRadioElement_TOO_LONG": {
+        "message": "The name is too long, at most $1 characters."
+    },
+    "auxiliaryRadioWizardRadioElement_CHARS": {
+        "message": "EdgeTX does not keep these characters: $1"
+    },
+    "auxiliaryRadioWizardRadioElement_TAKEN": {
+        "message": "Another control is already named $1."
+    },
+    "auxiliaryRadioWizardRadioElement_FIXED": {
+        "message": "$1 keeps the name EdgeTX gives it."
+    },
+    "auxiliaryRadioWizardRadioElement_TYPE": {
+        "message": "This type does not fit the type in the radio.yml."
+    },
+    "auxiliaryRadioWizardRadioElement_GONE": {
+        "message": "The control is no longer there."
+    },
+    "auxiliaryRadioWizardRadioElementName": {
+        "message": "Name"
+    },
+    "auxiliaryRadioWizardRadioElementSource": {
+        "message": "In the radio.yml: $1 ($2)"
+    },
+    "auxiliaryRadioWizardRadioElementRemove": {
+        "message": "Remove"
+    },
+    "auxiliaryRadioWizardPositionsEdit": {
+        "message": "Edit Physical Switch Positions"
+    },
+    "auxiliaryRadioWizardPositionsDone": {
+        "message": "Done"
+    },
+    "auxiliaryRadioWizardPositionsReset": {
+        "message": "Reset Positions"
+    },
+    "auxiliaryRadioWizardPositionsResetConfirm": {
+        "message": "Put every switch, button, knob and slider of this transmitter back on the place of its template?"
+    },
+    "auxiliaryRadioWizardPositionsResetYes": {
+        "message": "Reset"
+    },
+    "auxiliaryRadioWizardPositionsFile": {
+        "message": "The file brings its own places of the switches, buttons, knobs and sliders of this transmitter. Take them over instead of the places set on this computer?"
+    },
+    "auxiliaryRadioWizardPositionsFileYes": {
+        "message": "Take over"
+    },
+    "auxiliaryRadioWizardPositionsFileNo": {
+        "message": "Keep mine"
+    },
+    "auxiliaryRadioWizardRadioOverwrite": {
+        "message": "A radio named \"$1\" is saved. Overwrite it?"
+    },
+    "auxiliaryRadioWizardRadioOverwriteYes": {
+        "message": "Overwrite"
+    },
+    "auxiliaryRadioWizardRadioRemoveConfirm": {
+        "message": "Remove the radio \"$1\" and its saved models ($2) from this configurator?"
+    },
+    "auxiliaryRadioWizardRadioRemoveYes": {
+        "message": "Remove"
+    },
+    "auxiliaryRadioWizardRadioSaved": {
+        "message": "Radio \"$1\" saved"
+    },
+    "auxiliaryRadioWizardRadioDiscardChanges": {
+        "message": "The radio has changes that are not saved. Discard them?"
+    },
+    "auxiliaryRadioWizardRadioBoard": {
+        "message": "Radio: $1, EdgeTX $2"
+    },
+    "auxiliaryRadioWizardRadioBoardNone": {
+        "message": "No radio.yml read: the wizard sets up the flight controller only and shows a table for setting up the radio by hand."
+    },
+    "auxiliaryRadioWizardRadioFamily": {
+        "message": "Model file schema"
+    },
+    "auxiliaryRadioWizardRadioFamily_x10": {
+        "message": "Colour screen (as X10 / TX16S)"
+    },
+    "auxiliaryRadioWizardRadioFamily_pocket": {
+        "message": "128x64 screen (as Pocket / Boxer)"
+    },
+    "auxiliaryRadioWizardRadioUnchecked": {
+        "message": "Schema not checked: the model file for the board $1 is written as for the radios chosen here. The switch types are still compared with its radio.yml before anything is written."
+    },
+    "auxiliaryRadioWizardRadioReadFailed_UNREADABLE": {
+        "message": "The radio.yml could not be read."
+    },
+    "auxiliaryRadioWizardRadioReadFailed_NO_BOARD": {
+        "message": "The radio.yml names no board."
+    },
+    "auxiliaryRadioWizardSchemaUnchecked": {
+        "message": "Model file schema of the board $1 not checked, written as for $2"
+    },
+    "auxiliaryRadioWizardTranscribe": {
+        "message": "This radio gets no model file. Set it up by hand: each switch on its channel, and each position sending a value inside its range."
+    },
+    "auxiliaryRadioWizardTranscribeRange": {
+        "message": "$1-$2 µs"
     },
     "auxiliaryRadioWizardLevel_error": {
         "message": "Error"
@@ -2676,89 +2898,35 @@
     "auxiliaryRadioWizardTooManyRanges": {
         "message": "$1 mode ranges needed ($2 of them kept for modes this configurator does not show), the flight controller holds $3. Nothing is applied."
     },
-    "auxiliaryRadioWizardPreview": {
-        "message": "Mode ranges"
+    "auxiliaryRadioWizardRangeLogicAnd": {
+        "message": "$1: several switch positions or channels turn this on, but the flight controller wants all ranges of a mode at once (mode_range_logic_operator = AND), so it would not come on. Set mode_range_logic_operator to OR in the CLI or use one position per mode."
     },
-    "auxiliaryRadioWizardPreviewMode": {
-        "message": "Mode"
-    },
-    "auxiliaryRadioWizardPreviewRange": {
-        "message": "Range"
-    },
-    "auxiliaryRadioWizardApply": {
-        "message": "Apply to Modes"
-    },
-    "auxiliaryRadioWizardApplyConfirm": {
-        "message": "Replace all $1 mode ranges shown in this tab with the $2 ranges of the wizard? Nothing is sent to the flight controller until you press Save."
-    },
-    "auxiliaryRadioWizardApplied": {
-        "message": "Wizard: $1 mode ranges applied to the Modes tab. Press Save to write them to the flight controller."
-    },
-    "auxiliaryRadioWizardEdgetx": {
-        "message": "EdgeTX model"
-    },
-    "auxiliaryRadioWizardSaveEdgetx": {
-        "message": "Save EdgeTX model"
-    },
-    "auxiliaryRadioWizardEdgetxLocked": {
-        "message": "Locked while an error is listed."
-    },
-    "auxiliaryRadioWizardEdgetxPath": {
-        "message": "Copy the file to $1 on the radio's SD card (stick order $2). A file of that name on the card would be replaced, so check that it is free."
+    "auxiliaryRadioWizardRangeLogicUnread": {
+        "message": "$1: several switch positions or channels turn this on. Whether the flight controller accepts that is not read yet (mode_range_logic_operator). If this stays, reconnect."
     },
     "auxiliaryRadioWizardServoChannel": {
         "message": "CH$1 also moves a servo: the mode switch would move that surface."
     },
     "auxiliaryRadioWizardServoRulesUnread": {
-        "message": "The servo mixer rules could not be read, so the preset cannot keep their channels free."
+        "message": "The servo mixer rules could not be read, so the model cannot keep their channels free."
+    },
+    "auxiliaryRadioWizardCoreChannelReserved": {
+        "message": "CH$1 ($2) belongs to the fixed core (ARM, stabilisation, RTH), but the Servo Wizard uses it. The core does not move: put that servo function on another channel."
     },
     "auxiliaryRadioWizardRcMapDefault": {
         "message": "Stick order of the flight controller unknown; the model uses $1."
     },
-    "auxiliaryRadioWizardEdgetxSaved": {
-        "message": "EdgeTX model saved to $1. Copy it to $2 on the radio's SD card."
-    },
-    "auxiliaryRadioWizardSd": {
-        "message": "Radio SD card"
-    },
-    "auxiliaryRadioWizardSdNote": {
-        "message": "Connect the radio by USB and choose \"USB Storage (SD)\" on the radio. Then choose the root folder of its SD card (the one with RADIO and MODELS). The Configurator backs up RADIO and MODELS before it writes, never replaces a model file and writes the model as a new file."
-    },
     "auxiliaryRadioWizardSdSelect": {
-        "message": "Choose SD card folder"
-    },
-    "auxiliaryRadioWizardSdSearch": {
-        "message": "Search for cards"
+        "message": "Choose folder"
     },
     "auxiliaryRadioWizardSdEject": {
         "message": "Eject SD card"
-    },
-    "auxiliaryRadioWizardSdWrite": {
-        "message": "Write model to the radio"
-    },
-    "auxiliaryRadioWizardSdUse": {
-        "message": "Use $1 (radio $2)"
-    },
-    "auxiliaryRadioWizardSdNoneFound": {
-        "message": "No EdgeTX SD card found. Is the radio connected in USB storage mode?"
-    },
-    "auxiliaryRadioWizardSdPath": {
-        "message": "SD card folder: $1"
-    },
-    "auxiliaryRadioWizardSdNoPath": {
-        "message": "No SD card folder chosen."
     },
     "auxiliaryRadioWizardSdBusy": {
         "message": "Working on the SD card, please wait and do not unplug the radio..."
     },
     "auxiliaryRadioWizardSdSuggestion": {
         "message": "The card's root folder seems to be $1."
-    },
-    "auxiliaryRadioWizardSdReady": {
-        "message": "EdgeTX SD card found, $1 files in MODELS. The model would be written as $2."
-    },
-    "auxiliaryRadioWizardSdFound": {
-        "message": "EdgeTX SD card found, $1 files in MODELS."
     },
     "auxiliaryRadioWizardSdRadioUnreadable": {
         "message": "RADIO/radio.yml could not be read; nothing is written."
@@ -2783,6 +2951,12 @@
     },
     "auxiliaryRadioWizardSdSwitchDiffers": {
         "message": "$1 is set to $2 on the radio, the template expects $3 (not used by the model)."
+    },
+    "auxiliaryRadioWizardSdSwitchValuesDiffer": {
+        "message": "$1 is set to $2 on the radio, the template expects $3, and the model uses it: the switch would send values the model is not made for. Set the type back in the radio settings or leave $1 out of the assignment; nothing is written to this radio."
+    },
+    "auxiliaryRadioWizardSdModelBoardMismatch": {
+        "message": "The radio is a \"$1\", but the model is made for $2: the function buttons are stored differently there. Choose the matching transmitter; nothing is written to this radio."
     },
     "auxiliaryRadioWizardSdMismatchItem": {
         "message": "$1 radio $2 / template $3"
@@ -2838,14 +3012,8 @@
     "auxiliaryRadioWizardSdWriteFailed": {
         "message": "Writing the model failed: $1 The backup is in $2."
     },
-    "auxiliaryRadioWizardSdFailedTitle": {
-        "message": "Radio SD card"
-    },
     "auxiliaryRadioWizardSdWrittenTitle": {
-        "message": "Model written to the radio"
-    },
-    "auxiliaryRadioWizardSdWritten": {
-        "message": "Model written and checked: $1."
+        "message": "Model written to the radio and checked."
     },
     "auxiliaryRadioWizardSdWrittenLog": {
         "message": "Radio SD card: model written and checked as $1, backup in $2"
@@ -2858,9 +3026,6 @@
     },
     "auxiliaryRadioWizardSdModuleNote": {
         "message": "The model has no RF module settings yet: set up the internal or external module on the radio before you fly."
-    },
-    "auxiliaryRadioWizardSdEjectNote": {
-        "message": "Use \"Eject SD card\" before you unplug the radio."
     },
     "auxiliaryRadioWizardSdEjectManual": {
         "message": "This folder is not recognised as a removable drive; eject the card with your system before you unplug the radio."
@@ -2884,7 +3049,7 @@
         "message": "The radio does not match the transmitter template."
     },
     "auxiliaryRadioWizardSdCode_MODEL_NOT_READY": {
-        "message": "The EdgeTX model is locked while an error is listed."
+        "message": "The model is locked while an error is listed."
     },
     "auxiliaryRadioWizardSdCode_NOT_ABSOLUTE": {
         "message": "The folder path is not complete."
@@ -2991,123 +3156,6 @@
     "auxiliaryRadioWizardSdCode_MODEL_TOO_LARGE": {
         "message": "The file is too large for a model."
     },
-    "auxiliaryRadioCompare": {
-        "message": "Compare a radio model"
-    },
-    "auxiliaryRadioCompareModel": {
-        "message": "Model on the SD card"
-    },
-    "auxiliaryRadioCompareChoose": {
-        "message": "Choose a model"
-    },
-    "auxiliaryRadioCompareReference": {
-        "message": "Compare with"
-    },
-    "auxiliaryRadioCompareReference_fc": {
-        "message": "Modes saved on the flight controller"
-    },
-    "auxiliaryRadioCompareReference_wizard": {
-        "message": "Wizard (not saved)"
-    },
-    "auxiliaryRadioComparePosition": {
-        "message": "Position"
-    },
-    "auxiliaryRadioCompareMicros": {
-        "message": "Received (us)"
-    },
-    "auxiliaryRadioCompareActual": {
-        "message": "Triggers"
-    },
-    "auxiliaryRadioCompareExpected": {
-        "message": "Meant in the wizard"
-    },
-    "auxiliaryRadioCompareResult": {
-        "message": "Result"
-    },
-    "auxiliaryRadioCompareStick": {
-        "message": "Stick"
-    },
-    "auxiliaryRadioCompareStickExpected": {
-        "message": "the flight controller expects $1"
-    },
-    "auxiliaryRadioCompareReversed": {
-        "message": "$1, reversed"
-    },
-    "auxiliaryRadioCompareResult_match": {
-        "message": "The model matches: every position triggers what the wizard intends, and order and travel of the sticks are right."
-    },
-    "auxiliaryRadioCompareResult_reachable": {
-        "message": "Checked: every mode of the flight controller can be reached, ARM, RTH, FAILSAFE and MANUAL can be switched off where they are set up, and order and travel of the sticks are right. Whether a mode is on the position you want is shown in the table."
-    },
-    "auxiliaryRadioCompareResult_differs": {
-        "message": "The model does not match: $1 deviations, $2 not checked."
-    },
-    "auxiliaryRadioCompareResult_differsFc": {
-        "message": "$1 deviations from the flight controller, $2 not checked."
-    },
-    "auxiliaryRadioCompareResult_open": {
-        "message": "No statement possible: no deviation found, but $2 not checked."
-    },
-    "auxiliaryRadioCompareNoModule": {
-        "message": "The model has no RF module: it sends nothing until you choose one on the radio."
-    },
-    "auxiliaryRadioCompareNotLoaded": {
-        "message": "The file does not show which model is active on the radio."
-    },
-    "auxiliaryRadioCompareStatus_same": {
-        "message": "Same"
-    },
-    "auxiliaryRadioCompareStatus_different": {
-        "message": "Different"
-    },
-    "auxiliaryRadioCompareStatus_none": {
-        "message": "Triggers nothing"
-    },
-    "auxiliaryRadioCompareStatus_unknown": {
-        "message": "Not evaluable"
-    },
-    "auxiliaryRadioCompareStatus_passage": {
-        "message": "Transition between the two ranges next to it"
-    },
-    "auxiliaryRadioCompareStatus_free": {
-        "message": "No mode on this channel; it may serve servos or adjustments"
-    },
-    "auxiliaryRadioCompareMode_unreachable": {
-        "message": "No position of this model reaches $1 ($2)."
-    },
-    "auxiliaryRadioCompareMode_always": {
-        "message": "$1 ($2) is on in every position."
-    },
-    "auxiliaryRadioCompareMode_unknown": {
-        "message": "$1 ($2) cannot be checked."
-    },
-    "auxiliaryRadioCompareBlocked_FC_UNREAD": {
-        "message": "Nothing is compared: modes, stick order or logic conditions of the flight controller are not read yet, or a save was not confirmed."
-    },
-    "auxiliaryRadioCompareBlocked_NO_MODES": {
-        "message": "Nothing is compared: the flight controller has no modes saved."
-    },
-    "auxiliaryRadioCompareBlocked_RADIO_UNREADABLE": {
-        "message": "Nothing is compared: RADIO/radio.yml cannot be evaluated ($1)."
-    },
-    "auxiliaryRadioCompareBlocked_MODEL_UNREADABLE": {
-        "message": "Nothing is compared: the model file cannot be evaluated ($1)."
-    },
-    "auxiliaryRadioCompareBlocked_MODEL_NOT_EVALUABLE": {
-        "message": "Nothing is compared: the model is not evaluable ($1)."
-    },
-    "auxiliaryRadioCompareBlocked_NO_TEMPLATE": {
-        "message": "Nothing is compared: the wizard has no template for this radio ($1)."
-    },
-    "auxiliaryRadioCompareBlocked_OTHER_RADIO": {
-        "message": "Nothing is compared: the card is from another radio ($1) than the one chosen in the wizard."
-    },
-    "auxiliaryRadioCompareBlocked_WIZARD_ERRORS": {
-        "message": "Nothing is compared while the wizard lists errors."
-    },
-    "auxiliaryRadioCompareBlocked_FAILED": {
-        "message": "Nothing is compared: the evaluation failed."
-    },
     "auxiliaryRadioCompareReason_GVAR": {
         "message": "global variable ($1)"
     },
@@ -3125,9 +3173,6 @@
     },
     "auxiliaryRadioCompareReason_CURVE": {
         "message": "curve"
-    },
-    "auxiliaryRadioCompareReason_FLIGHT_MODE": {
-        "message": "depends on the EdgeTX flight mode"
     },
     "auxiliaryRadioCompareReason_CUSTOM_SWITCH": {
         "message": "function switch $1"
@@ -3174,15 +3219,6 @@
     "auxiliaryRadioCompareReason_OVERRIDE": {
         "message": "a special function overrides $1"
     },
-    "auxiliaryRadioCompareReason_STICKS": {
-        "message": "several sticks ($1)"
-    },
-    "auxiliaryRadioCompareReason_TRAVEL": {
-        "message": "too little travel or off centre, $1 us at low / centre / high"
-    },
-    "auxiliaryRadioCompareReason_THROTTLE_LOW": {
-        "message": "throttle only goes down to $1 us and never gets below min_check"
-    },
     "auxiliaryRadioCompareReason_MODULE": {
         "message": "RF module $1"
     },
@@ -3212,12 +3248,6 @@
     },
     "auxiliaryRadioWizardAvatar": {
         "message": "Transmitter"
-    },
-    "auxiliaryRadioWizardAvatarHint": {
-        "message": "Click a position to choose its mode. Positions with a lock are the fixed core: ARM, RTH and the stabilisation switch."
-    },
-    "auxiliaryRadioWizardAvatarHintKnob": {
-        "message": "Click a knob or slider to choose what it does."
     },
     "auxiliaryRadioWizardKnobSteps": {
         "message": "$1 steps"
@@ -3276,6 +3306,9 @@
     "auxiliaryRadioWizardKnob_NO_FREE_CHANNEL": {
         "message": "$1: no free channel for its steps, CH$2 - CH$3 are in use."
     },
+    "auxiliaryRadioWizardKnob_PRESET_KNOB": {
+        "message": "$1 carries the OSD layouts in this preset. Its assignment applies to the Custom model only."
+    },
     "auxiliaryRadioWizardKnob_ELRS_HYBRID": {
         "message": "$1 (CH$2): ExpressLRS sends only $3 positions in switch mode Hybrid. Use Wide or Full Res for finer control."
     },
@@ -3304,37 +3337,64 @@
         "message": "$1: your radio link transmits only $2 channels. With ExpressLRS the channel follows the signal strength."
     },
     "auxiliaryRadioWizardStoredUnknown": {
-        "message": "The modes stored on the flight controller are not known, so the channels of the knobs and sliders cannot be checked. Press Save while disarmed."
+        "message": "The modes stored on the flight controller are not known, so the channels of the knobs and sliders cannot be checked. Save the settings to the flight controller first, disarmed."
     },
     "auxiliaryRadioWizardStoredMode": {
-        "message": "$1 would switch $2, still stored on CH$3 of the flight controller. Press Apply to Modes and Save first."
+        "message": "$1 would switch $2, still stored on CH$3 of the flight controller. Save the settings to the flight controller first."
     },
     "auxiliaryRadioWizardStoredModeKept": {
-        "message": "$1 would switch $2, stored on CH$3 of the flight controller. This tab does not show that mode, so Apply to Modes keeps it."
+        "message": "$1 would switch $2, stored on CH$3 of the flight controller. This tab does not show that mode, so it stays there."
     },
     "auxiliaryRadioWizardStoredOutdated": {
-        "message": "The modes stored on the flight controller do not match this model: switches, knobs and sliders would trigger other modes than shown here. Press Apply to Modes and Save first."
+        "message": "The modes stored on the flight controller do not match this model: switches, knobs and sliders would trigger other modes than shown here. Save the settings to the flight controller first."
     },
     "auxiliaryRadioWizardSaveRefused": {
         "message": "The mode ranges were not saved: the flight controller refused them. Disarm and press Save again."
     },
-    "auxiliaryRadioWizardSaveAnyway": {
-        "message": "Save anyway"
-    },
     "auxiliaryRadioWizardApplyRadio": {
-        "message": "This changes the modes stored on the flight controller. Put the EdgeTX model on the radio as well."
+        "message": "Save Settings to Radio"
     },
     "auxiliaryRadioWizardAvatarFront": {
         "message": "Front"
     },
     "auxiliaryRadioWizardAvatarTop": {
-        "message": "Shoulder, seen from the pilot's side at 75° (top of the front face below)"
+        "message": "Shoulder"
     },
     "auxiliaryRadioWizardAvatarNoSignal": {
         "message": "no signal"
     },
     "auxiliaryRadioWizardAvatarNotMixed": {
         "message": "no channel"
+    },
+    "auxiliaryRadioWizardAvatarWithPair": {
+        "message": "with $1"
+    },
+    "auxiliaryRadioWizardAvatarShownOnly": {
+        "message": "shown only"
+    },
+    "auxiliaryRadioWizardAvatarShownOnlyNote": {
+        "message": "Function buttons of this radio: shown, not assignable. Their place in the EdgeTX model file has not been checked for this radio yet."
+    },
+    "auxiliaryRadioWizardAvatarChain": {
+        "message": "on the radio"
+    },
+    "auxiliaryRadioWizardChainLine_reset": {
+        "message": "hold < $2 s: reset flight timer"
+    },
+    "auxiliaryRadioWizardChainLine_osdMenu": {
+        "message": "$1–$2 s: OSD menu (CH1–4)"
+    },
+    "auxiliaryRadioWizardChainLine_save": {
+        "message": "$1–$2 s: save settings (CH1–4)"
+    },
+    "auxiliaryRadioWizardChainLine_loadMission": {
+        "message": "$1–$2 s: load mission (CH1–4)"
+    },
+    "auxiliaryRadioWizardChainLine_end": {
+        "message": "> $1 s: nothing, a tone"
+    },
+    "auxiliaryRadioWizardChainNote": {
+        "message": "Released after holding, while disarmed with the throttle down; the stick commands reach the flight controller on CH1–4."
     },
     "auxiliaryRadioWizardAvatarUnverified": {
         "message": "not verified"
@@ -3344,6 +3404,369 @@
     },
     "auxiliaryRadioWizardAvatarUnplaced": {
         "message": "Not drawn, place on the radio unknown: $1"
+    },
+    "auxiliaryRadioWizardApplyFc": {
+        "message": "Save Settings to Flight Controller"
+    },
+    "auxiliaryRadioWizardLoad": {
+        "message": "Load Model File from Radio"
+    },
+    "auxiliaryRadioWizardModeList": {
+        "message": "Mode list"
+    },
+    "auxiliaryRadioWizardControlDoes": {
+        "message": "Function"
+    },
+    "auxiliaryRadioWizardControlLocked": {
+        "message": "Positions with a lock are the fixed core: ARM, RTH and the stabilisation switch."
+    },
+    "auxiliaryRadioWizardPresetEditRefused": {
+        "message": "This change is not taken: it would break a safety rule of the preset (fixed core, ARM alone on CH5, RTH on the mode channel CH6 above everything, NAV LAUNCH never together with RTH or MANUAL)."
+    },
+    "auxiliaryRadioWizardPresetEditMisfit": {
+        "message": "This change does not fit the channels of the preset. It is not taken. You can continue as a Custom model instead: one channel per switch, with exactly what is shown plus this change. It replaces the Custom model of this transmitter; saved models stay as they are, and the preset keeps its earlier changes."
+    },
+    "auxiliaryRadioWizardPresetEditCustom": {
+        "message": "Continue as Custom"
+    },
+    "auxiliaryRadioWizardPresetEdit_MODE_CHANNEL": {
+        "message": "$1: $2 cannot share the mode channel CH$3, where only one level is on at a time"
+    },
+    "auxiliaryRadioWizardPresetEdit_ARM_PAIR": {
+        "message": "$1: $2 arm and disarm together and carry no other mode"
+    },
+    "auxiliaryRadioWizardPresetEdit_ARM_CHANNEL": {
+        "message": "$1: another channel of this preset uses it, so ARM cannot take it"
+    },
+    "auxiliaryRadioWizardPresetEdit_RTH_CHANNEL": {
+        "message": "$1: NAV RTH only goes on a switch of the mode channel CH$2"
+    },
+    "auxiliaryRadioWizardPresetEdit_NO_RTH": {
+        "message": "This preset is built around its RTH level; without RTH continue as Custom model"
+    },
+    "auxiliaryRadioWizardControlChannel": {
+        "message": "Channel"
+    },
+    "auxiliaryRadioWizardControlChannelAuto": {
+        "message": "Automatic ($1)"
+    },
+    "auxiliaryRadioWizardControlChannel_servo": {
+        "message": "$1 (Servo Wizard)"
+    },
+    "auxiliaryRadioWizardControlChannel_pinned": {
+        "message": "$1 (other switch)"
+    },
+    "auxiliaryRadioWizardControlReverse": {
+        "message": "Reverse Switch Direction"
+    },
+    "auxiliaryRadioWizardPresetEdit_SHARED_LEVEL": {
+        "message": "$1: $2 uses the level of this position for something else (while a tuning parameter is chosen)"
+    },
+    "auxiliaryRadioWizardPresetEdit_BASE": {
+        "message": "$1: $2 has modes while none of its lines is on"
+    },
+    "auxiliaryRadioWizardControlStale": {
+        "message": "The assignment changed while the dialog was open. Nothing was taken over."
+    },
+    "auxiliaryRadioWizardFcConfirm": {
+        "message": "Replace the $1 mode ranges on the flight controller with the $2 ranges of the wizard?"
+    },
+    "auxiliaryRadioWizardFcApply": {
+        "message": "Save"
+    },
+    "auxiliaryRadioWizardFcApplyReboot": {
+        "message": "Save and reboot"
+    },
+    "auxiliaryRadioWizardFcBusy": {
+        "message": "Writing to the flight controller, please wait..."
+    },
+    "auxiliaryRadioWizardFcUnsaved": {
+        "message": "The mode list has unsaved changes. They are replaced."
+    },
+    "auxiliaryRadioWizardFcGlider": {
+        "message": "Your changes to Camber and Air Brakes in the mode list are saved as well."
+    },
+    "auxiliaryRadioWizardFcSaved": {
+        "message": "The modes are saved on the flight controller."
+    },
+    "auxiliaryRadioWizardFcFailed_disconnected": {
+        "message": "No connection to the flight controller. Nothing was sent."
+    },
+    "auxiliaryRadioWizardFcFailed_armed": {
+        "message": "The flight controller is armed. Nothing was sent; disarm and try again."
+    },
+    "auxiliaryRadioWizardFcFailed_busy": {
+        "message": "Another save is still running. Nothing was sent."
+    },
+    "auxiliaryRadioWizardFcFailed_unreadable": {
+        "message": "An answer of the flight controller with its modes or logic conditions could not be read, so the Configurator does not overwrite them. Nothing was sent; reconnect and try again."
+    },
+    "auxiliaryRadioWizardFcFailed_changed": {
+        "message": "The settings changed while the dialog was open. Nothing was sent; check and try again."
+    },
+    "auxiliaryRadioWizardFcFailed_nothingSent": {
+        "message": "Nothing was sent to the flight controller."
+    },
+    "auxiliaryRadioWizardFcFailed_notStored": {
+        "message": "The flight controller refused the modes and did not save them. It may use some of them until it restarts. Disarm and try again."
+    },
+    "auxiliaryRadioWizardFcFailed_unconfirmed": {
+        "message": "The flight controller did not confirm the save (connection lost?). Reconnect and check the modes before flying."
+    },
+    "auxiliaryRadioWizardAdjustRange": {
+        "message": "Adjustment range $1"
+    },
+    "auxiliaryRadioWizardAdjustRow": {
+        "message": "$1: active on $2 from $3 to $4, adjusted with $5"
+    },
+    "auxiliaryRadioWizardAdjustCleared": {
+        "message": "set free (in-flight tuning of the wizard, not in this model)"
+    },
+    "auxiliaryRadioWizardAdjustSaved": {
+        "message": "The adjustment ranges of the in-flight tuning are saved on the flight controller."
+    },
+    "auxiliaryRadioWizardAdjustRemoved": {
+        "message": "The adjustment ranges of the earlier in-flight tuning are removed from the flight controller."
+    },
+    "auxiliaryRadioWizardAdjustFailed_nothingSent": {
+        "message": "The adjustment ranges of the flight controller changed, or could not be read. They were not written; check them in the Adjustments tab and apply again."
+    },
+    "auxiliaryRadioWizardAdjustFailed_notStored": {
+        "message": "The flight controller did not take or did not save the adjustment ranges. It may use some of them until it restarts. Check them in the Adjustments tab before flying."
+    },
+    "auxiliaryRadioWizardAdjustFailed_unconfirmed": {
+        "message": "The flight controller did not confirm the adjustment ranges (connection lost?). Reconnect and check them in the Adjustments tab before flying."
+    },
+    "auxiliaryRadioWizardAdjust_UNREAD": {
+        "message": "The adjustment ranges of the flight controller are not read yet. The in-flight tuning needs five of them."
+    },
+    "auxiliaryRadioWizardAdjust_CHANNEL_USED": {
+        "message": "Adjustment range $1 of the flight controller already uses CH$2, a channel of the in-flight tuning. Change or remove it in the Adjustments tab."
+    },
+    "auxiliaryRadioWizardAdjust_NO_SLOT": {
+        "message": "All $1 adjustment slots of the flight controller are in use by other ranges. Free one in the Adjustments tab."
+    },
+    "auxiliaryRadioWizardAdjust_NO_SPACE": {
+        "message": "The in-flight tuning needs $1 free adjustment ranges, the flight controller has $2. Free some in the Adjustments tab."
+    },
+    "auxiliaryRadioWizardOsdLayouts": {
+        "message": "OSD layouts ALT 1–3"
+    },
+    "auxiliaryRadioWizardOsdFill": {
+        "message": "empty, filled with Minimal, Navigation and Tuning for $1 ($2 × $3)"
+    },
+    "auxiliaryRadioWizardOsdSaved": {
+        "message": "The OSD layouts ALT 1–3 are filled and saved on the flight controller."
+    },
+    "auxiliaryRadioWizardOsdFailed_nothingSent": {
+        "message": "The OSD layouts of the flight controller changed, or could not be read. ALT 1–3 were not filled; apply again or set them up in the OSD tab."
+    },
+    "auxiliaryRadioWizardOsdFailed_notStored": {
+        "message": "The flight controller did not take or did not save the OSD layouts ALT 1–3. Check them in the OSD tab."
+    },
+    "auxiliaryRadioWizardOsdFailed_unconfirmed": {
+        "message": "The flight controller did not confirm the OSD layouts ALT 1–3 (connection lost?). Reconnect and check them in the OSD tab."
+    },
+    "auxiliaryRadioWizardOsd_NO_OSD": {
+        "message": "The flight controller has no OSD, so the OSD layouts ALT 1–3 are not filled."
+    },
+    "auxiliaryRadioWizardOsd_UNREAD": {
+        "message": "The OSD layouts of the flight controller are not read, so ALT 1–3 are not filled."
+    },
+    "auxiliaryRadioWizardOsd_OSD_OFF": {
+        "message": "The OSD feature is off on the flight controller, so the OSD layouts ALT 1–3 are not filled."
+    },
+    "auxiliaryRadioWizardOsd_CONFIGURED": {
+        "message": "The OSD layouts ALT 1–3 are already set up on the flight controller and stay as they are."
+    },
+    "auxiliaryRadioWizardOsd_DONE": {
+        "message": "The OSD layouts ALT 1–3 already hold the screens of the wizard."
+    },
+    "auxiliaryRadioWizardOsd_REWRITE": {
+        "message": "The OSD layouts ALT 1–3 hold the screens of the wizard for a screen of $1 cells. They are written again for the video system $2."
+    },
+    "auxiliaryRadioWizardOsd_VIDEO_UNKNOWN": {
+        "message": "The video system $1 is not known to the Configurator, so the OSD layouts ALT 1–3 are not filled."
+    },
+    "auxiliaryRadioWizardOsd_VIDEO_NEEDS_HD": {
+        "message": "The OSD goes out over MSP DisplayPort, but the video system is $1, an analog one: the OSD tab would switch it to HDZERO, so the OSD layouts ALT 1–3 are not filled. Choose the HD system of your goggles as the video system of the wizard and apply again."
+    },
+    "auxiliaryRadioWizardOsd_VIDEO_NEEDS_ANALOG": {
+        "message": "No port runs MSP DisplayPort, but the video system is $1, an HD one: the OSD tab would switch it to AUTO, so the OSD layouts ALT 1–3 are not filled. Choose AUTO, PAL or NTSC as the video system of the wizard, or set the port of the HD goggles to MSP DisplayPort, and apply again."
+    },
+    "auxiliaryRadioWizardOsd_MULTI_FUNCTION": {
+        "message": "MULTI FUNCTION only works while the OSD shows its element. The default layout does not show it; the layouts ALT 1–3 on $1 do."
+    },
+    "auxiliaryRadioWizardOsd_MULTI_FUNCTION_ADD": {
+        "message": "MULTI FUNCTION only works while the OSD shows its element, and the default layout does not show it. Add Multi Function Status to the layouts in the OSD tab."
+    },
+    "auxiliaryRadioWizardChain_ARMING_UNREAD": {
+        "message": "Platform, motor stop and fixed-wing auto arm of the flight controller are not read yet: the function button only resets the timer, it gives no stick commands."
+    },
+    "auxiliaryRadioWizardChain_AUTO_ARM": {
+        "message": "fixed_wing_auto_arm is on: INAV arms as soon as the throttle leaves the bottom, so the arm lock of the radio has no effect. The function button gives no stick commands."
+    },
+    "auxiliaryRadioWizardApplyRadioToo": {
+        "message": "Put the model on the radio as well: its switches must match the new modes."
+    },
+    "auxiliaryRadioWizardVideoReboot": {
+        "message": "The flight controller reboots afterwards, because the OSD takes the video system only at startup."
+    },
+    "auxiliaryRadioWizardVideoStays": {
+        "message": "The video system stays $1. $2"
+    },
+    "auxiliaryRadioWizardVideoNotWritten": {
+        "message": "Video system not written. $1"
+    },
+    "auxiliaryRadioWizardConnect": {
+        "message": "Connect your radio via USB and set USB Storage Mode"
+    },
+    "auxiliaryRadioWizardNext": {
+        "message": "Next"
+    },
+    "auxiliaryRadioWizardCardNone": {
+        "message": "No radio detected yet."
+    },
+    "auxiliaryRadioWizardCardFound": {
+        "message": "Detected: $1"
+    },
+    "auxiliaryRadioWizardCardOther": {
+        "message": "$1 does not match the chosen transmitter."
+    },
+    "auxiliaryRadioWizardCardOtherUnknown": {
+        "message": "No template for $1 yet."
+    },
+    "auxiliaryRadioWizardCardSeveral": {
+        "message": "Several cards detected:"
+    },
+    "auxiliaryRadioLoadWarning": {
+        "message": "Warning: connect the flight controller this EdgeTX model was made for. Only that one knows which mode belongs to which channel and switch position."
+    },
+    "auxiliaryRadioLoadFc": {
+        "message": "Connected flight controller: $1"
+    },
+    "auxiliaryRadioLoadChoose": {
+        "message": "Choose a model"
+    },
+    "auxiliaryRadioLoadNoModels": {
+        "message": "There is no model on this card."
+    },
+    "auxiliaryRadioLoadLoad": {
+        "message": "Load"
+    },
+    "auxiliaryRadioLoadTransmitter": {
+        "message": "The wizard switches to $1."
+    },
+    "auxiliaryRadioLoadPreset": {
+        "message": "This is the $1. Your knobs and sliders of this transmitter are replaced."
+    },
+    "auxiliaryRadioLoadPresetSaved": {
+        "message": "Loads as the saved model \"$1\" ($2). Your knobs and sliders of this transmitter are replaced."
+    },
+    "auxiliaryRadioLoadPresetNamed": {
+        "message": "This is the $2. Loads under the name \"$1\", not saved yet. Your knobs and sliders of this transmitter are replaced."
+    },
+    "auxiliaryRadioLoadCustom": {
+        "message": "Loads as a Custom model named \"$1\", not saved yet. It replaces the Custom model of this transmitter."
+    },
+    "auxiliaryRadioLoadCustomNoName": {
+        "message": "Loads as a Custom model, not saved yet. It replaces the Custom model of this transmitter."
+    },
+    "auxiliaryRadioLoadCustomUnsaved": {
+        "message": "Changes that are not saved are lost."
+    },
+    "auxiliaryRadioLoadSkipped": {
+        "message": "Not taken over:"
+    },
+    "auxiliaryRadioLoadSkipped_CORE_NONE": {
+        "message": "No position of this model turns on $1. The wizard puts it on $5."
+    },
+    "auxiliaryRadioLoadSkipped_CORE_ALWAYS": {
+        "message": "$1 is on in every position of this model. The wizard puts it on $5."
+    },
+    "auxiliaryRadioLoadSkipped_CORE_COMBINED": {
+        "message": "$1 depends on several switches in this model ($2). In the wizard it is on $5 alone."
+    },
+    "auxiliaryRadioLoadSkipped_CORE_OPEN": {
+        "message": "$1 could not be read from this model at $2 ($4). The wizard puts it on $5."
+    },
+    "auxiliaryRadioLoadSkipped_COMBINED": {
+        "message": "$1: depends on several switches ($2)."
+    },
+    "auxiliaryRadioLoadSkipped_ALWAYS": {
+        "message": "$1: on in every position (CH$3)."
+    },
+    "auxiliaryRadioLoadSkipped_NEVER": {
+        "message": "$1: no position of this model turns it on."
+    },
+    "auxiliaryRadioLoadSkipped_CHANNEL": {
+        "message": "$1: $2 cannot be evaluated ($4)."
+    },
+    "auxiliaryRadioLoadSkipped_POSITION": {
+        "message": "$1 on $2: cannot be evaluated ($4)."
+    },
+    "auxiliaryRadioLoadSkipped_SWITCH_TYPE": {
+        "message": "$1 on $2: $4."
+    },
+    "auxiliaryRadioLoadSkipped_NOT_IN_WIZARD": {
+        "message": "$1 on $2: the wizard does not have this switch or knob."
+    },
+    "auxiliaryRadioLoadSkipped_MODE_UNKNOWN": {
+        "message": "$1 on $2: the wizard does not know this mode."
+    },
+    "auxiliaryRadioLoadSkipped_KNOB_STEPS": {
+        "message": "$1 on $2: does not switch in 2 to 6 equal steps, or not at the same place in every ExpressLRS switch mode."
+    },
+    "auxiliaryRadioLoadSkipped_KNOB_MODE": {
+        "message": "$1 on $2: the wizard does not put this mode on a knob or slider."
+    },
+    "auxiliaryRadioLoadSkipped_KNOB_MULTI": {
+        "message": "$1 on $2: only one mode fits into a step."
+    },
+    "auxiliaryRadioLoadSkipped_KNOB_TRAVEL": {
+        "message": "$2 moves CH$3 with another travel or direction than the wizard's model would."
+    },
+    "auxiliaryRadioLoadSkipped_SERVO_CHANNEL": {
+        "message": "CH$3 moves a servo; the wizard's model will not move it the way this model does."
+    },
+    "auxiliaryRadioLoadSkipped_LOGIC_CHANNEL": {
+        "message": "CH$3 is read by a logic condition; the wizard's model will not move it the way this model does."
+    },
+    "auxiliaryRadioLoadSkipped_SERVO_UNREAD": {
+        "message": "The servo mixer rules are not read, so knobs and sliders that move a servo were not looked at."
+    },
+    "auxiliaryRadioLoadSkipped_CHECK": {
+        "message": "$1 $2: left out, the check against the model did not agree."
+    },
+    "auxiliaryRadioLoadSkipped_PRESET_MISSING": {
+        "message": "$1: not or not completely saved on the flight controller."
+    },
+    "auxiliaryRadioLoadSkipped_PRESET_EXTRA": {
+        "message": "$1 on $2: the wizard's ready-made model does not have it there."
+    },
+    "auxiliaryRadioLoadBlocked_FC_UNREAD": {
+        "message": "Modes, stick order or logic conditions of the flight controller are not read yet, or a save was not confirmed."
+    },
+    "auxiliaryRadioLoadBlocked_NO_MODES": {
+        "message": "The flight controller has no modes saved."
+    },
+    "auxiliaryRadioLoadBlocked_RADIO_UNREADABLE": {
+        "message": "RADIO/radio.yml cannot be evaluated ($1)."
+    },
+    "auxiliaryRadioLoadBlocked_MODEL_UNREADABLE": {
+        "message": "The model file cannot be evaluated ($1)."
+    },
+    "auxiliaryRadioLoadBlocked_NO_TEMPLATE": {
+        "message": "The wizard has no template for this radio ($1)."
+    },
+    "auxiliaryRadioLoadBlocked_MODEL_NOT_EVALUABLE": {
+        "message": "The model cannot be evaluated ($1)."
+    },
+    "auxiliaryRadioLoadBlocked_CHECK_FAILED": {
+        "message": "The assignment could not be checked against the model."
+    },
+    "auxiliaryRadioLoadBlocked_FAILED": {
+        "message": "The evaluation failed."
     },
     "eepromSaved": {
         "message": "EEPROM <span style=\"color: #37a8db\">saved</span>"

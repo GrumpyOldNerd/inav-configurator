@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { RADIOS, radioById, TEMPLATES } from '../js/radioSetup/index.js';
 import { RADIO_DRAWINGS, radioDrawing } from '../js/radioSetup/drawings/index.js';
-import { buildAvatarModel, buildRadioAvatarModel, avatarPickTarget, avatarLiveState } from '../js/radioAvatar.js';
+import { buildAvatarModel, buildRadioAvatarModel, avatarLiveState } from '../js/radioAvatar.js';
 import { renderAvatarSvg, avatarGeometry, SHAPE_ROLES } from '../js/radioAvatarSvg.js';
 import { spread, spreadButtons, shapeGap, segmentHits } from '../js/radioAvatarLayout.js';
 import { buildWizardView } from '../js/radioWizardPanel.js';
@@ -106,7 +106,7 @@ describe('rows without a template', () => {
         assert.equal(count(svg, ' used'), 0);
         assert.equal(count(svg, 'no channel'), 0);
         assert.equal(count(svg, 'class="radio-avatar-callout '), 13);
-        assert.equal(avatarPickTarget(model, 'SA', 0), null);
+        assert.equal(count(svg, 'tabindex'), 0);
         assert.deepEqual(avatarLiveState(model, { channels: new Array(16).fill(1500), activeChannels: 16 }), {});
     });
 
@@ -407,7 +407,7 @@ describe('look of the radio: black and white outline drawing', () => {
         .map((r) => new RegExp(`(?:^|[\\s;])${key}: ([^;]+);`).exec(r.body)).filter(Boolean).map((m) => m[1]).pop();
 
     test('housing, parts, sticks, knobs: only #272727 on white, no grey areas', () => {
-        const assigned = (r) => r.selectors.every((x) => x.includes('.radio-avatar-analog.used'));
+        const assigned = (r) => r.selectors.every((x) => x.includes('.radio-avatar-analog.used') || x.includes('.hover'));
         const radio = rules.filter((r) => r.selectors.some((x) => /radio-avatar-(outline|shape|stick|analog|knob|cut)/.test(x)) && !assigned(r));
         assert.ok(radio.length >= 6);
         radio.forEach((r) => [...r.body.matchAll(/(?:fill|stroke): ([^;]+);/g)].forEach(([, colour]) => {

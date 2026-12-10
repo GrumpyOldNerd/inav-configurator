@@ -1,14 +1,14 @@
 'use strict';
 
-// Knobs and sliders in the Modes & Radio Wizard panel: the two models of the panel (own assignment,
+// Knobs and sliders in the Modes & Radio Wizard panel: the two models of the panel (Custom model,
 // preset) together with the assigned knobs, and what the choice boxes offer. Pure: no DOM, no FC, no
 // MSP. Channels, steps and limits: js/radioSetup/knobs.js.
 
 import {
-    TEMPLATES, MODES, PRESET_STAGE, FIRST_AUX_CHANNEL, RC_CHANNEL_COUNT, KNOB_STEP_COUNTS, modeById, toFcModeRanges,
-    isKnobChannel, isKnobMode, knobLayout, planKnobs, sanitizeKnobs,
+    TEMPLATES, PROFILES, PRESET_STAGE, FIRST_AUX_CHANNEL, RC_CHANNEL_COUNT, KNOB_STEP_COUNTS, modeById, toFcModeRanges,
+    isKnobChannel, isKnobMode, knobLayout, planKnobs, sanitizeKnobs, presetKnobs, coreSwitches, resolveAssignment,
 } from './radioSetup/index.js';
-import { buildWizardView, edgetxExport, presetExport, previewRanges } from './radioWizardPanel.js';
+import { CUSTOM_STAGE, buildWizardView, edgetxExport, presetExport, previewRanges } from './radioWizardPanel.js';
 import { presetAvatarView } from './radioWizardPreset.js';
 import { modeRangesChanged } from './radioWizardVideo.js';
 
@@ -70,11 +70,6 @@ export function knobChoices(entry, servoChannels) {
         .concat(KNOB_STEP_COUNTS.map((steps) => ({ value: `steps${steps}`, steps })));
 }
 
-// Options of one step: free and every mode that may sit on a knob. As cellChoices().
-export function knobStepChoices() {
-    return [{ value: '', label: null }].concat(MODES.filter((m) => isKnobMode(m.id)).map((m) => ({ value: String(m.id), label: m.name })));
-}
-
 // New assignments with a choice of knobChoices(); another step count keeps the modes that still have
 // a step. Anything that is no choice changes nothing.
 export function setKnob(template, knobs, name, value, servoChannels) {
@@ -88,11 +83,11 @@ export function setKnob(template, knobs, name, value, servoChannels) {
     return sanitizeKnobs(template, next);
 }
 
-// New assignments with the mode of one step ('' = none), as chosen from knobStepChoices().
+// New assignments with the mode of one step: its id as text, '' = none.
 export function setKnobStep(template, knobs, name, pos, value) {
     const next = sanitizeKnobs(template, knobs);
     const steps = next[name] && next[name].steps;
-    if (!steps || !Number.isInteger(pos) || pos < 0 || pos >= steps.length || !knobStepChoices().some((c) => c.value === value)) return next;
+    if (!steps || !Number.isInteger(pos) || pos < 0 || pos >= steps.length || (value !== '' && !isKnobMode(Number(value)))) return next;
     steps[pos] = value === '' ? null : Number(value);
     return next;
 }
@@ -134,8 +129,10 @@ const NOT_TRANSMITTED = Object.freeze([
 
 // Errors for switches, knobs and preset channels that switch a mode or move a servo above the channels
 // of the link: a mode there would be on all the time, or go on with ARM or a weak link.
-function linkFindings(ranges, mixes, linkChannels) {
-    const used = ranges.concat(mixes.filter((m) => !m.weights).map((m) => ({ sw: m.name, channel: m.channel })))
+// The channels of the in-flight tuning (Adj P / Adj V of a preset) switch no mode but select and step a PID value on the
+// FC: on a channel that follows ARM or the link they would step it all the time.
+function linkFindings(ranges, mixes, linkChannels, tuning = []) {
+    const used = ranges.concat(mixes.filter((m) => !m.weights).map((m) => ({ sw: m.name, channel: m.channel })), tuning)
         .filter((u) => u.channel > linkChannels)
         .sort((a, b) => a.channel - b.channel);
     return NOT_TRANSMITTED.map(({ key, first, last, text }) => {
@@ -152,8 +149,9 @@ function linkFindings(ranges, mixes, linkChannels) {
 function withKnobs(model, plan, link) {
     const linkChannels = normalizeLinkChannels(link);
     const ranges = model.ranges.concat(previewRanges(plan.ranges)).sort((a, b) => a.channel - b.channel || a.start - b.start || a.id - b.id);
+    const tuning = (model.channels || []).filter((c) => c.role === 'ADJP' || c.role === 'ADJV').map((c) => ({ sw: c.name, channel: c.channel }));
     const findings = plan.findings.filter((f) => f.code !== 'ELRS_HYBRID' || linkChannels === DEFAULT_LINK_CHANNELS)
-        .concat(linkFindings(ranges, plan.mixes, linkChannels));
+        .concat(linkFindings(ranges, plan.mixes, linkChannels, tuning));
     return {
         ...model,
         findings: model.findings.concat(findings),
@@ -163,57 +161,127 @@ function withKnobs(model, plan, link) {
     };
 }
 
-// The pilot's own assignment, switches and knobs: { view, edgetx } as buildWizardView() and
-// edgetxExport() return them, view.knobs = rows of the knobs. One plan for the preview, the ranges of
-// "Apply to Modes", the file and the SD card.
+// The Custom model, switches and knobs: { view, edgetx } as buildWizardView() and edgetxExport()
+// return them, view.knobs = rows of the knobs. One plan for the preview, the ranges of the flight
+// controller, the file and the SD card.
+//   overrides:     cell changes on CUSTOM_STAGE (stage: only for the loader's and the tests' own use)
 //   servoChannels, conditionChannels, triggerChannels: see planKnobs(); functions: servoPlanFunctions()
+//   reservedChannels: RC channels of the Servo Wizard as for presetModel() (servo rules and the Camber /
+//                  Butterfly triggers); null = the servo rules are not read: nothing may be applied or
+//                  written, like a preset. The core on one of them is an error, as with the presets.
 //   linkChannels: LINK_CHANNELS, anything else counts as the default
+//   modelName:     name in the radio file (edgetxExport())
+//   board:         board of the chosen row (edgetxExport()), null = the template's
+// Channels (channelMap() with a layout): the core CH5-7, then only the switches that carry a mode in this
+// model (stage and overrides), in inventory order, on channels that no servo rule, glider trigger or logic
+// condition reads (servoChannels, conditionChannels, reservedChannels); with and without knobs. A switch
+// that has a mode only in a stage proposal takes none. The same channels for the view, the FC ranges and
+// the file.
 export function assignmentModel({
-    transmitter, stage, overrides = {}, knobs = {}, servoChannels = null, conditionChannels = null, triggerChannels = null, functions = {},
-    linkChannels, rcMap = null, existingFiles = [], modelName = '',
+    transmitter, stage = CUSTOM_STAGE, overrides = {}, knobs = {}, servoChannels = null, conditionChannels = null, triggerChannels = null, functions = {},
+    reservedChannels = [], linkChannels, rcMap = null, existingFiles = [], modelName = '', board = null, profile = null, pins = {},
 }) {
     const template = TEMPLATES[transmitter];
-    const layout = knobLayout({ template, stage, knobs, servoChannels, conditionChannels });
-    const switches = buildWizardView({ transmitter, stage, overrides, layout });
+    const avoid = [...new Set([...(servoChannels || []), ...(conditionChannels || []), ...(reservedChannels || [])])].sort((a, b) => a - b);
+    // pins: the pilot's own channels (radioWizardPanel.js sanitizeChannelPins()); profile: the proposal for the FC's platform
+    const layout = { stage, avoid, pins: pins || {} };
+    const proposal = profile || PROFILES[transmitter];
+    const roles = coreSwitches(template, proposal, resolveAssignment(template, proposal, stage, overrides).cells);
+    const switches = withServoRules(buildWizardView({ transmitter, stage, overrides, layout, profile: proposal }), reservedChannels, roles, layout.pins);
     const plan = planKnobs({
         template, knobs, servoChannels, conditionChannels, triggerChannels, takenChannels: switches.rows.filter((row) => row.channel).map((row) => row.channel),
     });
-    const view = { ...withKnobs(switches, plan, linkChannels), knobs: knobRows(plan, functions) };
-    return { view, edgetx: edgetxExport({ view, overrides, rcMap, existingFiles, modelName, layout, knobs: plan.mixes }) };
+    // Unread servo rules are told once, for the whole model
+    const knobPlan = reservedChannels === null ? { ...plan, findings: plan.findings.filter((f) => f.code !== 'SERVO_RULES_UNREAD') } : plan;
+    const view = { ...withKnobs(switches, knobPlan, linkChannels), knobs: knobRows(plan, functions) };
+    return { view, edgetx: edgetxExport({ view, overrides, rcMap, existingFiles, modelName, layout, knobs: plan.mixes, board, profile: proposal }) };
+}
+
+// Errors of the switches against the Servo Wizard added to a view (buildWizardView): servo rules not read
+// (reservedChannels null), or a core switch on a channel of the Servo Wizard. The core never gives way. roles:
+// radioSetup.js coreSwitches(), where the pilot has the core; a switch on a channel of his own is checked by validate.js
+// (CHANNEL_RESERVED).
+function withServoRules(view, reservedChannels, roles, pins = {}) {
+    const findings = [];
+    if (reservedChannels === null) {
+        findings.push({
+            level: 'error', code: 'SERVO_RULES_UNREAD', text: 'Servo mixer rules not read',
+            i18n: { key: 'auxiliaryRadioWizardServoRulesUnread' },
+        });
+    } else {
+        const reserved = new Set(reservedChannels.map(Number));
+        [...new Set([roles.arm, roles.stab, roles.rth].filter((sw) => sw && !Number.isInteger(pins[sw])))].map((sw) => view.rows.find((row) => row.sw === sw))
+            .filter((row) => row && reserved.has(row.channel))
+            .forEach(({ sw, channel }) => findings.push({
+                level: 'error', code: 'CORE_CHANNEL_RESERVED', text: `CH${channel} (${sw}) is part of the fixed core but reserved by the Servo Wizard`,
+                i18n: { key: 'auxiliaryRadioWizardCoreChannelReserved', params: [String(channel), sw] },
+            }));
+    }
+    return findings.length ? { ...view, findings: view.findings.concat(findings), hasErrors: true } : view;
 }
 
 // A preset model with the pilot's knobs on channels the preset leaves free: { view, edgetx }; edgetx
 // is the presetExport() result (also what planApply() reads), view the avatar view of the preset's
 // stage. The preset's switches are the same with and without knobs; with knobs its channels from CH8
-// on leave the same channels free as the pilot's own assignment does.
+// on leave the same channels free as the Custom model does.
+// The knob the preset takes itself (presets.js presetKnobs(), the OSD layouts on S1) is left out of the pilot's knobs
+// here, they stay stored for the Custom model; its row is locked and shows the preset's steps.
+// changes: the pilot's switch changes on the preset (radioWizardPanel.js presetCellChanges()); the view shows them as the
+// pilot's cells, and a mode that wants a latching switch on one that does not hold warns as in the Custom model.
 export function presetModel({
     transmitter, preset, knobs = {}, servoChannels = null, conditionChannels = null, triggerChannels = null, functions = {}, linkChannels,
-    reservedChannels = [], ...rest
+    reservedChannels = [], changes = {}, ...rest
 }) {
-    const layout = knobLayout({ template: TEMPLATES[transmitter], stage: PRESET_STAGE[preset], knobs, servoChannels, conditionChannels });
-    const options = { ...rest, reservedChannels: reservedChannels.concat(layout ? layout.avoid.filter(isKnobChannel) : []) };
+    const template = TEMPLATES[transmitter];
+    const owned = presetKnobs(template);
+    const own = Object.fromEntries(Object.entries(sanitizeKnobs(template, knobs)).filter(([name]) => !owned.includes(name)));
+    const layout = knobLayout({ template, stage: PRESET_STAGE[preset], knobs: own, servoChannels, conditionChannels });
+    const options = { ...rest, changes, reservedChannels: reservedChannels.concat(layout ? layout.avoid.filter(isKnobChannel) : []) };
     const bare = presetExport({ transmitter, preset, ...options });
     const plan = planKnobs({
-        template: TEMPLATES[transmitter], knobs, servoChannels, conditionChannels, triggerChannels, takenChannels: bare.channels.map((c) => c.channel),
+        template, knobs: own, servoChannels, conditionChannels, triggerChannels, takenChannels: bare.channels.map((c) => c.channel),
     });
     const exported = plan.mixes.length ? presetExport({ transmitter, preset, ...options, knobs: plan.mixes }) : bare;
     const edgetx = withKnobs(exported, plan, linkChannels);
+    owned.filter((name) => name in sanitizeKnobs(template, knobs)).forEach((name) => {
+        edgetx.findings = edgetx.findings.concat({
+            level: 'warn', code: 'PRESET_KNOB', text: `${name} carries the OSD layouts in this preset; its assignment applies to the Custom model only`,
+            i18n: { key: 'auxiliaryRadioWizardKnob_PRESET_KNOB', params: [name] },
+        });
+    });
+    const stageView = buildWizardView({ transmitter, stage: PRESET_STAGE[preset], overrides: changes });
+    if (Object.keys(changes).length) edgetx.findings = edgetx.findings.concat(stageView.findings.filter((f) => f.code === 'NEEDS_LATCHING'));
     edgetx.ok = exported.ok && !edgetx.hasErrors;
-    const view = presetAvatarView(buildWizardView({ transmitter, stage: PRESET_STAGE[preset] }), exported.channels);
-    return { view: { ...view, knobs: knobRows(plan, functions) }, edgetx };
+    const view = presetAvatarView(stageView, exported.channels, exported.chain);
+    const rows = knobRows(plan, functions).map((row) => (owned.includes(row.sw) ? presetKnobRow(row, exported.channels) : row));
+    return { view: { ...view, knobs: rows }, edgetx };
+}
+
+// Row of a knob the preset takes: its steps as locked cells, the modes of the preset's channel on it
+function presetKnobRow(row, channels) {
+    const channel = (channels || []).find((c) => c.role === 'OSD');
+    const levels = channel ? channel.levels : [];
+    return {
+        ...row, value: '', steps: levels.length > 0, channel: channel ? channel.channel : null, edges: channel ? levels.map((l) => l.range.start).concat(2100) : null,
+        wanted: null, functions: [], locked: true,
+        cells: levels.map((l, pos) => ({
+            pos, label: String(pos + 1), value: l.modes.join('+'), text: l.modes.map((id) => modeById(id).name).join(' + '),
+            modes: l.modes.slice(), src: 'preset', locked: true,
+        })),
+    };
 }
 
 // ---- before the model goes to the radio --------------------------------------------------------------
 
 // The radio model against the mode ranges the FC has stored, before it is saved or written. The FC
-// keeps its ranges until "Apply to Modes" and Save, while the model may put another switch, knob or
+// keeps its ranges until the wizard's are applied to it, while the model may put another switch, knob or
 // slider on their channels.
 //   edgetx:       edgetxExport() or presetExport() result; plan: planApply() of the same model
 //   storedRanges: FC.MODE_RANGES as last read or saved, null = not known (a save was not confirmed)
 //   knobs:        view.knobs
 // Returns { edgetx, findings, outdated }: edgetx with ok = false while a stored mode sits on the
-// channel of a proportional knob or the FC cannot hold the ranges; findings say why (the second one
-// is a finding of the plan). outdated: the FC has other ranges than Apply would give it. Modes Apply
+// channel of a proportional knob, or the FC cannot hold the ranges or would combine them in another way
+// (findings of the plan); findings say why. outdated: the FC has other ranges than Apply would give it. Modes Apply
 // keeps or leaves out on this FC do not count.
 export function checkStoredRanges({ edgetx, plan, storedRanges, knownIds = [], knobs = [] }) {
     const findings = [];
@@ -241,9 +309,9 @@ export function checkStoredRanges({ edgetx, plan, storedRanges, knownIds = [], k
             report('STORED_MODE_KEPT', 'auxiliaryRadioWizardStoredModeKept', ids.filter((id) => !knownIds.includes(id)));
         });
     }
-    const tooMany = plan.findings.some((f) => f.code === 'TOO_MANY_RANGES');
+    findings.push(...plan.findings.filter((f) => f.code === 'TOO_MANY_RANGES' || f.code === 'RANGE_LOGIC'));
     return {
-        edgetx: { ...edgetx, ok: edgetx.ok && !tooMany && findings.length === 0 },
+        edgetx: { ...edgetx, ok: edgetx.ok && findings.length === 0 },
         findings,
         outdated: storedRanges === null || modeRangesChanged(plan.wanted, storedRanges, knownIds),
     };

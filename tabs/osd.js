@@ -17,7 +17,7 @@ import i18n from './../js/localization';
 import store from './../js/store';
 import dialog from './../js/dialog';
 import { resolveMspWrite } from './../js/mspWriteOutcome';
-import { positionsToCopy } from './../js/osdLayouts';
+import { positionsToCopy, packPosition, encodeLayoutItem } from './../js/osdLayouts';
 
 var SYM = SYM || {};
 SYM.LAST_CHAR = 225; // For drawing the font preview
@@ -2644,8 +2644,7 @@ OSD.msp = {
         },
         pack: {
             position: function (display_item) {
-                return (display_item.isVisible ? OSD.constants.VISIBLE : 0)
-                	| ((display_item.y & 0x3F) << 6) | (display_item.x & 0x3F);
+                return packPosition(display_item);
             }
         }
     },
@@ -2726,13 +2725,7 @@ OSD.msp = {
     },
 
     encodeLayoutItem: function(layout, item, pos) {
-        var result = [];
-
-        result.push8(layout);
-        result.push8(item.id);
-        result.push16(this.helpers.pack.position(pos));
-
-        return result;
+        return encodeLayoutItem(layout, item.id, this.helpers.pack.position(pos));
     },
 
     decodeLayoutCounts: function(resp) {

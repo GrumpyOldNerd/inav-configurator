@@ -28,10 +28,22 @@ export const FIRST_AUX_CHANNEL = NON_AUX_CHANNEL_COUNT + 1;
 // INAV's CRSF decoder maps back onto the same 988..2012 span (inav src/main/rx/crsf.c:281-284).
 export const EDGETX_PPM_CENTER_US = 1500;
 export const EDGETX_RESX = 1024;
-// 6-pos: UNVERIFIED. A multipos pot is not quantised to fixed steps in the mix source
-// (hal/adc_driver.cpp:431-437 skips calibration for multipos inputs), so the real value per
-// position depends on the hardware. Assumed: evenly spaced from -1024 to +1024.
-export const EDGETX_6POS_VALUES_ASSUMED = Object.freeze([0, 1, 2, 3, 4, 5].map((i) => -EDGETX_RESX + (i * 2 * EDGETX_RESX) / 5));
+
+// Knob with detents (radio.yml type "multipos_switch") as mix source, radio/src/..., v2.12.5 = v2.12.6:
+// calibrated, getADC() replaces the filtered reading by the value of its step (hal/adc_driver.cpp:452-456).
+// apply_multipos() (:387-403): step i of n returns i * (ANAFILT_MAX + ALPHA_MULT) / (n - 1), the last one
+// ANAFILT_MAX; ALPHA_MULT = 16 * 2, ANAFILT_MAX = 2 * RESX * ALPHA_MULT (:262, 389-390, adc_driver.h:33-36);
+// the calibration stores n - 1 as count (:130-141). anaIn() divides by ALPHA_MULT (:263, 270-274),
+// evalInputs() takes off RESX and stores it (mixer.cpp:584-612), the mix source reads that (:378-385).
+// Six steps: -1024, -615, -205, 205, 615, 1024. The same step as a switch, "6P<knob><step>": switches.cpp:390-411.
+export function edgetxMultiposValues(count) {
+    const scale = 32;
+    const max = 2 * EDGETX_RESX * scale;
+    return Object.freeze(Array.from({ length: count }, (_, i) => {
+        const filtered = i < count - 1 ? Math.trunc((i * (max + scale)) / (count - 1)) : max;
+        return Math.trunc(filtered / scale) - EDGETX_RESX;
+    }));
+}
 
 // Custom function switch group as mix source ("GR1".."GR3", FUNCTION_SWITCHES radios like GX12):
 // radio/src/mixer.cpp:460-481. With "always on" one switch of the group is always active, the
@@ -49,7 +61,6 @@ const EDGETX_SWITCH_VALUES = Object.freeze({
     '2pos': Object.freeze([-1024, 1024]),
     momentary: Object.freeze([-1024, 1024]),
     '3pos': Object.freeze([-1024, 0, 1024]),
-    '6pos': EDGETX_6POS_VALUES_ASSUMED,
 });
 
 // Minimum distance between a position's output value and the edge of its range.
@@ -61,7 +72,7 @@ export function edgetxValueToMicros(value) {
 
 // Output microseconds of every position of a switch element.
 export function positionMicros(element) {
-    // An element may carry its own verified values (e.g. a function switch group).
+    // 6-position elements carry their own values.
     const values = element.edgetxValues || EDGETX_SWITCH_VALUES[element.type];
     if (!values || values.length !== element.positions.length) {
         throw new Error(`No EdgeTX output values for ${element.name} (${element.type})`);
@@ -75,8 +86,9 @@ export function snapToStep(us) {
 }
 
 // Range edges for n positions: 900, the step-snapped midpoints between neighbours, 2100.
-// Position p owns [edges[p], edges[p + 1]).
+// Position p owns [edges[p], edges[p + 1]). An element may carry its own edges.
 export function positionEdges(element) {
+    if (element.edges) return element.edges.slice();
     const us = positionMicros(element);
     const edges = [CHANNEL_RANGE_MIN];
     for (let p = 1; p < us.length; p++) {

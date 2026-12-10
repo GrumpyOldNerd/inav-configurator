@@ -18,7 +18,9 @@ import {
     LC_OP, LC_OPERAND, rolesFromBuild, SERVO_WIZARD_BUILDS_KEY, readTriggers, butterflyForm, camberZone, butterflyActive,
     validateTriggers, planTriggerWrites, findFreeSlots, encodeLogicConditionWrite, verifyWrites, runTriggerSave,
     withTimeout, sameReading, CAMBER_MIN_GAP, CAMBER_BOXES, CAMBER_BOX_HANDLES, camberBoxRanges, moveCamberLimit, liveState,
+    SERVO_INPUT_FLAPS, hasFlapRules, camberDisplay,
 } from '../js/gliderTriggers.js';
+import { readFileSync } from 'node:fs';
 import { readPerFc } from '../js/fcIdentity.js';
 
 const EMPTY = { enabled: 0, activatorId: -1, operation: 0, operandAType: 0, operandAValue: 0, operandBType: 0, operandBValue: 0, flags: 0 };
@@ -587,5 +589,58 @@ describe('save sequence', () => {
         assert.equal(await withTimeout(new Promise(() => {}), 10, false), false);
         assert.equal(await withTimeout(Promise.resolve(7), 1000, false), 7);
         assert.equal(await withTimeout(Promise.reject(new Error('x')), 1000, null), null);
+    });
+});
+
+// Flaps without the Servo Wizard's roles (10.12.2026): a hint in the Camber category instead of nothing
+describe('the flaps hint', () => {
+    // INPUT_FEATURE_FLAPS = 14, inav maintenance-10.x src/main/flight/servos.h:41 (fed while FLAPERON is on, servos.c:692)
+    const FLAPS = 14;
+    const ROLES = { camberSpeed: 1, camberThermal: 2, camberMid: 3 };
+
+    test('flaps: a used servo rule of either mixer profile reads the flap input', () => {
+        assert.equal(SERVO_INPUT_FLAPS, FLAPS);
+        assert.equal(hasFlapRules([{ used: true, input: 0 }, { used: true, input: FLAPS }]), true);
+        assert.equal(hasFlapRules([{ used: true, input: '14' }]), true);           // as the MSP layer may hand it over
+        assert.equal(hasFlapRules([{ used: false, input: FLAPS }]), false);        // an empty slot
+        assert.equal(hasFlapRules([{ used: true, input: 8 }, { used: true, input: 15 }]), false);   // RC CH5, RC CH9
+        assert.equal(hasFlapRules([]), false);
+        assert.equal(hasFlapRules(null), false);                                    // not read
+        assert.equal(hasFlapRules([null, undefined]), false);
+    });
+
+    test('what the Modes tab shows: the boxes with roles, the hint with flaps only, else nothing', () => {
+        const flaps = [{ used: true, input: FLAPS }];
+        assert.equal(camberDisplay(ROLES, flaps), 'boxes');
+        assert.equal(camberDisplay(ROLES, []), 'boxes');
+        assert.equal(camberDisplay(ROLES, null), 'boxes');
+        assert.equal(camberDisplay(null, flaps), 'hint');
+        assert.equal(camberDisplay(null, [{ used: true, input: 1 }]), 'none');
+        assert.equal(camberDisplay(null, null), 'none');
+    });
+
+    test('the tab: the hint only where there are no boxes, in the tab\'s note look, with its text', () => {
+        const tab = readFileSync(new URL('../tabs/auxiliary.js', import.meta.url), 'utf8');
+        const html = readFileSync(new URL('../tabs/auxiliary.html', import.meta.url), 'utf8');
+        const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
+        const fn = (name) => /^function NAME\([\s\S]*?^}/m.source.replace('NAME', name);
+        const render = new RegExp(fn('renderGliderTriggers'), 'm').exec(tab)[0];
+        // only in the branch without a model (no roles, or not read): with roles everything stays as it was
+        assert.match(render, /if \(!glider\.model\) \{\n\s+interval\.remove\('glider_lc_status'\);\n\s+renderGliderFlapsHint\(\$body\);\n\s+return;/);
+        assert.equal(render.split('renderGliderFlapsHint').length - 1, 1);
+        const hint = new RegExp(fn('renderGliderFlapsHint'), 'm').exec(tab)[0];
+        assert.match(hint, /camberDisplay\(glider\.roles, glider\.rules\) !== 'hint'/);
+        // the classes of the tab's own notes (tabs/auxiliary.html), the Camber category of the boxes, removed with them
+        assert.match(html, /<div class="note[^"]*">\s*<div class="note_spacer">/);
+        assert.match(hint, /'<div class="note">'/);
+        assert.match(hint, /'<div class="note_spacer">'/);
+        assert.match(hint, /gliderSection\('camber'\)/);
+        assert.match(hint, /class="glider-row glider-flaps-hint"/);
+        assert.match(messages.auxiliaryGliderFlapsHint.message, /Servo Wizard/);
+        // the servo rules are only read, and dropped when overtaken or when roles came meanwhile
+        const load = new RegExp(fn('loadGliderFlaps'), 'm').exec(tab)[0];
+        assert.match(load, /mspHelper\.loadServoMixRules\(/);
+        assert.doesNotMatch(load, /send|save|write/i);
+        assert.match(load, /if \(!glider\.shown \|\| seq !== glider\.flapsSeq \|\| glider\.roles\) \{/);
     });
 });

@@ -288,7 +288,7 @@ function pathTurn(p) {
 // Length plus a price for every turn: a calm line is worth a detour of BEND_PRICE per radian.
 const BEND_PRICE = 100;
 const CALM_TURN = 1.2;
-const TWO_BEND_TRIES = 150;   // last bends tried together with one in the gutter
+const TWO_BEND_TRIES = 200;   // last bends tried together with one in the gutter
 function pathCost(p) {
     let cost = 10 * Math.max(0, p.length - 2) + BEND_PRICE * pathTurn(p);
     for (let i = 1; i < p.length; i++) cost += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);

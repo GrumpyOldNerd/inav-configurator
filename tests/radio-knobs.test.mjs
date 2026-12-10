@@ -2,10 +2,10 @@
  * Knobs and sliders of the Modes & Radio Wizard: js/radioSetup/knobs.js, js/radioWizardKnobs.js and
  * their way into the model, the mode ranges and the avatar. Expected channels, ranges and file text
  * are written by hand.
- *   Core: Horus SF SA SD, GX12 SF SB SE, Pocket SA SB SC on CH5-7. Without a knob every switch some
- *   stage uses follows from CH8: Horus SB SC SE SG SH, GX12 SC SG SH GR1, Pocket SD SE.
- *   With a knob only switches with a mode in the chosen stage (profiles.js): none: no other switch;
- *   mission: Horus SB SC SE SH, GX12 SC SG SH GR1, Pocket SD SE.
+ *   Core: Horus SF SA SD, GX12 SF SB SE, Pocket SA SB SC on CH5-7. Since 9.12. the Custom model, with and
+ *   without a knob, gives a channel from CH8 on only to switches with a mode in the chosen stage
+ *   (profiles.js) and the overrides: none: no other switch; mission: Horus SB SC SE SH, GX12 SC SG SH GR1,
+ *   Pocket SD SE.
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,13 +15,16 @@ import {
     TEMPLATES, BOX, MODES, KNOB_SOURCES, KNOB_FORBIDDEN_MODES, RADIOS, RC_CHANNEL_COUNT, templateKnobs, sanitizeKnobs, normalizeKnobs, planKnobs, stepThresholds,
     elrsReceivedCrsf, edgetxToCrsf, edgetxOutput, crsfToInavMicros, ELRS_MODES, LEVEL_WEIGHTS, LEVEL_EDGES, checkLevelMargins,
 } from '../js/radioSetup/index.js';
-import { assignmentModel, presetModel, servoPlanFunctions, knobChoices, knobStepChoices, setKnob, setKnobStep, encodeKnob, SERVO_FUNCTIONS } from '../js/radioWizardKnobs.js';
+import { assignmentModel, presetModel, servoPlanFunctions, knobChoices, setKnob, setKnobStep, encodeKnob, SERVO_FUNCTIONS } from '../js/radioWizardKnobs.js';
 import { planApply } from '../js/radioWizardPanel.js';
-import { buildAvatarModel, avatarElement, avatarPickTarget, avatarLiveState } from '../js/radioAvatar.js';
+import { modeGroups } from '../js/radioWizardEdit.js';
+import { buildAvatarModel, avatarElement, avatarLiveState } from '../js/radioAvatar.js';
 import { renderAvatarSvg, avatarGeometry } from '../js/radioAvatarSvg.js';
 import { servoRuleRcChannels } from '../js/radioWizardPreset.js';
+import { wizardSystem } from '../js/radioWizardCompare.js';
 import { auditSvg } from './helpers/avatarAudit.mjs';
 import { TEXTS as BASE_TEXTS } from './helpers/avatarCheck.mjs';
+import { withoutBasics } from './helpers/basics.mjs';
 
 const TEXTS = { ...BASE_TEXTS, proportional: (e) => `CH${e.wanted}` };
 const { OSD_ALT_1, OSD_ALT_2, OSD_ALT_3, BEEPER, BLACKBOX } = BOX;
@@ -70,82 +73,193 @@ function winningWeight(model, channel, source, raw) {
 }
 
 describe('without an assigned knob the models are those of commit 8f4121b9, byte by byte', () => {
-    // [ranges, model text], SHA-256 (first 16 digits) made with the code of that commit.
+    // [ranges, model text], SHA-256 (first 16 digits) made with the code of that commit; the model text without the
+    // basic functions of 9.12.2026 (arm lock, timer, flight modes, switch warning: tests/helpers/basics.mjs,
+    // radio-basics.test.mjs), which are the only thing added to the files. null: changed on
+    // purpose on 9.12., the Custom model gives no channel to a switch without a mode in it (the file loses
+    // those mix lines, the ranges move where such a switch stood in between); CUSTOM_CHANNELS below says
+    // by hand where the switches are now. Every preset entry: changed on purpose on 9.12. (IFWG stage 2: OSD on
+    // S1, MULTI FUNCTION only while armed, the button chain, in Maiden & Tuning Adj P / Adj V); the hand tables
+    // and golden files of radio-setup-presets.test.mjs and radio-ifwg.test.mjs say what they are now. Here only:
+    // every state of the FC without an assigned knob gives the same preset.
     const GOLDEN = {
-        'horus none': ['11ae7a9291380fee', 'f80f9fcd2a6ee723'],
-        'horus none+': ['492b7b1ec523b577', 'f80f9fcd2a6ee723'],
-        'horus proving': ['b47cc90516a59e22', 'f80f9fcd2a6ee723'],
-        'horus proving+': ['50059a9a46ae6af4', 'f80f9fcd2a6ee723'],
-        'horus mission': ['da03d9cc6f86cbb8', 'f80f9fcd2a6ee723'],
+        'horus none': ['11ae7a9291380fee', null],
+        'horus none+': [null, null],
+        'horus proving': [null, null],
+        'horus proving+': ['50059a9a46ae6af4', null],
+        'horus mission': [null, null],
         'horus mission+': ['a8be33bd22b0b434', 'f80f9fcd2a6ee723'],
-        'horus maidenTuning -': ['147368cc0b4cf8c2', '62e3c6f21acc3dfd'],
-        'horus maidenTuning - voice': ['147368cc0b4cf8c2', '12e11a59d3e9f16e'],
-        'horus maidenTuning 8/10': ['ea651a40ccfcbc62', '393f5a5c5812e058'],
-        'horus maidenTuning 8/10 voice': ['ea651a40ccfcbc62', '210c2c85e7472611'],
-        'horus flightNav -': ['47aa0263d2998a6f', '394d8a71050b52e1'],
-        'horus flightNav - voice': ['47aa0263d2998a6f', 'e09fdded4e67a2fc'],
-        'horus flightNav 8/10': ['b43725fa16c304be', '9b6b8b54ee68fd03'],
-        'horus flightNav 8/10 voice': ['b43725fa16c304be', '9af65d7a811e9451'],
-        'gx12 none': ['977ac91d6594ce38', '160dd54978453f39'],
-        'gx12 none+': ['c1ee35844fe9be9d', '1d49b97e09fe3cfb'],
-        'gx12 proving': ['5ae2e52d3cdb1b8c', '160dd54978453f39'],
-        'gx12 proving+': ['6104f1c7d5387386', '1d49b97e09fe3cfb'],
-        'gx12 mission': ['76a105534b3802e1', '160dd54978453f39'],
-        'gx12 mission+': ['57050e6229b3a88c', '1d49b97e09fe3cfb'],
-        'gx12 maidenTuning -': ['5ae2e52d3cdb1b8c', '294bf4a6794a6a96'],
-        'gx12 maidenTuning - voice': ['5ae2e52d3cdb1b8c', 'a48bb3b9e94c7845'],
-        'gx12 maidenTuning 8/10': ['d9bd24556451a1a9', '4bd230c260b15199'],
-        'gx12 maidenTuning 8/10 voice': ['d9bd24556451a1a9', '8797bc53e1a2ec3b'],
-        'gx12 flightNav -': ['26ada34a66f5d31f', 'c46955ecb9364134'],
-        'gx12 flightNav - voice': ['26ada34a66f5d31f', '113553428316fbff'],
-        'gx12 flightNav 8/10': ['341c8e58e159f7b2', '80c0db635fe2e572'],
-        'gx12 flightNav 8/10 voice': ['341c8e58e159f7b2', 'fb7d533f02a015d5'],
-        'pocket none': ['11ae7a9291380fee', 'e3fd070ced92fc14'],
-        'pocket none+': ['e46be8a33af16a60', 'e3fd070ced92fc14'],
+        'horus maidenTuning -': [null, null],
+        'horus maidenTuning - voice': [null, null],
+        'horus maidenTuning 8/10': [null, null],
+        'horus maidenTuning 8/10 voice': [null, null],
+        'horus flightNav -': [null, null],
+        'horus flightNav - voice': [null, null],
+        'horus flightNav 8/10': [null, null],
+        'horus flightNav 8/10 voice': [null, null],
+        // every GX12 Custom entry changed on purpose on 10.12.2026: ARM on the push buttons SA + SG (CH5 1500-2100, the
+        // arm lock's channel, SF free), MISSION CHANGE of the stage on SD instead of SG; the hand golden of
+        // radio-setup-edgetx.test.mjs and CUSTOM_CHANNELS below say what they are now
+        'gx12 none': [null, null],
+        'gx12 none+': [null, null],
+        'gx12 proving': [null, null],
+        'gx12 proving+': [null, null],
+        'gx12 mission': [null, null],
+        'gx12 mission+': [null, null],
+        'gx12 maidenTuning -': [null, null],
+        'gx12 maidenTuning - voice': [null, null],
+        'gx12 maidenTuning 8/10': [null, null],
+        'gx12 maidenTuning 8/10 voice': [null, null],
+        'gx12 flightNav -': [null, null],
+        'gx12 flightNav - voice': [null, null],
+        'gx12 flightNav 8/10': [null, null],
+        'gx12 flightNav 8/10 voice': [null, null],
+        'pocket none': ['11ae7a9291380fee', null],
+        'pocket none+': ['e46be8a33af16a60', null],
         'pocket proving': ['ca6585ab8c630049', 'e3fd070ced92fc14'],
         'pocket proving+': ['abe58cd2b26181a5', 'e3fd070ced92fc14'],
         'pocket mission': ['b08aee4ba2443522', 'e3fd070ced92fc14'],
         'pocket mission+': ['ce10b12bc9fb7d74', 'e3fd070ced92fc14'],
-        'pocket maidenTuning -': ['175b19fd18e31e81', '5008079800f92841'],
-        'pocket maidenTuning - voice': ['175b19fd18e31e81', '29c2f2ddd0f7c6eb'],
-        'pocket maidenTuning 8/10': ['e1428ae49df05097', '79daa671a5e4862b'],
-        'pocket maidenTuning 8/10 voice': ['e1428ae49df05097', 'ac2b562ed86822e4'],
-        'pocket flightNav -': ['fac31bde043a3418', '5d80bc516fe5bf26'],
-        'pocket flightNav - voice': ['fac31bde043a3418', 'e4317caa1a6f6572'],
-        'pocket flightNav 8/10': ['929c7b4ef416459e', '6b8ca0fb0a6c50f1'],
-        'pocket flightNav 8/10 voice': ['929c7b4ef416459e', '2bc5efb13096e6fb'],
+        'pocket maidenTuning -': [null, null],
+        'pocket maidenTuning - voice': [null, null],
+        'pocket maidenTuning 8/10': [null, null],
+        'pocket maidenTuning 8/10 voice': [null, null],
+        'pocket flightNav -': [null, null],
+        'pocket flightNav - voice': [null, null],
+        'pocket flightNav 8/10': [null, null],
+        'pocket flightNav 8/10 voice': [null, null],
     };
     const sha = (o) => createHash('sha256').update(JSON.stringify(o)).digest('hex').slice(0, 16);
-    const CHANGES = { horus: { SB: { 1: 13 }, SG: { 2: 26 } }, gx12: { SA: { 1: 13 } }, pocket: { SD: { 0: 13 } } };
+    // GX12: SF Mid (free since 10.12.2026; SA, the free button before, is half of the ARM pair now)
+    const CHANGES = { horus: { SB: { 1: 13 }, SG: { 2: 26 } }, gx12: { SF: { 1: 13 } }, pocket: { SD: { 0: 13 } } };
     const common = { rcMap: [0, 1, 3, 2], modelName: 'Test' };
     // Nothing assigned, also with servo rules, triggers or nothing read; a knob with empty steps and one
-    // on a channel the FC does not read are no sources either.
+    // on a channel the FC does not read are no sources either. The Custom model only without servo or
+    // condition channels: since 9.12. its switches leave those free (tests of the Custom model below).
     const FC_STATES = [
         { servoChannels: [], conditionChannels: [] }, { servoChannels: [8, 10], conditionChannels: [9] }, { servoChannels: null, conditionChannels: null },
         { servoChannels: [8, 10], conditionChannels: [], knobs: { S1: { steps: [null, null] } } },
         { servoChannels: [8, 10], conditionChannels: [], knobs: { S1: { channel: 11 } } },
     ];
+    const CUSTOM_STATES = [FC_STATES[0], FC_STATES[2]];
+    // Switches behind the core: the stage's cells (profiles.js) plus CHANGES, in inventory order from CH8
+    const CUSTOM_CHANNELS = {
+        'horus none': {}, 'horus none+': { SB: 8, SG: 9 },
+        'horus proving': { SC: 8, SE: 9, SG: 10 }, 'horus proving+': { SB: 8, SC: 9, SE: 10, SG: 11 },
+        'horus mission': { SB: 8, SC: 9, SE: 10, SH: 11 }, 'horus mission+': { SB: 8, SC: 9, SE: 10, SG: 11, SH: 12 },
+        'gx12 none': {}, 'gx12 none+': { SF: 8 }, 'gx12 proving': { SC: 8 }, 'gx12 proving+': { SC: 8, SF: 9 },
+        'gx12 mission': { SC: 8, SD: 9, SH: 10, GR1: 11 }, 'gx12 mission+': { SC: 8, SD: 9, SF: 10, SH: 11, GR1: 12 },
+        'pocket none': {}, 'pocket none+': { SD: 8 }, 'pocket proving': { SD: 8, SE: 9 }, 'pocket proving+': { SD: 8, SE: 9 },
+        'pocket mission': { SD: 8, SE: 9 }, 'pocket mission+': { SD: 8, SE: 9 },
+    };
+    const behindCore = (view) => Object.fromEntries(view.rows.filter((r) => r.channel > 7).map((r) => [r.sw, r.channel]));
+    const golden = (actual, expected) => actual.map((value, i) => (expected[i] === null ? null : value));
     let checked = 0;
-    Object.keys(TEMPLATES).forEach((transmitter) => {
+    const presetSeen = {};
+    // The templates of that commit; the beta transmitters have hand-derived tests of their own (radio-beta.test.mjs)
+    ['horus', 'gx12', 'pocket'].forEach((transmitter) => {
         test(transmitter, () => {
             FC_STATES.forEach((fc) => {
-                ['none', 'proving', 'mission'].forEach((stage) => ['', '+'].forEach((changed) => {
+                if (CUSTOM_STATES.includes(fc)) ['none', 'proving', 'mission'].forEach((stage) => ['', '+'].forEach((changed) => {
                     const { view, edgetx } = assignmentModel({ transmitter, stage, overrides: changed ? CHANGES[transmitter] : {}, ...common, ...fc });
-                    assert.deepEqual([sha(view.fcRanges), sha(edgetx.yaml)], GOLDEN[`${transmitter} ${stage}${changed}`], `${stage}${changed}`);
+                    const key = `${transmitter} ${stage}${changed}`;
+                    assert.deepEqual(golden([sha(view.fcRanges), sha(withoutBasics(edgetx.yaml))], GOLDEN[key]), GOLDEN[key], key);
+                    assert.deepEqual(behindCore(view), CUSTOM_CHANNELS[key], key);
                     assert.equal(edgetx.ok, true);
                     checked++;
                 }));
                 ['maidenTuning', 'flightNav'].forEach((name) => [[], [8, 10]].forEach((reservedChannels) => [false, true].forEach((voice) => {
                     const { edgetx } = presetModel({ transmitter, preset: name, reservedChannels, voice, ...common, ...fc });
                     const key = `${transmitter} ${name} ${reservedChannels.join('/') || '-'}${voice ? ' voice' : ''}`;
-                    assert.deepEqual([sha(edgetx.fcRanges), sha(edgetx.yaml)], GOLDEN[key], key);
-                    assert.equal(edgetx.ok, true);
+                    const got = [sha(edgetx.fcRanges), sha(edgetx.yaml)];
+                    if (GOLDEN[key][0] === null) {
+                        if (!presetSeen[key]) presetSeen[key] = got;
+                        assert.deepEqual(got, presetSeen[key], `${key}: the same in every state of the FC`);
+                    } else assert.deepEqual([got[0], sha(withoutBasics(edgetx.yaml))], GOLDEN[key], key);
+                    // Maiden & Tuning around CH8 and CH10 (RTH on the mode channel since 10.12.2026): TUNE 7, OSD 9, Adj P 11,
+                    // Adj V 12, inside the 12 channels of the link
+                    assert.equal(edgetx.ok, true, key);
                     checked++;
                 })));
             });
         });
     });
-    test('every entry was compared', () => assert.equal(checked, Object.keys(GOLDEN).length * FC_STATES.length));
+    // per transmitter 6 Custom entries in 2 states, 8 preset entries in all 5
+    test('every entry was compared', () => assert.equal(checked, 3 * (6 * 2 + 8 * 5)));
+});
+
+describe('the Custom model takes its channels after the Servo Wizard', () => {
+    // Horus, Custom model: the core SF 5, SA 6, SD 7, then only the switches that carry a mode in it, in
+    // inventory order (SB SC SE SG SH), on channels no servo, trigger or condition reads
+    const CORE = { SF: 5, SA: 6, SD: 7 };
+    const beeperOnSb = { SB: { 0: BEEPER } };
+    const PLAIN = { ...CORE, SB: 8 };
+    const fcChannel = (view, id) => view.fcRanges.filter((r) => r.id === id).map((r) => r.auxChannelIndex + 5);
+    const fileChannel = (yaml, source) => readModel(yaml).mixes.filter((m) => m.srcRaw === source).map((m) => Number(m.destCh) + 1);
+
+    test('modes only on SA, SB, SD, SF: no channel for SC, SE, SG, SH; a mode on SH takes the next free one', () => {
+        const { view, edgetx } = own({ overrides: beeperOnSb });
+        assert.deepEqual(switchChannels(view), PLAIN);
+        assert.deepEqual(['SC', 'SE', 'SG', 'SH'].map((sw) => [fileChannel(edgetx.yaml, sw), view.rows.find((r) => r.sw === sw).channel]), [[[], null], [[], null], [[], null], [[], null]]);
+        const sh = own({ overrides: { ...beeperOnSb, SH: { 1: BOX.MULTI_FUNCTION } } });
+        assert.deepEqual([switchChannels(sh.view), fcChannel(sh.view, BOX.MULTI_FUNCTION), fileChannel(sh.edgetx.yaml, 'SH')], [{ ...PLAIN, SH: 9 }, [9], [9]]);
+    });
+
+    test('a servo on CH8 moves the next switch to CH9: the view, the FC ranges, the file and the comparison', () => {
+        const { view, edgetx } = own({ overrides: { ...beeperOnSb, SH: { 1: BOX.MULTI_FUNCTION } }, servoChannels: [8] });
+        assert.deepEqual(switchChannels(view), { ...CORE, SB: 9, SH: 10 });
+        assert.deepEqual([fcChannel(view, BEEPER), fileChannel(edgetx.yaml, 'SB'), fileChannel(edgetx.yaml, 'SH')], [[9], [9], [10]]);
+        const compared = wizardSystem({ transmitter: 'horus', yaml: edgetx.yaml, ranges: view.fcRanges }, 16);
+        assert.deepEqual([compared.channel(8).controls, compared.channel(9).controls.map((c) => c.id)], [[], ['SB']]);
+        assert.deepEqual([edgetx.ok, apply(view).ok, codes(view, 'error')], [true, true, []]);
+    });
+
+    test('logic conditions and the Camber / Butterfly triggers are skipped as well; the core stays', () => {
+        // modes on all five; servo CH8, condition CH10, trigger CH12: SB 9, SC 11, SE 13, SG 14, SH 15
+        const all = { SB: { 0: BEEPER }, SC: { 0: BEEPER }, SE: { 0: BOX.NAV_LAUNCH }, SG: { 0: BOX.SERVO_AUTOTRIM }, SH: { 1: BOX.MULTI_FUNCTION } };
+        const { view } = own({ overrides: all, servoChannels: [8], conditionChannels: [10], reservedChannels: [8, 12], linkChannels: 16 });
+        assert.deepEqual(switchChannels(view), { ...CORE, SB: 9, SC: 11, SE: 13, SG: 14, SH: 15 });
+        // a servo above the switches changes nothing, byte by byte
+        const free = own({ overrides: beeperOnSb });
+        const above = own({ overrides: beeperOnSb, servoChannels: [16], reservedChannels: [16] });
+        assert.deepEqual([above.edgetx.yaml, above.view.fcRanges], [free.edgetx.yaml, free.view.fcRanges]);
+    });
+
+    test('a stage gives channels to its own switches only; with a knob the same layout, the knob behind it', () => {
+        assert.deepEqual(switchChannels(own({ stage: 'none', servoChannels: [8] }).view), CORE);
+        assert.deepEqual(switchChannels(own({ stage: 'proving', servoChannels: [8] }).view), { ...CORE, SC: 9, SE: 10, SG: 11 });
+        assert.deepEqual(switchChannels(own({ stage: 'mission', servoChannels: [8] }).view), { ...CORE, SB: 9, SC: 10, SE: 11, SH: 12 });
+        // knob S1 with steps on mission: the switches as without it; the knob takes CH13
+        const knob = own({ stage: 'mission', servoChannels: [8], knobs: { S1: OSD3 } });
+        assert.deepEqual([switchChannels(knob.view), knobChannels(knob.view)], [{ ...CORE, SB: 9, SC: 10, SE: 11, SH: 12 }, { S1: 13 }]);
+    });
+
+    test('a servo on a core channel: error, nothing applied or written, the core does not move', () => {
+        const model = own({ overrides: beeperOnSb, servoChannels: [6], reservedChannels: [6] });
+        locked(model);
+        assert.deepEqual(model.view.findings.filter((f) => f.level === 'error').map((f) => [f.code, ...f.i18n.params]), [['CORE_CHANNEL_RESERVED', '6', 'SA']]);
+        assert.deepEqual(switchChannels(model.view), PLAIN);
+    });
+
+    test('servo rules not read: locked like a preset, said once', () => {
+        const model = own({ servoChannels: null, reservedChannels: null, knobs: { S1: { channel: 9 } } });
+        locked(model);
+        assert.deepEqual(codes(model.view).filter((c) => c === 'SERVO_RULES_UNREAD').length, 1);
+        assert.equal(model.view.findings.find((f) => f.code === 'SERVO_RULES_UNREAD').i18n.key, 'auxiliaryRadioWizardServoRulesUnread');
+    });
+
+    test('ExpressLRS 12 channels: a servo on CH8 and 6 or 7 switches with modes fit, the 8th is an error there, not with 16', () => {
+        const three = { SB: { 0: BEEPER }, SC: { 0: BEEPER }, SE: { 0: BOX.NAV_LAUNCH } };
+        const six = own({ overrides: three, servoChannels: [8], linkChannels: 12 });
+        assert.deepEqual([switchChannels(six.view), six.edgetx.ok, apply(six.view).ok], [{ ...CORE, SB: 9, SC: 10, SE: 11 }, true, true]);
+        const seven = own({ overrides: { ...three, SG: { 0: BOX.SERVO_AUTOTRIM } }, servoChannels: [8], linkChannels: 12 });
+        assert.deepEqual([switchChannels(seven.view).SG, seven.edgetx.ok], [12, true]);
+        const eight = { ...three, SG: { 0: BOX.SERVO_AUTOTRIM }, SH: { 1: BOX.MULTI_FUNCTION } };
+        locked(own({ overrides: eight, servoChannels: [8], linkChannels: 12 }));
+        assert.ok(codes(own({ overrides: eight, servoChannels: [8], linkChannels: 12 }).view, 'error').includes('LINK_CHANNELS'));
+        assert.equal(own({ overrides: eight, servoChannels: [8], linkChannels: 16 }).edgetx.ok, true);
+        assert.equal(own({ overrides: eight, linkChannels: 12 }).edgetx.ok, true);
+    });
 });
 
 describe('EdgeTX sources', () => {
@@ -154,6 +268,11 @@ describe('EdgeTX sources', () => {
             x10: { S1: 'P1', S2: 'P3', LS: 'SL1', RS: 'SL2' },      // P2 is the 6POS element
             gx12: { P1: 'P1', P2: 'P2', S1: 'SL1', S2: 'SL2' },     // S1, S2 are the sliders there
             pocket: { S1: 'P1' },
+            // EdgeTX v2.12.6 pot_config.py / legacy_names.py (radio-setup/SENDER_FAKTEN_BETA.md)
+            tx16smk3: { S1: 'P1', S2: 'P2', LS: 'SL1', RS: 'SL2' },
+            tx15: { S1: 'P1', S2: 'P2' },
+            t15: { S1: 'P1', S2: 'P2' },
+            boxer: { S1: 'P1', S2: 'P2' },     // P3 is the 6POS element
         });
         Object.values(TEMPLATES).forEach((t) => {
             assert.deepEqual(templateKnobs(t).map((e) => e.name), t.inventory.filter((e) => ['pot', 'slider'].includes(e.type)).map((e) => e.name));
@@ -173,7 +292,7 @@ describe('proportional: a channel of the servo rules', () => {
         assert.deepEqual(knobChannels(view), { LS: 9 });
         assert.ok(edgetx.yaml.includes(' -\r\n   destCh: 7\r\n   srcRaw: "SB"\r\n   weight: 100\r\n -\r\n   destCh: 8\r\n   srcRaw: "SL1"\r\n   weight: 100\r\n -\r\n   destCh: 9\r\n   srcRaw: "SC"\r\n   weight: 100\r\n'));
         assert.ok(edgetx.yaml.includes('   8:\r\n      name: "LS"\r\n'));
-        assert.equal(edgetx.yaml.includes('logicalSw'), false);
+        assert.equal(withoutBasics(edgetx.yaml).includes('logicalSw'), false, 'no logical switch but the basic ones');
         assert.equal(edgetx.ok, true);
         const core = own({ knobs: { LS: { channel: 9 } }, servoChannels: [9] }).view;
         assert.deepEqual(core.ranges.map((r) => r.channel), [5, 6, 6, 7]);      // ARM, ANGLE, MANUAL, NAV RTH
@@ -266,7 +385,8 @@ describe('steps: own channel, equal parts of the travel, normal mode ranges', ()
         assert.ok(edgetx.yaml.includes([' -', '   destCh: 11', '   srcRaw: "MAX"', '   weight: -100',
             ' -', '   destCh: 11', '   srcRaw: "MAX"', '   mltpx: REPL', '   weight: 0', '   swtch: "L1"',
             ' -', '   destCh: 11', '   srcRaw: "MAX"', '   mltpx: REPL', '   weight: 100', '   swtch: "L2"', 'limitData:'].join('\r\n')));
-        assert.ok(edgetx.yaml.endsWith(['      name: "S1"', 'logicalSw:', '   0:', '      func: FUNC_VPOS', '      def: "P1,-33"',
+        // the knob's logical switches come first, the basic ones behind them (removed here)
+        assert.ok(withoutBasics(edgetx.yaml).endsWith(['      name: "S1"', 'logicalSw:', '   0:', '      func: FUNC_VPOS', '      def: "P1,-33"',
             '   1:', '      func: FUNC_VPOS', '      def: "P1,33"', ''].join('\r\n')));
         // Apply puts exactly the ranges of the preview into the sliders.
         const plan = apply(view);
@@ -321,18 +441,21 @@ describe('steps: own channel, equal parts of the travel, normal mode ranges', ()
 });
 
 describe('modes that never sit on a knob or slider', () => {
-    test('ARM, NAV RTH, MANUAL, FAILSAFE: not in the choice, not settable, not from the store', () => {
-        assert.deepEqual([...KNOB_FORBIDDEN_MODES].sort((a, b) => a - b), [0, 10, 12, 27]);   // permanent ids, fc_msp_box.c
-        assert.deepEqual(knobStepChoices().map((c) => c.value).filter((v) => ['0', '10', '12', '27'].includes(v)), []);
-        assert.equal(knobStepChoices().length, 1 + MODES.length - 4);
-        [0, 10, 12, 27].forEach((id) => {
+    test('ARM, NAV RTH, MANUAL, FAILSAFE and what takes over or reverses the controls: not in the choice, not settable, not from the store', () => {
+        // permanent ids, fc_msp_box.c: 50 MSP RC OVERRIDE, 52 TURTLE, 62 MIXER PROFILE 2, 63 MIXER TRANSITION, 72 THRUST REVERSE
+        const forbidden = [0, 10, 12, 27, 50, 52, 62, 63, 72];
+        assert.deepEqual([...KNOB_FORBIDDEN_MODES].sort((x, y) => x - y), forbidden);
+        const offered = modeGroups(MODES.map(({ id, name }) => ({ id, name, section: 'all' })), { knob: true })[0].modes.map((m) => Number(m.value));
+        assert.deepEqual(offered, MODES.map((m) => m.id).filter((id) => !forbidden.includes(id)));
+        forbidden.forEach((id) => {
             assert.deepEqual(setKnobStep(TEMPLATES.horus, { S1: OSD3 }, 'S1', 1, String(id)), { S1: OSD3 });
             [id, [id], [OSD_ALT_1, id], String(id)].forEach((value) => {
                 const knobs = { S1: { steps: [value, OSD_ALT_3] } };
                 assert.deepEqual(sanitizeKnobs(TEMPLATES.horus, knobs), { S1: { steps: [null, OSD_ALT_3] } });
                 assert.deepEqual(own({ knobs }).view.ranges.filter((r) => r.sw === 'S1').map((r) => r.id), [OSD_ALT_3]);
                 assert.deepEqual(planKnobs({ template: TEMPLATES.horus, knobs, servoChannels: [], conditionChannels: [] }).ranges.map((r) => r.id), [OSD_ALT_3]);
-                assert.deepEqual(preset({ knobs }).edgetx.ranges.filter((r) => r.sw === 'S1').map((r) => r.id), [OSD_ALT_3]);
+                // in a preset S1 carries the OSD layouts: the same with the pilot's S2
+                assert.deepEqual(preset({ knobs: { S2: knobs.S1 } }).edgetx.ranges.filter((r) => r.sw === 'S2').map((r) => r.id), [OSD_ALT_3]);
             });
         });
     });
@@ -343,9 +466,10 @@ describe('modes that never sit on a knob or slider', () => {
             gx12: { S1: { steps: [999, -1] }, P1: { steps: 'x', channel: 9 }, P2: [], LS: { channel: 9 } },
             other: { S1: OSD3 },
         };
-        assert.deepEqual(normalizeKnobs(stored), { horus: { S1: OSD3 }, gx12: { S1: { steps: [null, null] } }, pocket: {} });
+        const beta = { tx16smk3: {}, tx15: {}, t15: {}, boxer: {} };
+        assert.deepEqual(normalizeKnobs(stored), { horus: { S1: OSD3 }, gx12: { S1: { steps: [null, null] } }, pocket: {}, ...beta });
         [null, undefined, 7, 'x', [], { horus: null }, { horus: 3, gx12: [], pocket: 'S1' }].forEach((old) => {
-            assert.deepEqual(normalizeKnobs(old), { horus: {}, gx12: {}, pocket: {} });
+            assert.deepEqual(normalizeKnobs(old), { horus: {}, gx12: {}, pocket: {}, ...beta });
         });
         assert.deepEqual(normalizeKnobs(JSON.parse(JSON.stringify(normalizeKnobs(stored)))), normalizeKnobs(stored));
     });
@@ -356,7 +480,7 @@ describe('one source per channel', () => {
         assert.deepEqual(knobChoices(null, null).map((c) => c.value), ['', 'steps2', 'steps3', 'steps4', 'steps5', 'steps6']);
         assert.deepEqual(knobChoices(null, []).map((c) => c.value), ['', 'steps2', 'steps3', 'steps4', 'steps5', 'steps6']);
         assert.deepEqual(setKnob(TEMPLATES.horus, {}, 'LS', 'ch9', null), {});
-        [{ LS: { channel: 9 } }, { S1: OSD3 }].forEach((knobs) => [own, preset].forEach((make) => {
+        [{ LS: { channel: 9 } }, { S2: OSD3 }].forEach((knobs) => [own, preset].forEach((make) => {
             const model = make({ knobs, servoChannels: null });
             assert.ok(codes(model.edgetx.fcRanges ? model.edgetx : model.view, 'error').includes('SERVO_RULES_UNREAD'));
             locked(model);
@@ -375,7 +499,7 @@ describe('one source per channel', () => {
         const { view, edgetx } = own({ stage: 'mission', knobs: { LS: { channel: 8 } }, servoChannels: [6, 8, 9], conditionChannels: [10] });
         assert.deepEqual(switchChannels(view), { SF: 5, SA: 6, SD: 7, SB: 11, SC: 12, SE: 13, SH: 14 });
         const dest = readModel(edgetx.yaml).mixes.map((m) => Number(m.destCh) + 1);
-        assert.deepEqual(dest, [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14]);
+        assert.deepEqual(dest, [1, 2, 3, 4, 5, 5, 6, 7, 8, 11, 12, 13, 14]);   // CH5: the switch and the arm lock line
     });
 
     test('failure 3: a channel that has another source all the same locks Apply, the file and the SD card', () => {
@@ -393,7 +517,8 @@ describe('one source per channel', () => {
 
     test('steps take no channel of a switch, servo rule, logic condition or other knob', () => {
         const { view } = own({ transmitter: 'gx12', stage: 'mission', knobs: { P1: OSD3, P2: { steps: [BEEPER, null] }, S1: { channel: 12 } }, servoChannels: [12, 14], conditionChannels: [15] });
-        assert.deepEqual(switchChannels(view), { SF: 5, SB: 6, SE: 7, SC: 8, SG: 9, SH: 10, GR1: 11 });
+        // ARM on SA + SG, both CH5 (10.12.2026); SF free and without a mode
+        assert.deepEqual(switchChannels(view), { SA: 5, SG: 5, SB: 6, SE: 7, SC: 8, SD: 9, SH: 10, GR1: 11 });
         assert.deepEqual(knobChannels(view), { P1: 13, P2: 16, S1: 12 });
     });
 
@@ -402,7 +527,7 @@ describe('one source per channel', () => {
         assert.deepEqual(knobChannels(model.view), { S1: 16 });
         assert.deepEqual(model.view.findings.filter((f) => f.level === 'error').map((f) => [f.code, ...f.i18n.params]), [['NO_FREE_CHANNEL', 'S2', '8', '16']]);
         locked(model);
-        locked(preset({ knobs: { S1: OSD3 }, servoChannels: [9, 10, 11, 12, 13, 14, 15, 16], reservedChannels: [9, 10, 11, 12, 13, 14, 15, 16] }));
+        locked(preset({ knobs: { S2: OSD3 }, servoChannels: [9, 10, 11, 12, 13, 14, 15, 16], reservedChannels: [9, 10, 11, 12, 13, 14, 15, 16] }));
         assert.equal(RC_CHANNEL_COUNT, 16);
     });
 
@@ -411,40 +536,62 @@ describe('one source per channel', () => {
         const find = (knobs) => planKnobs({ template, knobs, servoChannels: [], conditionChannels: [] }).findings.filter((f) => f.level === 'error').map((f) => f.code);
         assert.deepEqual(find({ S1: OSD3 }), ['UNVERIFIED']);
         assert.deepEqual(find({}), []);
-        // The unverified 6POS switch of the Horus still locks beside a knob.
-        assert.ok(codes(own({ overrides: { '6POS': { 0: BEEPER } }, knobs: { S1: OSD3 } }).view, 'error').includes('UNVERIFIED'));
     });
 });
 
 describe('preset models keep the knobs of the pilot', () => {
     test('the preset itself is unchanged, the knobs sit on channels it leaves free', () => {
-        const options = { reservedChannels: [8], servoChannels: [8], voice: true };
+        // Flight & Navigation: CH5-6, FUNC on CH7 and the OSD knob S1 on CH9 (CH8 reserved); the pilot's S2 then CH10
+        const options = { preset: 'flightNav', reservedChannels: [8], servoChannels: [8], voice: true };
         const bare = preset(options).edgetx;
-        const { view, edgetx } = preset({ ...options, knobs: { LS: { channel: 8 }, S1: OSD3 } });
+        const KNOB3 = { steps: [BEEPER, null, BLACKBOX] };
+        const { view, edgetx } = preset({ ...options, knobs: { LS: { channel: 8 }, S2: KNOB3 } });
         assert.equal(edgetx.ok, true);
-        assert.deepEqual(knobChannels(view), { LS: 8, S1: 10 });        // Maiden & Tuning: CH5-7 and the tuning channel, here CH9
-        assert.deepEqual(edgetx.ranges.filter((r) => r.sw !== 'S1'), bare.ranges);
+        assert.deepEqual(knobChannels(view), { LS: 8, S1: 9, S2: 10 });   // S1: the preset's OSD channel, locked
+        assert.equal(view.knobs.find((k) => k.sw === 'S1').locked, true);
+        assert.deepEqual(edgetx.ranges.filter((r) => r.sw !== 'S2'), bare.ranges);
         assert.deepEqual(edgetx.fcRanges.slice(-2), [
-            { id: OSD_ALT_1, auxChannelIndex: 5, range: { start: 900, end: 1250 } }, { id: OSD_ALT_2, auxChannelIndex: 5, range: { start: 1750, end: 2100 } }]);
+            { id: BEEPER, auxChannelIndex: 5, range: { start: 900, end: 1250 } }, { id: BLACKBOX, auxChannelIndex: 5, range: { start: 1750, end: 2100 } }]);
         const before = readModel(bare.yaml);
         const after = readModel(edgetx.yaml);
         // Channel order, the preset's own lines with the same conditions behind the same logical switches.
         assert.deepEqual(after.mixes.map((m) => Number(m.destCh)), after.mixes.map((m) => Number(m.destCh)).sort((a, b) => a - b));
-        const resolve = (model, m) => ({ ...m, swtch: /^L\d+$/.test(m.swtch || '') ? model.logical[Number(m.swtch.slice(1)) - 1].def : m.swtch });
+        // a logical switch by what it tests, down to the switches and sources (the numbers move with the knob's ones)
+        // (a switch already on the way becomes "loop": the arm lock reads its re-arm window back, a loop by design)
+        const deep = (model, name, seen = []) => name.replace(/L(\d+)/g, (l, n) => (seen.includes(n) ? 'loop'
+            : `(${model.logical[Number(n) - 1].func} ${deep(model, model.logical[Number(n) - 1].def, [...seen, n])})`));
+        const resolve = (model, m) => ({ ...m, swtch: /^!?L\d+$/.test(m.swtch || '') ? deep(model, m.swtch) : m.swtch });
         assert.deepEqual(after.mixes.filter((m) => !['7', '9'].includes(m.destCh)).map((m) => resolve(after, m)), before.mixes.map((m) => resolve(before, m)));
         assert.deepEqual(after.mixes.filter((m) => m.destCh === '7'), [{ destCh: '7', srcRaw: 'SL1', weight: '100' }]);
-        assert.deepEqual([-1024, -400, 0, 400, 1024].map((raw) => winningWeight(after, 10, 'P1', raw)), [-100, -100, 0, 100, 100]);
+        assert.deepEqual([-1024, -400, 0, 400, 1024].map((raw) => winningWeight(after, 10, 'P3', raw)), [-100, -100, 0, 100, 100]);
         assert.equal((edgetx.yaml.match(/^limitData:/gm) || []).length, 1);
         assert.deepEqual([...edgetx.yaml.split('limitData:')[1].split('logicalSw:')[0].matchAll(/^ {3}(\d+):/gm)].map((m) => Number(m[1])), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     });
 
-    test('every board and preset takes knobs', () => {
+    test('S1 is the preset\'s: the pilot\'s assignment stays stored, the preset leaves it out and says so', () => {
+        const { view, edgetx } = preset({ knobs: { S1: OSD3 } });
+        assert.equal(edgetx.ok, true);
+        assert.deepEqual(edgetx.findings.filter((f) => f.code === 'PRESET_KNOB').map((f) => [f.level, f.i18n.key, ...f.i18n.params]),
+            [['warn', 'auxiliaryRadioWizardKnob_PRESET_KNOB', 'S1']]);
+        const row = view.knobs.find((k) => k.sw === 'S1');
+        // the OSD channel of Maiden & Tuning on CH8, its 5 steps (OSD OFF, default layout, ALT 1-3) locked
+        assert.deepEqual([row.locked, row.channel, row.cells.map((c) => c.modes)], [true, 8, [[BOX.OSD_OFF], [], [OSD_ALT_1], [OSD_ALT_2], [OSD_ALT_3]]]);
+        assert.ok(row.cells.every((c) => c.locked));
+        assert.deepEqual(edgetx.ranges.filter((r) => r.sw === 'S1'), []);
+        assert.equal(preset({}).edgetx.findings.some((f) => f.code === 'PRESET_KNOB'), false);
+    });
+
+    test('every board and preset takes knobs (S2; the Pocket has only S1, which carries the OSD layouts)', () => {
         Object.keys(TEMPLATES).forEach((transmitter) => ['maidenTuning', 'flightNav'].forEach((name) => {
-            const knobs = { S1: { steps: [BEEPER, null, BLACKBOX, null, BEEPER, null] } };
+            const knobs = { S2: { steps: [BEEPER, null, BLACKBOX, null, BEEPER, null] } };
             const { view, edgetx } = presetModel({ transmitter, preset: name, knobs, servoChannels: [], conditionChannels: [], voice: true });
             assert.equal(edgetx.ok, true, `${transmitter} ${name}`);
-            const source = { horus: 'P1', gx12: 'SL1', pocket: 'P1' }[transmitter];
-            assert.deepEqual([-1000, -500, -100, 100, 500, 1000].map((raw) => winningWeight(readModel(edgetx.yaml), knobChannels(view).S1, source, raw)), [-100, -44, -15, 15, 44, 100]);
+            const source = { horus: 'P3', gx12: 'SL2', pocket: null, tx16smk3: 'P2', tx15: 'P2', t15: 'P2', boxer: 'P2' }[transmitter];
+            if (!source) {
+                assert.equal(knobChannels(view).S2, undefined);
+                return;
+            }
+            assert.deepEqual([-1000, -500, -100, 100, 500, 1000].map((raw) => winningWeight(readModel(edgetx.yaml), knobChannels(view).S2, source, raw)), [-100, -44, -15, 15, 44, 100]);
         }));
     });
 });
@@ -474,7 +621,7 @@ describe('choices', () => {
         const pocket = own({ transmitter: 'pocket', knobs: all.pocket, servoChannels: [9] });
         assert.deepEqual(pocket.view.knobs.map((k) => [k.sw, k.value]), [['S1', '']]);
         all = normalizeKnobs({ ...all, pocket: setKnob(TEMPLATES.pocket, all.pocket, 'S1', 'ch9', [9]) });
-        assert.deepEqual(all, { horus: { LS: { channel: 9 }, S1: OSD3 }, gx12: {}, pocket: { S1: { channel: 9 } } });
+        assert.deepEqual(all, { horus: { LS: { channel: 9 }, S1: OSD3 }, gx12: {}, pocket: { S1: { channel: 9 } }, tx16smk3: {}, tx15: {}, t15: {}, boxer: {} });
         assert.equal(own({ knobs: all.horus, servoChannels: [9] }).edgetx.yaml, before);
         // Assignments of the Horus on the Pocket by mistake: what it does not have falls away.
         assert.deepEqual(knobChannels(own({ transmitter: 'pocket', knobs: all.horus, servoChannels: [9] }).view), { S1: 8 });
@@ -485,7 +632,7 @@ describe('choices', () => {
         const source = readFileSync(new URL('../js/radioSetup/knobs.js', import.meta.url), 'utf8');
         const used = [...source.matchAll(/finding\('\w+', '(\w+)'/g)].map((m) => `Knob_${m[1]}`);
         assert.equal(used.length, 11);
-        used.concat(SERVO_FUNCTIONS.map((f) => `KnobFunction_${f}`), 'KnobSteps', 'AvatarHintKnob').forEach((key) => assert.ok(messages[`auxiliaryRadioWizard${key}`]?.message, key));
+        used.concat(SERVO_FUNCTIONS.map((f) => `KnobFunction_${f}`), 'KnobSteps').forEach((key) => assert.ok(messages[`auxiliaryRadioWizard${key}`]?.message, key));
     });
 });
 
@@ -497,13 +644,21 @@ describe('avatar', () => {
         const free = renderAvatarSvg(model({}), 'front', TEXTS);
         ['S1', 'S2', 'LS', 'RS'].forEach((name) => {
             assert.ok(free.includes(`<g class="radio-avatar-el radio-avatar-analog editable" data-sw="${name}" data-el="${name}"`), name);
-            assert.equal(free.includes(`radio-avatar-callout free" data-sw="${name}"`), false);
+            // The click target: at least 44 x 44 around the symbol, and one around the name
+            const areas = [...free.matchAll(new RegExp(`radio-avatar-hit editable" data-sw="${name}" x="[\\d.]+" y="[\\d.]+" width="([\\d.]+)" height="([\\d.]+)"`, 'g'))].map((a) => [Number(a[1]), Number(a[2])]);
+            assert.equal(areas.length, 2, name);
+            assert.ok(areas[0][0] >= 44 && areas[0][1] >= 44, `${name} ${areas}`);
+            assert.ok(areas[1][0] >= 23 && areas[1][1] >= 21, `${name} ${areas}`);
+            assert.equal(free.includes(`radio-avatar-callout free editable" data-sw="${name}"`), false);
         });
         assert.equal(count(free, 'class="radio-avatar-el radio-avatar-analog"'), 6);       // trims
         const { knobs, ...view } = own({}).view;
         assert.equal(knobs.length, 4);
         const plain = renderAvatarSvg(buildAvatarModel(view), 'front', TEXTS);
-        assert.equal(free.replace(/ editable" data-sw="(S1|S2|LS|RS)(?=" data-el)/g, '').replace(/<title>(S1|S2|LS|RS): -<\/title>/g, ''), plain);
+        const bare = free.replace(/<rect class="radio-avatar-hit editable"[^>]*>/g, '').replace(/ editable" data-sw="(S1|S2|LS|RS)(?=" data-el)/g, '')
+            .replace(/ tabindex="0" role="button" aria-label="(S1|S2|LS|RS): -"/g, '').replace(/<title>(S1|S2|LS|RS): -<\/title>/g, '')
+            .replace(/<g class="editable" data-sw="(S1|S2|LS|RS)">(<text[^>]*>\1<\/text>)<\/g>/g, '$2');
+        assert.equal(bare, plain);
     });
 
     test('assigned knobs: callout, leader and colour as a used switch; the switch symbols do not move', () => {
@@ -512,14 +667,14 @@ describe('avatar', () => {
         assert.match(svg, />LS → CH9</);
         assert.match(svg, />S1 → CH8</);
         ['LS', 'S1'].forEach((name) => {
-            assert.ok(svg.includes(`radio-avatar-callout used" data-sw="${name}"`));
+            assert.ok(svg.includes(`radio-avatar-callout used editable" data-sw="${name}" tabindex="0"`));
             assert.ok(svg.includes(`radio-avatar-leader used" data-el="${name}"`));
             assert.ok(svg.includes(`radio-avatar-analog editable used" data-sw="${name}"`));
             assert.ok(svg.includes(`<text class="radio-avatar-live" data-sw="${name}"`));
         });
-        assert.ok(svg.includes('radio-avatar-callout free" data-sw="RS"'));
-        assert.equal(count(svg, 'class="radio-avatar-row editable" data-sw="S1" data-pos='), 3);
-        assert.equal(count(svg, 'class="radio-avatar-row editable" data-sw="LS"><title>LS: CH9</title>'), 1);
+        assert.ok(svg.includes('radio-avatar-callout free editable" data-sw="RS"'));
+        assert.equal(count(svg, 'class="radio-avatar-row" data-sw="S1" data-pos='), 3);
+        assert.equal(count(svg, 'class="radio-avatar-row" data-sw="LS"><title>LS: CH9</title>'), 1);
         assert.match(svg, /data-mode="42">OSD ALT 1</);
         assert.deepEqual(avatarGeometry(m, 'front').symbols, avatarGeometry(model({}), 'front').symbols);
         assert.match(renderAvatarSvg(m, 'top', TEXTS), /radio-avatar-ghost used" data-el="LS"/);
@@ -540,23 +695,6 @@ describe('avatar', () => {
                 ['front', 'top'].forEach((face) => assert.deepEqual(auditSvg(renderAvatarSvg(m, face, TEXTS)), [], `${radio} ${face} ${JSON.stringify(knobs)}`));
             });
         });
-    });
-
-    test('pick targets: the knob, a step, nothing else; also with a preset, whose switches stay locked', () => {
-        const knobs = { LS: { channel: 9 }, S1: OSD3 };
-        const fixed = buildAvatarModel(preset({ knobs, servoChannels: [9], reservedChannels: [9] }).view, { readOnly: true });
-        [model({ knobs, servoChannels: [9] }), fixed].forEach((m) => {
-            assert.deepEqual(avatarPickTarget(m, 'S2', undefined), { knob: true, sw: 'S2', pos: null, label: '', value: '' });
-            assert.deepEqual(avatarPickTarget(m, 'LS', undefined), { knob: true, sw: 'LS', pos: null, label: '', value: 'ch9' });
-            assert.deepEqual(avatarPickTarget(m, 'S1', undefined), { knob: true, sw: 'S1', pos: null, label: '', value: 'steps3' });
-            assert.deepEqual(avatarPickTarget(m, 'S1', '2'), { knob: true, sw: 'S1', pos: 2, label: '3', value: '43' });
-            [['S1', '3'], ['S1', '-1'], ['S1', 'x'], ['LS', '0'], ['S2', '0'], ['T1', undefined], ['SA', undefined]].forEach(([sw, pos]) => assert.equal(avatarPickTarget(m, sw, pos), null, `${sw} ${pos}`));
-        });
-        assert.equal(avatarPickTarget(fixed, 'SB', 0), null);
-        // Without the knobs of a view (a radio without a template) there is nothing to assign.
-        const { knobs: rows, ...view } = own({}).view;
-        assert.equal(rows.length, 4);
-        assert.equal(avatarPickTarget(buildAvatarModel(view), 'S1', undefined), null);
     });
 
     test('live value: step and mode of a stepped knob, only the value of a proportional one', () => {

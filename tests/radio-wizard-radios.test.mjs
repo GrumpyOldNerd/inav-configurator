@@ -30,10 +30,10 @@ import assert from 'node:assert/strict';
 import { RADIOS, DEFAULT_RADIO_ID, radioById, radioForBoard, radioTemplateId, TEMPLATES, PRESETS } from '../js/radioSetup/index.js';
 import { TEMPLATE_RADIO_BOARDS } from '../js/radioSetup/radioSd.js';
 import {
-    normalizeWizardState, normalizeWizardExpanded, RADIO_WIZARD_EXPANDABLE,
+    normalizeWizardState, normalizeWizardExpanded, modeListShown, RADIO_WIZARD_EXPANDABLE,
     normalizeWizardModel, wizardModelPreset, RADIO_WIZARD_MODELS,
 } from '../js/radioWizard.js';
-import { buildAvatarModel, avatarPickTarget } from '../js/radioAvatar.js';
+import { buildAvatarModel } from '../js/radioAvatar.js';
 import { renderAvatarSvg, avatarGeometry, dotCentres, DOT_R, SIX_DOT_R, SWITCH_R, BUTTON_HALF, SIX_BODY_R, BLOCK_HALF } from '../js/radioAvatarSvg.js';
 import { buildWizardView, presetExport } from '../js/radioWizardPanel.js';
 import { presetElementName, presetSwitchChannels, presetUsedSwitches, presetAvatarView } from '../js/radioWizardPreset.js';
@@ -97,9 +97,10 @@ describe('transmitter dropdown (radios.js)', () => {
         RADIOS.forEach((r) => r.variants.forEach((v) => assert.doesNotMatch(v.label, /auch|Build/, r.id)));
     });
 
-    test('template rows: X10 and TX16S on the Horus template, GX12, Pocket; nothing else', () => {
-        const withTemplate = RADIOS.filter((r) => r.template).map((r) => [r.id, r.template]);
-        assert.deepEqual(withTemplate, [['horus', 'horus'], ['gx12', 'gx12'], ['pocket', 'pocket'], ['tx16s', 'horus']]);
+    test('template rows: X10 and TX16S on the Horus template, GX12, Pocket, TX16S Mk III, TX15, the three T15, Boxer; nothing else', () => {
+        const withTemplate = RADIOS.filter((r) => r.template).map((r) => [r.id, r.template]).sort();
+        assert.deepEqual(withTemplate, [['boxer', 'boxer'], ['gx12', 'gx12'], ['horus', 'horus'], ['pocket', 'pocket'], ['t15', 't15'], ['t15h7', 't15'],
+            ['t15pro', 't15'], ['tx15', 'tx15'], ['tx16s', 'horus'], ['tx16smk3', 'tx16smk3']]);
         assert.equal(DEFAULT_RADIO_ID, 'horus');
     });
 
@@ -128,7 +129,9 @@ describe('transmitter dropdown (radios.js)', () => {
         assert.equal(radioTemplateId('horus'), 'horus');
         assert.equal(radioTemplateId('tx16s'), 'horus');
         assert.equal(radioTemplateId('gx12'), 'gx12');
-        assert.equal(radioTemplateId('boxer'), null);
+        assert.equal(radioTemplateId('boxer'), 'boxer');
+        assert.equal(radioTemplateId('t15h7'), 't15');
+        assert.equal(radioTemplateId('x9d'), null);
         assert.equal(radioTemplateId('x10'), null);    // board, not a row id
         assert.equal(radioById('nope'), null);
     });
@@ -148,12 +151,20 @@ describe('stored wizard state', () => {
     });
 
     test('fold-out parts: all folded by default, only an explicit true unfolds, unknown keys dropped', () => {
-        assert.deepEqual(RADIO_WIZARD_EXPANDABLE, ['assignment', 'findings', 'ranges', 'edgetx', 'sd']);
-        const folded = { assignment: false, findings: false, ranges: false, edgetx: false, sd: false };
+        assert.deepEqual(RADIO_WIZARD_EXPANDABLE, ['assignment', 'modes']);
+        const folded = { assignment: false, modes: false };
         assert.deepEqual(normalizeWizardExpanded(undefined), folded);
         assert.deepEqual(normalizeWizardExpanded('garbage'), folded);
-        assert.deepEqual(normalizeWizardExpanded({ assignment: true, sd: 'yes', ranges: 1, bogus: true }),
+        // Keys of earlier versions in the store fall away
+        assert.deepEqual(normalizeWizardExpanded({ assignment: true, edgetx: 'yes', ranges: 1, findings: true, modes: 'yes' }),
             { ...folded, assignment: true });
+    });
+
+    test('list of modes with its Save bar: as ever without the wizard, with it only unfolded', () => {
+        assert.equal(modeListShown(false, { assignment: false, modes: false }), true);
+        assert.equal(modeListShown(false, { modes: true }), true);
+        assert.equal(modeListShown(true, { assignment: true, modes: false }), false);
+        assert.equal(modeListShown(true, { modes: true }), true);
     });
 
     test('model choice: own assignment by default, presets as js/radioSetup/presets.js names them', () => {
@@ -216,26 +227,22 @@ describe('avatar: position dots three times the old size', () => {
         });
     });
 
-    test('dots are click targets like their rows: editable, core cells locked', () => {
+    test('no dot is locked since 10.12.2026 (the core is only filled in), as the rows', () => {
         const front = renderAvatarSvg(model('horus'), 'front', TEXTS);
-        assert.equal(count(front, 'class="radio-avatar-dot locked"'), 4);     // SA x3, SD Down, as the rows
-        assert.equal(count(front, 'class="radio-avatar-dot editable"'), 18 - 4);
-        assert.match(front, /class="radio-avatar-dot locked" data-sw="SD" data-pos="2"/);
+        assert.equal(count(front, 'class="radio-avatar-dot locked"'), 0);
+        assert.equal(count(front, 'class="radio-avatar-dot"'), 18);
+        assert.match(front, /class="radio-avatar-dot" data-sw="SD" data-pos="2"/);
     });
 });
 
-describe('avatar of a preset model: shown only, channels per switch', () => {
-    test('read-only: no editable row, dot or button, no pick target; core lock stays', () => {
+describe('avatar of a preset model: channels per switch', () => {
+    test('a preset is as clickable as the own assignment; no core lock (10.12.2026)', () => {
         const m = model('horus', 'mission', { readOnly: true });
         assert.equal(m.readOnly, true);
         const front = renderAvatarSvg(m, 'front', TEXTS);
-        assert.equal(count(front, 'editable'), 0);
-        assert.equal(count(front, 'class="radio-avatar-row locked"'), 4);
-        assert.equal(count(front, 'class="radio-avatar-row fixed"'), 3 * 4 + 6 - 4);
-        assert.equal(avatarPickTarget(m, 'SB', 0), null);
-        assert.notEqual(avatarPickTarget(model('horus'), 'SB', 0), null);    // the same cell, editable view
-        const gx12 = renderAvatarSvg(model('gx12', 'mission', { readOnly: true }), 'front', TEXTS);
-        assert.equal(count(gx12, 'class="radio-avatar-btn fixed" data-sw="GR1"'), 6);
+        assert.equal(front, renderAvatarSvg(model('horus'), 'front', TEXTS));
+        assert.equal(count(front, 'class="radio-avatar-row locked"'), 0);
+        assert.equal(count(front, 'class="radio-avatar-row"'), 3 * 4 + 6);
     });
 
     test('preset element names: switch position, custom function buttons as their group', () => {
@@ -263,22 +270,25 @@ describe('avatar of a preset model: shown only, channels per switch', () => {
     test('real presets: Horus Maiden & Tuning, GX12 Flight & Navigation', () => {
         const horus = presetExport({ transmitter: 'horus', preset: 'maidenTuning' });
         assert.equal(horus.ok, true);
-        assert.deepEqual(presetSwitchChannels('horus', horus.channels), { SF: [5], SA: [6], SD: [6, 7], SE: [7], SC: [8], SG: [8] });
+        // since 10.12.2026 RTH (SD) and LAUNCH (SE) on the mode channel CH6, TUNE on CH7
+        assert.deepEqual(presetSwitchChannels('horus', horus.channels), { SF: [5], SA: [6], SD: [6], SE: [6], SC: [7], SG: [7] });
         const gx12 = presetExport({ transmitter: 'gx12', preset: 'flightNav' });
         assert.equal(gx12.ok, true);
+        // SC: POSHOLD, WP and ANGLE on CH6, CRUISE on CH7 (FUNC, 10.12.2026); CH8 the OSD layouts on the slider S1, no
+        // switch. Since 10.12.2026 ARM on the button pair SA + SG (CH5), MISSION CHANGE on SD (CH7), SF free
         assert.deepEqual(presetSwitchChannels('gx12', gx12.channels),
-            { SF: [5], SB: [6], SC: [6], SE: [6, 7], GR1: [8], SH: [9], SG: [9] });
+            { SA: [5], SG: [5], SB: [6], SC: [6, 7], SE: [6], SH: [7], SD: [7] });
     });
 
     test('avatar view: rows get the preset channels, by channel, unused switches last without channel', () => {
         const preset = presetExport({ transmitter: 'horus', preset: 'maidenTuning' });
         const view = presetAvatarView(buildWizardView({ transmitter: 'horus', stage: 'proving' }), preset.channels);
         assert.deepEqual(view.rows.map((r) => [r.sw, r.channel, r.channels]), [
-            ['SF', 5, [5]], ['SA', 6, [6]], ['SD', 6, [6, 7]], ['SE', 7, [7]], ['SC', 8, [8]], ['SG', 8, [8]],
+            ['SF', 5, [5]], ['SA', 6, [6]], ['SD', 6, [6]], ['SE', 6, [6]], ['SC', 7, [7]], ['SG', 7, [7]],
             ['SB', null, []], ['SH', null, []], ['6POS', null, []],
         ]);
         const top = renderAvatarSvg(buildAvatarModel(view, { readOnly: true }), 'front', TEXTS);
-        assert.match(top, />SD → CH6, CH7</);
+        assert.match(top, />SD → CH6</);
         assert.match(top, />SA → CH6</);
     });
 });

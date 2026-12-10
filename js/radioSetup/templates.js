@@ -1,12 +1,14 @@
 'use strict';
 
-import { edgetxFunctionGroupValues } from './ranges.js';
+import { edgetxFunctionGroupValues, edgetxMultiposValues } from './ranges.js';
 
 // Transmitter templates for the Modes & Radio Wizard. HARDWARE ONLY: no mode assignments here
 // (those live in profiles.js). Ported from the owner-approved mockup (radio-setup/mockup/templates).
 //
 // inventory: what EdgeTX knows - element name as EdgeTX names it, type, switch positions.
 //   Switch types: '2pos', '3pos', 'momentary', '6pos'; other types: 'pot', 'slider', 'trim'.
+//   edgetxSource: name of the mix source where it is not the element's own name; holds: keeps its
+//   position although it is no 2- or 3-position switch; edgetxValues, edges: see ranges.js.
 //   verified: false + verifyNote marks an element whose existence/behaviour is NOT confirmed;
 //   using it produces an info finding. Elements without the flag are confirmed by `sources`.
 // layout: presentation-neutral physical placement only, so a 2D drawing or a 3D avatar can be
@@ -41,8 +43,11 @@ const horus = {
         { name: 'SG', type: '3pos', positions: POS_3 },
         { name: 'SH', type: 'momentary', positions: POS_BTN },
         { name: 'S1', type: 'pot' },
-        { name: '6POS', type: '6pos', positions: POS_6, verified: false,
-            verifyNote: 'EdgeTX knows a 6-step calibration for TX16S; presence on X10S not verified' },
+        // Knob with six detents (X10) or six buttons (TX16S), EdgeTX type "Multipos Switch". Edges in the
+        // middle between what ExpressLRS Hybrid, Wide and Full Res make of two neighbours, 50 us or more
+        // from each: Hybrid sends steps 2 and 5 as 1275 and 1725 us, the others as 1193 and 1808 us.
+        { name: '6POS', type: '6pos', positions: POS_6, edgetxSource: 'P2', holds: true,
+            edgetxValues: edgetxMultiposValues(6), edges: [900, 1100, 1325, 1500, 1675, 1900, 2100] },
         { name: 'S2', type: 'pot' },
         { name: 'LS', type: 'slider' },
         { name: 'RS', type: 'slider' },
@@ -77,7 +82,7 @@ const horus = {
         },
     },
     sources: {
-        inventory: 'SA-SE, SG 3-pos, SF 2-pos, SH momentary: EdgeTX v2.12.5 radio/util/hw_defs/switch_config.py:708-719 (earlier research). Pots/sliders: targets/horus/hal.h:433-455,499-501 (POT1-3, SLIDER1-2). 6 trims: targets/horus/board.h:141 (NUM_TRIMS 6).',
+        inventory: 'SA-SE, SG 3-pos, SF 2-pos, SH momentary: EdgeTX v2.12.5 radio/util/hw_defs/switch_config.py:708-719 (earlier research). Pots/sliders: targets/horus/hal.h:433-455,499-501 (POT1-3, SLIDER1-2). 6POS: input P2, default type MULTIPOS on x10, x10express and tx16s (radio/util/hw_defs/pot_config.py:196-202, 254-267), shown as 6POS on all three (legacy_names.py:5, 34-40); six detents checked by the owner on his X10S Express with EdgeTX 2.12.6. 6 trims: targets/horus/board.h:141 (NUM_TRIMS 6).',
         layout: 'ESTIMATED from the description of the IFWG X10S Express photo (shoulder SE/SF left, SG/SH right, front SA/SB left, SC/SD right, three knobs top centre, side sliders, trims at the sticks). No measurement. T1-T4 trim placement guessed (T1/T4 below sticks, T2/T3 beside). T5/T6 exist in EdgeTX, physical place unknown. Check against the real Horus.',
     },
 };
@@ -173,7 +178,139 @@ const pocket = {
     },
 };
 
-export const TEMPLATES = deepFreeze({ horus, gx12, pocket });
+// --- Beta transmitters (9.12.2026). Facts: field notes radio-setup/SENDER_FAKTEN_BETA.md (EdgeTX v2.12.6,
+// commit d218bfef; paths relative to radio/). The places come from the drawings (drawings/<row>.js); these
+// templates have no layout estimate of their own (an empty layout is only used without a drawing).
+// Element names are those printed on the radio, as the drawings label them; knob sources see knobs.js.
+
+// Six RGB function buttons SW1..SW6, EdgeTX default of a new model group 1 "always on", SW1 on
+// (src/model_init.cpp:105-131); mix source GR1 with the values of the GX12 group (src/mixer.cpp:459-482).
+const functionGroup = () => ({ name: 'GR1', type: '6pos', positions: POS_6, edgetxValues: edgetxFunctionGroupValues(6, true) });
+const trims = (n) => Array.from({ length: n }, (_, i) => ({ name: `T${i + 1}`, type: 'trim' }));
+const DRAWN = 'Places: the drawing of the row (js/radioSetup/drawings/). No estimate of their own.';
+
+const tx16smk3 = {
+    formatVersion: 1,
+    id: 'tx16smk3',
+    name: 'RadioMaster TX16S Mark III',
+    edgetxBoard: 'tx16smk3',
+    inventory: [
+        { name: 'SA', type: '3pos', positions: POS_3 },
+        { name: 'SB', type: '3pos', positions: POS_3 },
+        { name: 'SC', type: '3pos', positions: POS_3 },
+        { name: 'SD', type: '3pos', positions: POS_3 },
+        { name: 'SE', type: '3pos', positions: POS_3 },
+        { name: 'SF', type: '2pos', positions: POS_2 },
+        // Before SG and SH on purpose: channelMap() hands out the channels in inventory order, so the six
+        // buttons get a channel up to CH12 that ExpressLRS 12ch still sends; SG/SH come after (owner 9.12.).
+        functionGroup(),
+        { name: 'SG', type: '3pos', positions: POS_3 },
+        // A push button on the radio (quick start guide 1.4 page 1), set up as 2POS by EdgeTX: both send
+        // -1024 released / +1024 pressed (mixer.cpp:335-345, 452-454), so radio.yml may say either.
+        { name: 'SH', type: 'momentary', positions: POS_BTN, edgetxTypes: ['TOGGLE', '2POS'] },
+        { name: 'S1', type: 'pot' },
+        { name: 'S2', type: 'pot' },
+        { name: 'LS', type: 'slider' },
+        { name: 'RS', type: 'slider' },
+        ...trims(6),
+    ],
+    layout: { aspect: 1.077, elements: {} },
+    sources: {
+        inventory: 'EdgeTX v2.12.6: SA-SE, SG 3POS, SF 2POS, SH 2POS (util/hw_defs/switch_config.py:562-581, targets/tx16smk3/hal.h:136-220); SH is a push button on the radio (quick start guide 1.4 page 1). SI/SJ optional, default NONE: left out. Swappable switch panels (SF 3-pos / SE 2-pos, SH 3-pos / SG 2-pos) exist; their ports are not documented, a changed type is caught by the SD card check (radioSd.js). Pots S1 = P1, S2 = P2 (with detent), sliders LS = SL1, RS = SL2 (util/hw_defs/pot_config.py:207-214, legacy_names.py:93-150). SW1..SW6 RGB function buttons, customSwitches with colours (storage/yaml/yaml_datastructs_tx16smk3.cpp:913-925, 999-1000; targets/tx16smk3/CMakeLists.txt:31-32). 6 trims. The Max has the same board (other gimbals and grips, oscarliang.com, secondary source).',
+        layout: DRAWN,
+    },
+};
+
+// TX15 and the Jumper T15 share their EdgeTX controls (SA-SD 3POS, SE 2POS, SF TOGGLE, SW1..SW6, two
+// pots, util/hw_defs/switch_config.py:268-, 438-, 453-, 518-532). They differ in the names of the front
+// switches (drawings/tx15.js, t15.js): TX15 SA SB | SC SD, Jumper T15 SA SC | SD SB, outer ones first.
+const tx15 = {
+    formatVersion: 1,
+    id: 'tx15',
+    name: 'RadioMaster TX15',
+    edgetxBoard: 'tx15',
+    inventory: [
+        { name: 'SA', type: '3pos', positions: POS_3 },
+        { name: 'SB', type: '3pos', positions: POS_3 },
+        { name: 'SC', type: '3pos', positions: POS_3 },
+        { name: 'SD', type: '3pos', positions: POS_3 },
+        // Shoulder buttons on 3-position ports: SE latching (2POS), SF momentary (TOGGLE). A 3-position module
+        // can replace either one; radio.yml then says 3POS and the SD card check stops the write.
+        { name: 'SE', type: '2pos', positions: POS_2 },
+        { name: 'SF', type: 'momentary', positions: POS_BTN },
+        { name: 'S1', type: 'pot' },
+        { name: 'S2', type: 'pot' },
+        functionGroup(),
+        ...trims(4),
+    ],
+    layout: { aspect: 0.913, elements: {} },
+    sources: {
+        inventory: 'EdgeTX v2.12.6: SA-SD 3POS, SE 2POS "latching button", SF TOGGLE "momentary button", both on 3-position ports, 3-position modules optional (util/hw_defs/switch_config.py:518-532, targets/tx15/hal.h:150-179, manual V1.5 page 1). SW1..SW6 RGB, customSwitches with colours (storage/yaml/yaml_datastructs_tx15.cpp:912, 998-999). Pots S1 = P1, S2 = P2 without detent (pot_config.py:174-177), no sliders, 4 trims. The Max has the same board.',
+        layout: DRAWN,
+    },
+};
+
+const t15 = {
+    formatVersion: 1,
+    id: 't15',
+    name: 'Jumper T15 / T15 Pro / T15-H7',
+    // Schema of the plain T15; the Pro and the H7 store the function buttons with colours, the generator
+    // takes the board of the chosen row (edgetxModel.js modelBoard()).
+    edgetxBoard: 't15',
+    inventory: [
+        // ASSUMPTION: EdgeTX sets up SA-SD as 3POS on all three boards (switch_config.py:268-, 438-, 453-); which of
+        // them is physically a 2-position switch is not proven (no Jumper manual found; oscarliang.com says one
+        // 2-position and one 3-position per side, against EdgeTX). A 3-position slot with a 2-position switch only
+        // loses Mid; a type set differently in radio.yml is caught by the SD card check (radioSd.js).
+        { name: 'SA', type: '3pos', positions: POS_3 },
+        { name: 'SB', type: '3pos', positions: POS_3 },
+        { name: 'SC', type: '3pos', positions: POS_3 },
+        { name: 'SD', type: '3pos', positions: POS_3 },
+        { name: 'SE', type: '2pos', positions: POS_2 },
+        { name: 'SF', type: 'momentary', positions: POS_BTN },
+        { name: 'S1', type: 'pot' },
+        { name: 'S2', type: 'pot' },
+        functionGroup(),
+        ...trims(4),
+    ],
+    layout: { aspect: 0.857, elements: {} },
+    sources: {
+        inventory: 'EdgeTX v2.12.6, boards t15, t15pro, t15h7 with the same controls: SA-SD 3POS, SE 2POS, SF TOGGLE, SW1..SW6 (util/hw_defs/switch_config.py:268-, 438-, 453-), S1 = P1, S2 = P2 with detent (pot_config.py:147-150, 178-185), 4 trims. customSwitches without colour fields on t15 (storage/yaml/yaml_datastructs_t15.cpp:896-903, targets/horus/CMakeLists.txt:61-64 without RGB), with colours on t15pro and t15h7 (yaml_datastructs_t15pro.cpp:911-, t15h7.cpp:911-). Physical kind of SA-SD not proven (see inventory).',
+        layout: DRAWN,
+    },
+};
+
+const boxer = {
+    formatVersion: 1,
+    id: 'boxer',
+    name: 'RadioMaster Boxer',
+    edgetxBoard: 'boxer',
+    inventory: [
+        { name: 'SA', type: '2pos', positions: POS_2 },
+        { name: 'SB', type: '3pos', positions: POS_3 },
+        { name: 'SC', type: '3pos', positions: POS_3 },
+        { name: 'SD', type: '2pos', positions: POS_2 },
+        { name: 'SE', type: '2pos', positions: POS_2 },          // latching shoulder button
+        { name: 'SF', type: 'momentary', positions: POS_BTN },   // momentary shoulder button
+        { name: 'S1', type: 'pot' },
+        { name: 'S2', type: 'pot' },
+        // Six buttons above the screen, EdgeTX input P3 "multipos_switch" with six positions, calibrated in the
+        // factory; values and edges as the Horus 6POS.
+        { name: '6POS', type: '6pos', positions: POS_6, edgetxSource: 'P3', holds: true,
+            edgetxValues: edgetxMultiposValues(6), edges: [900, 1100, 1325, 1500, 1675, 1900, 2100] },
+        ...trims(4),
+    ],
+    layout: { aspect: 0.894, elements: {} },
+    sources: {
+        inventory: 'EdgeTX v2.12.6: SA 2POS, SB 3POS, SC 3POS, SD 2POS, SE 2POS ("latching switch"), SF TOGGLE ("momentary"); no function buttons (util/hw_defs/switch_config.py:4-13, targets/taranis/hal.h; manual page 3). S1 = P1, S2 = P2 with detent, 6POS = P3 multipos_switch, 6 positions, calibrated in the factory (targets/taranis/hal.h:1807-1815, 1916-1919; pot_config.py:4-8; legacy name 6POS legacy_names.py:654-). 4 trims; model schema 128x64 like the Pocket (targets/taranis/CMakeLists.txt:290-298, storage/yaml/yaml_datastructs.cpp).',
+        layout: DRAWN,
+    },
+};
+
+// Every built-in template is frozen; the map itself also takes the pilot's own radios, which only
+// customRadios.js registerCustomRadios() adds and removes (after the built-ins, which keep their order).
+export const TEMPLATES = Object.fromEntries(Object.entries({ horus, gx12, pocket, tx16smk3, tx15, t15, boxer })
+    .map(([id, template]) => [id, deepFreeze(template)]));
 
 export const SWITCH_TYPES = Object.freeze(['2pos', '3pos', 'momentary', '6pos']);
 

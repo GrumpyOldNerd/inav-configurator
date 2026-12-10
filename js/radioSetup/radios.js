@@ -119,11 +119,11 @@ export const RADIOS = deepFreeze([
         ['SA:2POS', 'SC:3POS', 'SE:2POS', 'SB:2POS', 'SD:3POS', 'SF:2POS'], ['P1:POT_CENTER', 'P2:POT_CENTER']),
     radio('t14', 'Jumper', 'Jumper T14', null, '128x64', false, [['t14', 'Jumper T14']],
         ['SA:2POS', 'SC:3POS', 'SE:2POS', 'SB:2POS', 'SD:3POS', 'SF:TOGGLE'], ['P1:POT_CENTER', 'P2:POT_CENTER']),
-    radio('t15', 'Jumper', 'Jumper T15', null, 't15', true, [['t15', 'Jumper T15']],
+    radio('t15', 'Jumper', 'Jumper T15', 't15', 't15', true, [['t15', 'Jumper T15']],
         T15_SWITCHES, ['P1:POT_CENTER', 'P2:POT_CENTER']),
-    radio('t15pro', 'Jumper', 'Jumper T15 Pro', null, 't15pro', true, [['t15pro', 'Jumper T15 Pro']],
+    radio('t15pro', 'Jumper', 'Jumper T15 Pro', 't15', 't15pro', true, [['t15pro', 'Jumper T15 Pro']],
         T15_SWITCHES, ['P1:POT_CENTER', 'P2:POT_CENTER']),
-    radio('t15h7', 'Jumper', 'Jumper T15-H7', null, 't15h7', true, [['t15h7', 'Jumper T15-H7']],
+    radio('t15h7', 'Jumper', 'Jumper T15-H7', 't15', 't15h7', true, [['t15h7', 'Jumper T15-H7']],
         T15_SWITCHES, ['P1:POT_CENTER', 'P2:POT_CENTER']),
     radio('t16', 'Jumper', 'Jumper T16 / T18', null, 'x10', true, [['t16', 'Jumper T16'], ['t18', 'Jumper T18']],
         POS3_8, ['P1:POT_CENTER', 'P2:MULTIPOS', 'P3:POT_CENTER', 'SL1:SLIDER', 'SL2:SLIDER']),
@@ -135,7 +135,7 @@ export const RADIOS = deepFreeze([
     radio('t22', 'Jumper', 'Jumper T22', null, 't22', true, [['t22', 'Jumper T22']],
         ['SA:2POS', 'SB:2POS', 'SC:3POS', 'SD:3POS', 'SE:2POS', 'SF:2POS', 'SG:TOGGLE', 'SH:TOGGLE', 'SI:TOGGLE', 'SJ:TOGGLE', 'SK:TOGGLE', 'SL:TOGGLE', ...FS6],
         ['P1:POT_CENTER', 'P2:POT_CENTER', 'SL1:SLIDER', 'SL2:SLIDER', 'SL3:SLIDER', 'SL4:SLIDER']),
-    radio('boxer', 'RadioMaster', 'RadioMaster Boxer', null, '128x64', false, [['boxer', 'RadioMaster Boxer']],
+    radio('boxer', 'RadioMaster', 'RadioMaster Boxer', 'boxer', '128x64', false, [['boxer', 'RadioMaster Boxer']],
         ['SA:2POS', 'SB:3POS', 'SE:2POS', 'SC:3POS', 'SD:2POS', 'SF:TOGGLE'], ['P1:POT_CENTER', 'P2:POT_CENTER', 'P3:MULTIPOS']),
     radio('gx12', 'RadioMaster', 'RadioMaster GX12', 'gx12', 'gx12', false, [['gx12', 'RadioMaster GX12']],
         ['SA:TOGGLE', 'SB:3POS', 'SE:3POS', 'SG:TOGGLE', 'SC:3POS', 'SD:TOGGLE', 'SF:3POS', 'SH:TOGGLE', ...FS6],
@@ -147,11 +147,13 @@ export const RADIOS = deepFreeze([
     radio('tx12', 'RadioMaster', 'RadioMaster TX12 / TX12 Mark II', null, '128x64', false,
         [['tx12mk2', 'RadioMaster TX12 Mark II'], ['tx12', 'RadioMaster TX12']],
         ['SA:TOGGLE', 'SB:3POS', 'SE:3POS', 'SC:3POS', 'SD:TOGGLE', 'SF:3POS'], ['P1:POT_CENTER', 'P2:POT_CENTER']),
-    radio('tx15', 'RadioMaster', 'RadioMaster TX15', null, 'tx15', true, [['tx15', 'RadioMaster TX15']],
+    radio('tx15', 'RadioMaster', 'RadioMaster TX15', 'tx15', 'tx15', true, [['tx15', 'RadioMaster TX15']],
         T15_SWITCHES, ['P1:POT', 'P2:POT']),
-    radio('tx16s', 'RadioMaster', 'RadioMaster TX16S', 'horus', 'x10', true, [['tx16s', 'RadioMaster TX16S']],
+    // TX16S, TX16S MKII and TX16S MAX: one housing, the same switches and pots and one EdgeTX target tx16s (EdgeTX
+    // v2.12.6 fw.json: a single target 'RadioMaster TX16S'; legacy_names.py:5), so one row with all three names.
+    radio('tx16s', 'RadioMaster', 'RadioMaster TX16S / TX16S MKII / TX16S MAX', 'horus', 'x10', true, [['tx16s', 'RadioMaster TX16S / TX16S MKII / TX16S MAX']],
         POS3_8, ['P1:POT_CENTER', 'P2:MULTIPOS', 'P3:POT_CENTER', 'SL1:SLIDER', 'SL2:SLIDER']),
-    radio('tx16smk3', 'RadioMaster', 'RadioMaster TX16S MK3', null, 'tx16smk3', true, [['tx16smk3', 'RadioMaster TX16S MK3']],
+    radio('tx16smk3', 'RadioMaster', 'RadioMaster TX16S MK3', 'tx16smk3', 'tx16smk3', true, [['tx16smk3', 'RadioMaster TX16S MK3']],
         ['SA:3POS', 'SB:3POS', 'SC:3POS', 'SD:3POS', 'SE:3POS', 'SF:2POS', 'SG:3POS', 'SH:2POS', ...FS6],
         ['P1:POT_CENTER', 'P2:POT_CENTER', 'SL1:SLIDER', 'SL2:SLIDER']),
     radio('zorro', 'RadioMaster', 'RadioMaster Zorro', null, '128x64', false, [['zorro', 'RadioMaster Zorro']],
@@ -161,8 +163,29 @@ export const RADIOS = deepFreeze([
 // Row preselected when nothing valid is stored (the X10/TX16S template, as before the list).
 export const DEFAULT_RADIO_ID = 'horus';
 
+// Rows of the pilot's own radios (customRadios.js registerCustomRadios()): { id, maker: '', label, template (= id),
+// family, color, variants (the board of its radio.yml, or none), switches: [], pots: [], custom: true }. They are no
+// part of RADIOS (the list of the dropdown that the field notes give) but are found by id like its rows.
+let customRows = Object.freeze([]);
+
+// Rows of RADIOS without a template of their own for which rowTemplates.js registerRowTemplates() made one: its id is
+// the row's id. The column template of RADIOS stays null for them (it names the hand-made templates only).
+let generatedIds = new Set();
+
+export function setGeneratedTemplateIds(ids) {
+    generatedIds = new Set(ids || []);
+}
+
+export function setCustomRadioRows(rows) {
+    customRows = deepFreeze((rows || []).map((row) => ({ ...row, variants: row.variants.map((v) => ({ ...v })) })));
+}
+
+export function customRadioRows() {
+    return customRows;
+}
+
 export function radioById(id) {
-    return RADIOS.find((r) => r.id === id) || null;
+    return RADIOS.find((r) => r.id === id) || customRows.find((r) => r.id === id) || null;
 }
 
 // Row of a board as RADIO/radio.yml names it (case-insensitive, surrounding blanks ignored), or
@@ -174,8 +197,17 @@ export function radioForBoard(board) {
     return RADIOS.find((r) => r.variants.some((v) => v.board === wanted)) || null;
 }
 
-// TEMPLATES key of a row, or null for an unknown row or a row without a template yet.
+// TEMPLATES key of a row: its own template, else the one made for it (rowTemplates.js); null for an unknown row or a
+// row without either.
 export function radioTemplateId(id) {
     const found = radioById(id);
-    return found ? found.template : null;
+    if (!found) return null;
+    return found.template || (generatedIds.has(found.id) ? found.id : null);
+}
+
+// Board the wizard makes the model file for when this row is chosen: its first variant. The variants of one row
+// read the same file (edgetxModel.js modelBoard(); x10 and x10express both the x10 schema). null without a template.
+export function radioModelBoard(id) {
+    const found = radioById(id);
+    return found && radioTemplateId(id) && found.variants.length ? found.variants[0].board : null;
 }

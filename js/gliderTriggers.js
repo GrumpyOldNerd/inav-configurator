@@ -80,6 +80,24 @@ export function rolesFromBuild(build) {
     return Object.keys(out).length > 0 ? out : null;
 }
 
+// INPUT_FEATURE_FLAPS (inav maintenance-10.x src/main/flight/servos.h:41): the input of a servo mixer rule that moves a
+// flap or a flaperon; the FC feeds it flaperon_throw_offset while the FLAPERON mode is on (servos.c:692).
+export const SERVO_INPUT_FLAPS = 14;
+
+// Whether the aircraft has flaps: a used servo rule of either mixer profile reads the flap input. rules: [{ used, input }]
+// (the shape of radioWizardPreset.js servoRuleRcChannels()), null = not read.
+export function hasFlapRules(rules) {
+    return Array.isArray(rules) && rules.some((r) => Boolean(r) && r.used && Number(r.input) === SERVO_INPUT_FLAPS);
+}
+
+// What the Modes tab shows for camber (10.12.2026): 'boxes' with the Servo Wizard's roles (readTriggers() as before),
+// 'hint' for an aircraft with flaps but no roles (camber and butterfly come with the Servo Wizard), 'none' otherwise,
+// also while the servo rules are not read.
+export function camberDisplay(roles, rules) {
+    if (roles) return 'boxes';
+    return hasFlapRules(rules) ? 'hint' : 'none';
+}
+
 // [type, value] of the operands the operation uses
 function usedOperands(c) {
     const uses = LOGIC_OPERATORS[c.operation] ? LOGIC_OPERATORS[c.operation].hasOperand : [true, true];

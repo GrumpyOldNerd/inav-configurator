@@ -14,7 +14,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     BOX, ACRO, MODES, TEMPLATES, PROFILES, STAGES,
-    positionMicros, positionRanges, isRangeActive, rangeToSteps,
+    positionMicros, edgetxMultiposValues, positionRanges, isRangeActive, rangeToSteps,
     buildModeRanges, channelMap, toFcModeRanges, validateStage, validateProfile, validateRanges,
 } from '../js/radioSetup/index.js';
 
@@ -48,7 +48,7 @@ describe('templates', () => {
             }
         }
         assert.equal(TEMPLATES.gx12.inventory.find((e) => e.name === 'GR1').verified, undefined);
-        assert.equal(TEMPLATES.horus.inventory.find((e) => e.name === '6POS').verified, false);
+        assert.equal(TEMPLATES.horus.inventory.find((e) => e.name === '6POS').verified, undefined);
     });
 });
 
@@ -59,7 +59,14 @@ describe('position microseconds and ranges', () => {
         assert.deepEqual(positionMicros(sw('2pos', 2)), [988, 2012]);
         assert.deepEqual(positionMicros(sw('momentary', 2)), [988, 2012]);
         assert.deepEqual(positionMicros(sw('3pos', 3)), [988, 1500, 2012]);
-        assert.deepEqual(positionMicros(sw('6pos', 6)), [988, 1193, 1398, 1602, 1807, 2012]);
+        assert.throws(() => positionMicros(sw('6pos', 6)), /No EdgeTX output values/);
+        // Knob with six steps (hal/adc_driver.cpp:387-403, 263-273): i * 65568 / 5 = 0, 13113, 26227, 39340, 52454, the
+        // last one 65536; / 32 = 0, 409, 819, 1229, 1639, 2048; - 1024.
+        const six = TEMPLATES.horus.inventory.find((e) => e.name === '6POS');
+        assert.deepEqual(six.edgetxValues, [-1024, -615, -205, 205, 615, 1024]);
+        assert.deepEqual(positionMicros(six), [988, 1193, 1398, 1603, 1808, 2012]);
+        // Three steps: 32784 / 32 = 1024.5; four: 21856 / 32 = 683, 43712 / 32 = 1366.
+        assert.deepEqual([2, 3, 4].map(edgetxMultiposValues), [[-1024, 1024], [-1024, 0, 1024], [-1024, -341, 342, 1024]]);
         // GX12 front buttons, group GR1 always on: EdgeTX integer math (mixer.cpp:460-481),
         // stepsize 2048/5 = 409 -> -1024 -615 -206 203 612 1021 -> us = 1500 + v/2, rounded.
         assert.deepEqual(TEMPLATES.gx12.inventory.find((e) => e.name === 'GR1').edgetxValues, [-1024, -615, -206, 203, 612, 1021]);
@@ -71,8 +78,8 @@ describe('position microseconds and ranges', () => {
     test('ranges per position', () => {
         assert.deepEqual(positionRanges(sw('2pos', 2)), [{ start: 900, end: 1500 }, { start: 1500, end: 2100 }]);
         assert.deepEqual(positionRanges(sw('3pos', 3)), [{ start: 900, end: 1250 }, { start: 1250, end: 1750 }, { start: 1750, end: 2100 }]);
-        assert.deepEqual(positionRanges(sw('6pos', 6)).map((x) => [x.start, x.end]),
-            [[900, 1100], [1100, 1300], [1300, 1500], [1500, 1700], [1700, 1900], [1900, 2100]]);
+        assert.deepEqual(positionRanges(TEMPLATES.horus.inventory.find((e) => e.name === '6POS')).map((x) => [x.start, x.end]),
+            [[900, 1100], [1100, 1325], [1325, 1500], [1500, 1675], [1675, 1900], [1900, 2100]]);
         assert.deepEqual(rangeToSteps({ start: 1250, end: 2100 }), { startStep: 14, endStep: 48 });
     });
 
@@ -98,13 +105,16 @@ describe('channel map', () => {
     });
 
     test('gx12: core fixed, stage switches after it', () => {
-        assert.deepEqual(channelMap(TEMPLATES.gx12, PROFILES.gx12), { SF: 5, SB: 6, SE: 7, SC: 8, SG: 9, SH: 10, GR1: 11 });
+        // Since 10.12.2026 the core ARM on the push buttons SA + SG, both on CH5 (the arm lock's channel); SF free, no
+        // mode in any stage: no channel. MISSION CHANGE of stage mission on SD.
+        assert.deepEqual(channelMap(TEMPLATES.gx12, PROFILES.gx12), { SA: 5, SG: 5, SB: 6, SE: 7, SC: 8, SD: 9, SH: 10, GR1: 11 });
     });
 });
 
 describe('mode ranges per stage', () => {
     const coreHorus = [r(0, 0, 1500, 2100), r(1, 1, 900, 1250), r(12, 1, 1750, 2100), r(10, 2, 1750, 2100)];
-    const coreGx12 = [r(0, 0, 1750, 2100), r(1, 1, 900, 1250), r(12, 1, 1750, 2100), r(10, 2, 1750, 2100)];
+    // GX12 ARM on the pair SA + SG (10.12.2026): CH5 two levels, edges 900 / 1500 / 2100, ARM the upper one, once
+    const coreGx12 = [r(0, 0, 1500, 2100), r(1, 1, 900, 1250), r(12, 1, 1750, 2100), r(10, 2, 1750, 2100)];
 
     test('horus none / proving / mission', () => {
         assert.deepEqual(sorted(fc('horus', 'none')), sorted(coreHorus));
@@ -135,8 +145,9 @@ describe('mode ranges per stage', () => {
     });
 
     test('ARM covers only its one position', () => {
-        // horus SF 2-pos: Up 988 (disarmed), Down 2012 (armed). gx12 SF 3-pos: only Down 2012.
-        const cases = { horus: { armed: [2012], disarmed: [988] }, gx12: { armed: [2012], disarmed: [988, 1500] } };
+        // horus SF 2-pos: Up 988 (disarmed), Down 2012 (armed). gx12 the pair's lock on CH5: MAX -100 % 988 (disarmed),
+        // +100 % 2012 (armed); it sends no 1500
+        const cases = { horus: { armed: [2012], disarmed: [988] }, gx12: { armed: [2012], disarmed: [988] } };
         for (const [tpl, us] of Object.entries(cases)) {
             for (const stage of STAGES) {
                 const arm = fc(tpl, stage).filter((x) => x.id === BOX.ARM);

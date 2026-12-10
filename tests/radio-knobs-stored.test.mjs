@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BOX, MODES, TEMPLATES, templateKnobs } from '../js/radioSetup/index.js';
 import { assignmentModel, presetModel, checkStoredRanges, normalizeLinkChannels, RADIO_WIZARD_LINK_STORE_KEY } from '../js/radioWizardKnobs.js';
+import { runFcApply } from '../js/radioWizardApply.js';
 import { planApply } from '../js/radioWizardPanel.js';
 import { logicConditionRcChannels, triggerRcChannels, readTriggers, runTriggerSave, withTimeout } from '../js/gliderTriggers.js';
 import { readPerFc, writePerFc } from '../js/fcIdentity.js';
@@ -57,20 +58,27 @@ describe('nothing above the channels the radio link transmits', () => {
         const pocket = own({ transmitter: 'pocket', stage: 'mission', linkChannels: 12 }).view;
         assert.deepEqual(pocket.ranges.filter((r) => r.channel > 8).map((r) => [r.sw, r.channel]), [['SE', 9]]);
         locks(own, { transmitter: 'pocket', stage: 'mission' }, 8, [link('center', 'SE (CH9)', 8)], 12);
-        locks(preset, { knobs: { S1: STEPS } }, 8, [link('center', 'S1 (CH9)', 8)], 12);
-        locks(preset, { reservedChannels: [8] }, 8, [link('center', 'TUNE (CH9)', 8)], 12);
+        // Maiden & Tuning: TUNE CH7, OSD (knob S1) CH8, Adj P CH9, Adj V CH10; the pilot's S2 then CH11
+        locks(preset, { knobs: { S2: STEPS } }, 8, [link('center', 'AdjP (CH9), AdjV (CH10), S2 (CH11)', 8)], 12);
+        locks(preset, { reservedChannels: [8] }, 8, [link('center', 'OSD (CH9), AdjP (CH10), AdjV (CH11)', 8)], 12);
         locks(own, { knobs: { LS: { channel: 12 } }, servoChannels: [12] }, 8, [link('center', 'LS (CH12)', 8)], 12);
         assert.equal(own({ knobs: { LS: { channel: 8 } }, servoChannels: [8], linkChannels: 8 }).edgetx.ok, true);
     });
 
     test('12 channels: CH13 at 1500 us, CH14 ARM, CH15 link quality, CH16 signal strength', () => {
-        const overrides = { SA: { 1: BEEPER }, SD: { 1: BEEPER } };
-        locks(own, { transmitter: 'gx12', stage: 'mission', overrides }, 12, [link('center', 'GR1 (CH13)', 12)], 16);
-        // Stage none: GR1 is on CH13 of the radio, but no mode listens there.
+        // GX12 since 10.12.2026: ARM on SA + SG (CH5), SF free, MISSION CHANGE of stage mission on SD
+        const overrides = { SD: { 1: BEEPER }, SF: { 1: BEEPER } };
+        // mission, CH8 for a servo: SC 9, SD 10, SF 11, SH 12, GR1 13
+        locks(own, { transmitter: 'gx12', stage: 'mission', overrides: { SF: { 1: BEEPER } }, servoChannels: [8] }, 12, [link('center', 'GR1 (CH13)', 12)], 16);
+        // Stage none: since 9.12. only the switches with a mode take a channel behind the core (SD 8, SF 9), GR1 none
         const { view, edgetx } = own({ transmitter: 'gx12', overrides });
-        assert.equal(view.rows.find((r) => r.sw === 'GR1').channel, 13);
+        assert.deepEqual(view.rows.filter((r) => r.channel > 7).map((r) => [r.sw, r.channel]), [['SD', 8], ['SF', 9]]);
+        assert.equal(view.rows.find((r) => r.sw === 'GR1').channel, null);
         assert.deepEqual([view.hasErrors, edgetx.ok], [false, true]);
-        locks(preset, { reservedChannels: [8, 9, 10, 11, 12] }, 12, [link('center', 'TUNE (CH13)', 12)], 16);
+        // Adj P / Adj V on a channel that follows ARM or the link would step a PID value all the time
+        // (TUNE on CH7 since RTH sits on the mode channel, 10.12.2026)
+        locks(preset, { reservedChannels: [8, 9, 10, 11, 12] }, 12, [link('center', 'OSD (CH13)', 12), link('arm', 'AdjP (CH14)', 12),
+            link('quality', 'AdjV (CH15)', 12)], 16);
         locks(own, { knobs: { S1: STEPS }, servoChannels: [8, 9, 10, 11, 12, 13] }, 12, [link('arm', 'S1 (CH14)', 12)], 16);
         locks(preset, { knobs: { LS: { channel: 14 } }, servoChannels: [14] }, 12, [link('arm', 'LS (CH14)', 12)], 16);
         locks(own, { knobs: { LS: { channel: 16 }, RS: { channel: 15 }, S1: { channel: 13 }, S2: { channel: 9 } }, servoChannels: [9, 13, 15, 16] }, 8, [
@@ -128,7 +136,7 @@ describe('nothing above the channels the radio link transmits', () => {
 });
 
 describe('modes stored on the FC before the model goes to the radio', () => {
-    // FC as "Apply to Modes" and Save left it for the mission stage without knobs: SB on CH8.
+    // FC as "Apply Settings to Flight Controller" left it for the mission stage without knobs: SB on CH8.
     const before = own({ stage: 'mission' });
     const stored = plan(before.view).ranges.concat(range(0, 5, 900, 900), range(0, 5, 900, 900));
     const check = (model, storedRanges, options = {}) => {
@@ -203,44 +211,27 @@ describe('modes stored on the FC before the model goes to the radio', () => {
         const small = check(before, stored.concat(Array.from({ length: 30 }, () => range(250, 9, 900, 1300))));
         assert.deepEqual([small.p.findings.map((f) => f.code), small.edgetx.ok], [['TOO_MANY_RANGES'], false]);
     });
-
-    test('tab: the file is saved only after the dialog when the FC has other modes', async () => {
-        const run = async ({ outdated, answer, later }) => {
-            const log = [];
-            const models = [{ outdated, edgetx: { ok: true, yaml: 'a', fileName: 'f' } }, later || { outdated, edgetx: { ok: true, yaml: 'a', fileName: 'f' } }];
-            const save = tabFunction('saveRadioWizardEdgetxModel', {
-                radioWizardCompute: () => models.shift(), radioWizardPlainMessage: (key) => key,
-                radioWizardConfirm: async (o) => { log.push(o.warning); return answer; },
-                dialog: { showSaveDialog: async () => { log.push('save'); return { canceled: true }; } },
-            });
-            await save();
-            return log;
-        };
-        const warning = 'auxiliaryRadioWizardStoredOutdated';
-        assert.deepEqual(await run({ outdated: false }), ['save']);
-        assert.deepEqual(await run({ outdated: true, answer: false }), [warning]);
-        assert.deepEqual(await run({ outdated: true, answer: true }), [warning, 'save']);
-        assert.deepEqual(await run({ outdated: true, answer: true, later: { edgetx: { ok: false, yaml: 'a' } } }), [warning]);
-        assert.deepEqual(await run({ outdated: true, answer: true, later: { edgetx: { ok: true, yaml: 'b' } } }), [warning]);
-    });
 });
 
-describe('tab: what "Apply to Modes" and Save say about the FC', () => {
+describe('tab: what the wizard and Save say about the FC', () => {
     test('Apply: the model has to go to the radio too whenever the stored modes change or are not known', async () => {
         // FC and radio have the knob on CH8; then it is freed and only Apply and Save follow.
-        const bare = own({ stage: 'mission', servoChannels: [8] });
+        // Without the servo rule on CH8 the switches start there again (SB 8), with it SB is on CH9
+        const bare = own({ stage: 'mission' });
         const knob = own({ stage: 'mission', servoChannels: [8], knobs: { S1: { channel: 8 } } });
         const notes = async (model, storedRanges) => {
             let shown = null;
             const p = plan(model.view, { currentModeRanges: storedRanges || [] });
             const compute = () => ({ view: model.view, plan: p, ...checkStoredRanges({ edgetx: model.edgetx, plan: p, storedRanges, knownIds: known, knobs: model.view.knobs }) });
-            tabFunction('applyRadioWizardToModes', {
-                radioWizardCompute: compute, $: () => ({ find: () => [] }), radioWizardPlainMessage: (key) => key,
-                radioWizardConfirm: async (o) => { shown = o.notes; return false; },
-            })();
+            tabFunction('applyRadioWizardToFc', {
+                radioWizardCompute: compute, radioWizardTab: { knownIds: known }, FC: { CONFIG: { armingFlags: 0 }, MODE_RANGES: storedRanges || [] }, CONFIGURATOR: { connectionValid: true },
+                radioWizardVideo: null, radioWizardVideoWriter: { isBusy: () => false }, glider: { busy: false }, isArmed: () => false, runFcApply, modeRangesChanged: () => false,
+                radioWizardSliderRanges: () => [], gliderChanged: () => false, radioWizardFindingTexts: () => [], radioWizardPlainMessage: (key) => key,
+                radioWizardAsk: async (o) => { shown = o.notes; return null; }, MSPCodes: {}, MSP: { blockedWriteSource: () => false },
+            }, ['radioWizardWriteBlocked', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation', 'finishRadioWizardFcApply'])();
             return shown;
         };
-        const note = ['auxiliaryRadioWizardApplyRadio'];
+        const note = ['auxiliaryRadioWizardApplyRadioToo'];
         assert.deepEqual(await notes(bare, knob.view.fcRanges), note);
         assert.deepEqual(await notes(knob, bare.view.fcRanges), note);
         assert.deepEqual(await notes(bare, null), note);
@@ -274,7 +265,9 @@ describe('tab: what "Apply to Modes" and Save say about the FC', () => {
             promise: (code) => new Promise((resolve) => { MSP.send_message(code, false, false, resolve); }),
         };
         const send = /self\.sendModeRanges = (function [\s\S]*?\n {4}});/.exec(helper)[1];
-        const handler = /\$\('a\.save'\)\.on\('click', (function \(\) \{[\s\S]*?\n {8}\})\);/.exec(tab)[1];
+        // The button and the wizard share it
+        const handler = /\n {8}(function saveModes\(done\) \{[\s\S]*?\n {8}\})\n/.exec(tab)[1];
+        assert.match(tab, /\$\('a\.save'\)\.on\('click', function \(\) \{\n {12}saveModes\(\);\n {8}\}\);/);
         const $ = () => ({ each: () => {} });
         const t = tabFunctions(
             ['setRadioWizardStoredRanges', 'loadRadioWizardStoredRanges', 'mspAccepted', 'beginModesSave', 'finishModesSave', 'cancelModesSave', 'runGliderSave', 'finishGliderSave'],
@@ -289,7 +282,7 @@ describe('tab: what "Apply to Modes" and Save say about the FC', () => {
                 gliderText: (key) => key, gliderNotice: () => { h.dialogs++; }, renderGliderTriggers: () => {}, loadGliderTriggers: () => {},
             },
             'let radioWizardStoredRanges = null; let radioWizardPendingSave = null;',
-            `{ click: ${handler}, open: loadRadioWizardStoredRanges, stored: () => radioWizardStoredRanges }`,
+            `{ click: () => (${handler})(), wizard: ${handler}, open: loadRadioWizardStoredRanges, stored: () => radioWizardStoredRanges }`,
         );
         t.open();
         assert.equal(t.stored(), OLD);
@@ -412,6 +405,40 @@ describe('tab: what "Apply to Modes" and Save say about the FC', () => {
         }
     });
 
+    test('"Apply Settings to Flight Controller" takes the same save and hears how it ended', async () => {
+        const run = async (options, refuse = []) => {
+            const h = saving(options);
+            const ends = [];
+            h.refuse = refuse;
+            h.wizard((end) => ends.push(end));
+            await tick();
+            assert.equal(ends.length, 1);
+            return { ...h, end: ends[0], known: h.stored() };
+        };
+        for (const glider of [false, 'none']) {
+            const told = glider ? { status: 'notStored', told: true } : { status: 'notStored', reason: 'refused' };
+            const saved = await run({ glider });
+            assert.deepEqual([saved.end, saved.sent, saved.known], [{ status: 'saved' }, ['range', 'range', 'eeprom'], EMPTY]);
+            const eeprom = await run({ glider }, ['eeprom']);
+            assert.deepEqual([eeprom.end, eeprom.sent, eeprom.known], [told, ['range', 'range', 'eeprom'], null]);
+            // A refused range: half of the ranges is never stored
+            for (const code of ['range', 'first']) {
+                const half = await run({ glider }, [code]);
+                assert.deepEqual([half.end, half.sent.includes('eeprom'), half.known], [told, false, null]);
+            }
+        }
+        const armed = await run({ glider: 'armed' });
+        assert.deepEqual([armed.end, armed.sent, armed.known, armed.FC.MODE_RANGES], [{ status: 'nothingSent', told: true }, [], OLD, OLD]);
+        // Other ranges were read while these went out: nobody knows what is stored
+        const h = saving();
+        let end = null;
+        h.hold = true;
+        h.wizard((e) => { end = e; });
+        h.FC.MODE_RANGES = OLD.slice();
+        while (h.waiting.length) h.release();
+        assert.deepEqual(end, { status: 'unconfirmed', reason: 'changed' });
+    });
+
     test('an error reply of the FC reaches the callback', () => {
         const helper = readFileSync(new URL('../js/msp/MSPHelper.js', import.meta.url), 'utf8');
         const source = /var completeRequest = (function [\s\S]*?\n {4}});/.exec(helper)[1];
@@ -467,9 +494,10 @@ describe('channels of logic conditions have their source already', () => {
         const pocket = own({ transmitter: 'pocket', stage: 'mission', knobs: { S1: STEPS }, conditionChannels: [6, 8, 10, 11] }).view;
         assert.deepEqual(pocket.rows.filter((r) => r.channel).map((r) => [r.sw, r.channel]), [['SA', 5], ['SB', 6], ['SC', 7], ['SD', 9], ['SE', 12]]);
         assert.equal(pocket.knobs[0].channel, 13);
-        const p = preset({ knobs: { S1: STEPS }, conditionChannels: [6, 8, 10] });
-        assert.deepEqual([p.edgetx.ok, p.edgetx.channels.map((c) => c.channel), p.view.knobs[0].channel], [true, [5, 6, 7, 9], 11]);
-        assert.deepEqual(preset({ conditionChannels: [6, 8, 10] }).edgetx.channels.map((c) => c.channel), [5, 6, 7, 8]);   // no knob: as before
+        // Flight & Navigation: FUNC on CH7, the OSD knob S1 skips CH8, the pilot's S2 skips CH10 and takes CH11
+        const p = preset({ preset: 'flightNav', knobs: { S2: STEPS }, conditionChannels: [6, 8, 10] });
+        assert.deepEqual([p.edgetx.ok, p.edgetx.channels.map((c) => c.channel), p.view.knobs.find((k) => k.sw === 'S2').channel], [true, [5, 6, 7, 9], 11]);
+        assert.deepEqual(preset({ preset: 'flightNav', conditionChannels: [6, 8, 10] }).edgetx.channels.map((c) => c.channel), [5, 6, 7, 8]);   // no knob: as before
     });
 
     test('proportional knob: a foreign condition only warns, Camber, Butterfly and overrides lock', () => {
@@ -513,18 +541,20 @@ describe('channels of logic conditions have their source already', () => {
     test('tab: opening it on another FC forgets the channels of the one before, with and without roles', () => {
         const open = (enabled, entry, busy = false) => {
             let loads = 0;
-            const glider = { channel: { camber: 5, butterfly: 6 }, conditions: [1], loading: true, busy };
+            let flaps = 0;
+            const glider = { channel: { camber: 5, butterfly: 6 }, conditions: [1], loading: true, busy, rules: [] };
             tabFunction('initGliderTriggers', {
                 glider, rolesFromBuild: () => entry, readPerFc: () => null, store: null, SERVO_WIZARD_BUILDS_KEY: '', FC: null,
-                radioWizardState: { enabled }, loadGliderTriggers: () => { loads++; },
+                radioWizardState: { enabled }, loadGliderTriggers: () => { loads++; }, loadGliderFlaps: () => { flaps++; },
             })(12);
-            assert.deepEqual([glider.channel, glider.conditions], [{ camber: -1, butterfly: -1 }, null]);
-            return [loads, glider.loading];
+            assert.deepEqual([glider.channel, glider.conditions, glider.rules], [{ camber: -1, butterfly: -1 }, null, null]);
+            return [loads, glider.loading, flaps];
         };
-        assert.deepEqual(open(false, null), [0, false]);
-        assert.deepEqual(open(true, null), [1, false]);      // the wizard needs the conditions without boxes too
-        assert.deepEqual(open(false, roles), [1, false]);
-        assert.deepEqual(open(true, roles, true), [0, true]);
+        // without roles the servo rules are read for the flaps hint (10.12.2026)
+        assert.deepEqual(open(false, null), [0, false, 1]);
+        assert.deepEqual(open(true, null), [1, false, 1]);      // the wizard needs the conditions without boxes too
+        assert.deepEqual(open(false, roles), [1, false, 0]);
+        assert.deepEqual(open(true, roles, true), [0, true, 0]);
     });
 });
 
@@ -532,7 +562,7 @@ test('every new text has its message', () => {
     const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
     [
         'Link', 'Link_8', 'Link_12', 'Link_16', 'Link_center', 'Link_arm', 'Link_quality', 'Link_rssi', 'StoredUnknown', 'StoredMode',
-        'StoredModeKept', 'StoredOutdated', 'SaveAnyway', 'SaveRefused', 'ApplyRadio',
+        'StoredModeKept', 'StoredOutdated', 'SaveRefused', 'ApplyRadio',
     ]
         .forEach((key) => assert.ok(messages[`auxiliaryRadioWizard${key}`]?.message, key));
 });

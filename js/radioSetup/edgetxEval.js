@@ -36,7 +36,7 @@
 //   - Global variables: see gvar().
 
 import { divRoundClosest, calc100toRESX } from './elrs.js';
-import { edgetxFunctionGroupValues } from './ranges.js';
+import { edgetxFunctionGroupValues, edgetxMultiposValues } from './ranges.js';
 import { isMap, text, int, indexed, listed } from './edgetxRead.js';
 
 const RESX = 1024;
@@ -69,10 +69,24 @@ const BOARDS = Object.freeze({
         color: false, knobs: ['P1', 'P2', 'SL1', 'SL2'], legacy: Object.freeze({ POT1: 'P1', POT2: 'P2', SLIDER1: 'SL1', SLIDER2: 'SL2' }),
     }),
     pocket: Object.freeze({ color: false, knobs: ['P1'], legacy: Object.freeze({ POT1: 'P1' }) }),
+    // EdgeTX v2.12.6 (field notes radio-setup/SENDER_FAKTEN_BETA.md): pot_config.py :4-8, 147-150, 174-185, 207-214;
+    // legacy_names.py :93-150 (tx16smk3), :160- (t15, t15pro, tx15), :238- (t15h7), :654- (boxer)
+    tx16smk3: Object.freeze({
+        color: true, knobs: ['P1', 'P2', 'SL1', 'SL2', 'EXT1', 'EXT2'], legacy: Object.freeze({ S1: 'P1', S2: 'P2', LS: 'SL1', RS: 'SL2' }),
+    }),
+    ...Object.fromEntries(['tx15', 't15', 't15pro'].map((board) => [board, Object.freeze({
+        color: true, knobs: ['P1', 'P2'], legacy: Object.freeze({ S1: 'P1', S2: 'P2' }),
+    })])),
+    t15h7: Object.freeze({ color: true, knobs: ['P1', 'P2'], legacy: Object.freeze({ S1: 'P1', S2: 'P2', LS: 'SL1', RS: 'SL2' }) }),
+    boxer: Object.freeze({ color: false, knobs: ['P1', 'P2', 'P3'], legacy: Object.freeze({ POT1: 'P1', POT2: 'P2', '6POS': 'P3' }) }),
 });
 
 // Custom function switches (edgetxModel.js EDGETX_BOARDS): state on/off, read as switch positions 0 and 2.
-const CUSTOM_SWITCHES = Object.freeze({ gx12: Object.freeze(['SA', 'SD', 'SW1', 'SW2', 'SW3', 'SW4', 'SW5', 'SW6']) });
+const FUNCTION_BUTTONS = Object.freeze(['SW1', 'SW2', 'SW3', 'SW4', 'SW5', 'SW6']);
+const CUSTOM_SWITCHES = Object.freeze({
+    gx12: Object.freeze(['SA', 'SD', ...FUNCTION_BUTTONS]),
+    ...Object.fromEntries(['tx16smk3', 'tx15', 't15', 't15pro', 't15h7'].map((board) => [board, FUNCTION_BUTTONS])),
+});
 
 const STICKS = Object.freeze(['Rud', 'Ele', 'Thr', 'Ail']);
 
@@ -95,18 +109,6 @@ export class Unevaluable extends Error {
 const no = (reason, detail) => { throw new Unevaluable(reason, detail); };
 const cdiv = (n, d) => Math.trunc(n / d);
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-
-// expo(), expou() mixer.cpp:128-185, k -100..100
-function expoCurve(x, k) {
-    const up = (v, percent) => {
-        const part = divRoundClosest(percent * 256, 100);
-        const cubic = Math.floor((Math.floor((v * v * part) / 256) * v) / 4096);
-        return Math.floor((cubic + (256 - part) * v + 128) / 256);
-    };
-    const v = Math.min(Math.abs(x), RESX);
-    const y = k < 0 ? RESX - up(RESX - v, -k) : up(v, k);
-    return k === 0 ? x : Math.sign(x) * y;
-}
 
 // Weight, offset where only a plain number is taken, no source (global variable or any other)
 function plainNumber(node, key) {
@@ -170,8 +172,7 @@ const SWITCH_POSITIONS = Object.freeze({ '3POS': THREE, '2POS': TWO, TOGGLE: BUT
 //   its positions, or the value of a knob }. output: -1024..1024 and beyond with wider limits; throws Unevaluable
 //   for a single state.
 // control(id) -> { id, type, positions } (type 'knob': no positions, KNOB_MIN..KNOB_MAX).
-// stick(n) -> { stick: 'Ail', reversed, travel } of a stick channel, travel() -> { controls, output(state) } as
-//   channel(), with state.stick = value of that stick; throws as well.  feeds(n): there is a mix line for channel n.
+// feeds(n): there is a mix line for channel n.
 export function createEvaluator({ model, radio, board, start = 0 }) {
     const boardId = String(board || '').toLowerCase();
     const types = switchTypes(radio);
@@ -191,11 +192,13 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
     mixes.forEach((line) => field(line, 'destCh', 0, 31));       // MixData, ExpoData x10:490-539
     expos.forEach((line) => { field(line, 'chn', 0, 31); field(line, 'mode', 0, 3); });
 
-    const potConfig = (name) => {
-        const config = radio.get('potsConfig');
+    // Entry of a knob in a block of radio.yml
+    const ofKnob = (block, name) => {
+        const config = radio.get(block);
         const key = isMap(config) ? [...config.keys()].find((k) => k === name || (Object.hasOwn(legacy, k) && legacy[k] === name)) : undefined;
         return key === undefined ? undefined : config.get(key);
     };
+    const potConfig = (name) => ofKnob('potsConfig', name);
     // On a board not looked up only the knobs its own radio.yml lists
     const hasKnob = (name) => (boardInfo ? boardInfo.knobs.includes(name) : isMap(potConfig(name)));
 
@@ -214,7 +217,6 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
     const controls = new Map();
     const nodes = new Map();
     let used = null;       // controls of the channel being built
-    let followed = null;   // the one stick that counts as known, while the travel of its channel is built
     let run = 0;           // number of the evaluation; every node is computed once per run
     let env = null;
 
@@ -240,12 +242,6 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         if (mask === null || !/^[01]+$/.test(mask)) no('UNKNOWN', 'flightModes');
         const on = usedModes.filter((i) => mask[i] !== '1');      // first character = flight mode 0, r_flightModes :1728-1739
         return on.length === usedModes.length || (on.length > 0 && on);
-    }
-
-    // The same where it must not depend on the flight mode
-    function everyFlightMode(line) {
-        const on = modesOf(line);
-        return typeof on === 'boolean' ? on : no('FLIGHT_MODE');
     }
 
     // ---- controls ----------------------------------------------------------------------------------
@@ -297,11 +293,22 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         return addControl(name, entry.type, positions);
     }
 
+    // Knob with detents: every step has its value (ranges.js edgetxMultiposValues). How many there are is in its
+    // calibration, which shares its bytes with that of a knob: the lowest byte of "mid" is the number of steps - 1
+    // (StepsCalibData datastructs_private.h:953-956, yaml_datastructs_x10.cpp:272-278). Not calibrated
+    // (edgetx.h:122-123) it gives its raw reading; an entry of zeros is not written (yaml_tree_walker.cpp:378-399).
+    function multiposControl(name) {
+        const count = ((int(ofKnob('calib', name), 'mid') || 0) & 0xff) + 1;
+        if (count < 2 || count > 6) no('SWITCH_TYPE', name);
+        return addControl(name, 'multipos', edgetxMultiposValues(count).map((value, pos) => ({ pos, value, label: String(pos + 1) })));
+    }
+
     // Knobs give their calibrated travel whatever type radio.yml names, also none (mixer.cpp:378-385,
-    // hal/adc_driver.cpp:431-437), except as 6-position switch, stick axis or switch.
+    // hal/adc_driver.cpp:431-437), except as knob with detents, stick axis or switch.
     function knobControl(name) {
         if (!hasKnob(name)) no('SOURCE', name);
         const type = text(potConfig(name), 'type', 'none');
+        if (type === 'multipos_switch') return multiposControl(name);
         if (!['none', 'without_detent', 'with_detent', 'slider'].includes(type)) no('SOURCE', name);
         // The 6-position switch of the x10 family only travels like a knob where radio.yml says it is one
         if (type === 'none' && legacy['6POS'] === name) no('SOURCE', name);
@@ -417,9 +424,12 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             const max = GVAR_MAX - field(data, 'max', 0, 2 * GVAR_MAX);
             const inside = (value) => (value === null || value < min || value > max ? no('GVAR_LIMITS', name) : value);
 
-            const writers = activeFunctions.filter((fn) => fn.func === 'ADJUST_GVAR' && !['OFF', '!ON'].includes(fn.swtch)
+            const adjusting = activeFunctions.filter((fn) => fn.func === 'ADJUST_GVAR' && !['OFF', '!ON'].includes(fn.swtch)
                 && !(fn.def.length > 3 && fn.def[fn.def.length - 1] === '0') && (!/^[0-8]$/.test(fn.def[0]) || Number(fn.def[0]) === index)
-                && functionsOn(fn.own)).map((fn) => {
+                && functionsOn(fn.own));
+            // The wizard's parameter choice of the in-flight tuning: taken as "none chosen" (see tuningChoice)
+            if (min <= 0 && max >= 0 && tuningChoice(adjusting)) return { compute: () => 0, scale: flag(data, 'prec') ? 1 : 10 };
+            const writers = adjusting.map((fn) => {
                 if (fn.index >= MAX_FUNCTIONS || !/^[0-8]$/.test(fn.def[0])) no('UNKNOWN', 'ADJUST_GVAR');
                 if (fn.def[1] !== 'Cst') no('GVAR_CHANGED', name);
                 if (!/^-?\d{1,4}$/.test(fn.def[2]) || fn.def.length > 4 || (fn.def.length === 4 && fn.def[3] !== '1')) no('UNKNOWN', 'ADJUST_GVAR');
@@ -456,6 +466,34 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             };
             return { compute, scale: flag(data, 'prec') ? 1 : 10 };
         });
+    }
+
+    // The parameter choice of the wizard's in-flight tuning (presets.js, IFWG stage 2), exactly these three functions of
+    // the model on the variable:
+    //   ADJUST_GVAR "<g>,IncDec,1,1" on L<a>,  L<a> AND <tuning>, TrimThrUp     (either order)
+    //   ADJUST_GVAR "<g>,IncDec,-1,1" on L<b>, L<b> AND <tuning>, TrimThrDown
+    //   ADJUST_GVAR "<g>,Cst,0,1" on "!<tuning>"                               <tuning> a logical switch
+    // none of the two ANDs with an AND switch, delay or duration. Outside tuning the variable is 0; inside, the trim
+    // buttons count it. Like the arm lock (armLockPosition) it is taken as the pilot is taken to use it: no parameter
+    // chosen, the value 0, the channels that follow it at their level of "none". Every other IncDec stays not computed.
+    function tuningChoice(list) {
+        if (list.length !== 3 || list.some((fn) => !fn.own || fn.def.length !== 4 || fn.def[3] !== '1')) return false;
+        const hold = list.filter((fn) => fn.def[1] === 'Cst' && fn.def[2] === '0' && /^!L\d{1,2}$/.test(fn.swtch));
+        if (hold.length !== 1) return false;
+        const tuning = hold[0].swtch.slice(1);
+        const andOf = (name) => {
+            const m = /^L(\d{1,2})$/.exec(name || '');
+            const ls = m ? logical.get(Number(m[1]) - 1) : undefined;
+            if (!isMap(ls) || text(ls, 'func', '') !== 'FUNC_AND' || text(ls, 'andsw', 'NONE') !== 'NONE' || int(ls, 'delay') !== 0
+                || int(ls, 'duration') !== 0 || !follows(ls, 'def', 'func')) return null;
+            const d = /^([^,]+),([^,]+)$/.exec(text(ls, 'def', '') || '');
+            return d ? [d[1], d[2]] : null;
+        };
+        const counts = (step, trim) => list.filter((fn) => fn.def[1] === 'IncDec' && fn.def[2] === step).filter((fn) => {
+            const p = andOf(fn.swtch);
+            return Boolean(p) && ((p[0] === tuning && p[1] === trim) || (p[1] === tuning && p[0] === trim));
+        }).length === 1;
+        return counts('1', 'TrimThrUp') && counts('-1', 'TrimThrDown');
     }
 
     // Weight, offset -> () => tenths of a percent, limited to +-max percent: a plain number or a global variable,
@@ -495,6 +533,13 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
                 if (pos === 1 && c.type !== '3POS') no('SWITCH_TYPE', name);
                 on = () => c.positions[env[c.id]].pos === pos;
             }
+        } else if ((m = /^6P(\d)([0-5])$/.exec(name))) {
+            // "6P13": second knob of the radio, fourth step, both counted from 0 (r_swtchSrc :1329-1338)
+            const knob = boardInfo && boardInfo.knobs[Number(m[1])];
+            const c = knob ? knobControl(knob) : no('SOURCE', name);
+            if (c.type !== 'multipos') no('SWITCH_TYPE', name);
+            const pos = Number(m[2]);
+            on = () => env[c.id] === pos;
         } else if ((m = /^L(\d{1,2})$/.exec(name))) {
             const n = logicalSwitch(Number(m[1]));
             on = () => valueOf(n);
@@ -512,36 +557,7 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         return inverted ? () => !on() : on;
     }
 
-    // Trim index as it stands in the file (getTrimValue edgetx.cpp:549-573, evalTrims mixer.cpp:558-570), for a
-    // stick or input value v (getStickTrimValue :690-720, "throttle idle only" acts on the lower end alone)
-    function trimValue(index, v) {
-        if (index < 0) return 0;
-        const entry = (fm) => {
-            const trims = isMap(fm) ? indexed(fm, 'trim') : new Map();
-            if (!trims) no('TRIM');
-            return { value: field(trims.get(index), 'value', -512, 512), mode: field(trims.get(index), 'mode', 0, 31) };
-        };
-        if (!onlyMode0 && [...flightModes].some(([i, fm]) => i > 0 && entry(fm).mode !== 0)) no('FLIGHT_MODE');
-        const { value, mode } = entry(flightModes.get(0));
-        const trim = mode === 31 || mode === 18 ? 0 : value * 2;        // none, 3-position (myeeprom.h:229-230)
-        if (!flag(model, 'thrTrim')) return trim;
-        if (int(model, 'thrTrimSw') !== 0) no('TRIM');
-        if (STICKS[index] !== 'Thr') return trim;
-        return cdiv(((flag(model, 'extendedTrims') ? 1024 : 256) + trim) * (RESX - v), 2 * RESX);
-    }
-
-    // Curve of a line: null = none. Expo is only computed for sticks.
-    function curveOf(line) {
-        const ref = line.get('curve');
-        if (followed && isMap(ref) && text(ref, 'type', '0') === '1') {         // CURVE_REF_EXPO, myeeprom.h:104-109
-            const k = clamp(plainNumber(ref, 'value'), -100, 100);
-            return (v) => expoCurve(v, k);
-        }
-        noCurve(line);
-        return (v) => v;
-    }
-
-    // Mix source -> { get: () => number, trimmed, trimOf: () => trim index, depth }. use: 'mix' (chans >> 8 instead of
+    // Mix source -> { get: () => number, trimmed, depth }. use: 'mix' (chans >> 8 instead of
     // chans / 256), 'input' or 'logic'.
     function source(raw, use) {
         if (!raw) no('UNKNOWN', 'source');
@@ -549,7 +565,6 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         const name = inverted ? raw.slice(1) : raw;
         let get = null;
         let trimmed = false;
-        let trimOf = () => -1;
         let depth = 0;
         let m;
         if (name === 'MAX') {
@@ -560,7 +575,6 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             const n = input(Number(m[1]));
             get = () => valueOf(n);
             trimmed = n.trimmed;
-            trimOf = n.trimOf;
         } else if ((m = /^ls\((\d{1,2})\)$/.exec(name))) {
             const n = logicalSwitch(Number(m[1]));
             get = () => (valueOf(n) ? RESX : -RESX);
@@ -571,10 +585,7 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             get = use === 'mix' ? () => Math.floor(valueOf(n) / 256) : () => cdiv(valueOf(n), 256);
             depth = n.depth;
         } else if (STICKS.includes(name)) {
-            if (name !== followed || use === 'logic') no('STICK', name);
-            get = () => env.stick;
-            trimmed = true;
-            trimOf = () => STICKS.indexOf(name);
+            no('STICK', name);
         } else if (/^T\d$/.test(name)) {
             no('TRIM', name);
         } else if ((m = /^gv\(([0-8])\)$/.exec(name))) {
@@ -593,7 +604,117 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         } else {
             no('SOURCE', name);
         }
-        return { get: inverted ? () => -get() : get, trimmed, trimOf, inverted, depth };
+        return { get: inverted ? () => -get() : get, trimmed, depth };
+    }
+
+    // Switch position "SF2" when logical switch <number> is the "armed" output of the wizard's arm lock
+    // (edgetxBasics.js), else null:
+    //   armed  AND latch, ARM;  latch STICKY go, !ARM;  go AND ARM, primed  or  AND ARM, (OR primed, rescue);
+    //   primed STICKY ready, !ok;  ready AND !ARM, ok;  ok VNEG <stick>, n  or  AND <that>, !L<n>;
+    //   rescue STICKY (AND !ARM, <window>), <any>   the re-arm window after a disarm in flight: it also needs the
+    //                                                switch seen off before ARM
+    // AND in either order, none of them with an AND switch, delay or duration (a duration would drop the latch,
+    // switches.cpp:636-643). Every other use of STICKY stays a memory that is not computed.
+    // The two operands of logical switch <name> ("L5") with this function, null for anything else or one with an AND
+    // switch, delay or duration
+    const lockParts = (name, func) => {
+        const m = /^L(\d{1,2})$/.exec(name || '');
+        const ls = m ? logical.get(Number(m[1]) - 1) : undefined;
+        if (!isMap(ls) || text(ls, 'func', '') !== func || text(ls, 'andsw', 'NONE') !== 'NONE' || int(ls, 'delay') !== 0
+            || int(ls, 'duration') !== 0 || !follows(ls, 'def', 'func')) return null;
+        const d = /^([^,]+),([^,]+)$/.exec(text(ls, 'def', '') || '');
+        return d ? [d[1], d[2]] : null;
+    };
+    const lockEither = (p, test) => Boolean(p) && (test(p[0], p[1]) || test(p[1], p[0]));
+    const lockStickDown = (name) => {
+        const p = lockParts(name, 'FUNC_VNEG');
+        return Boolean(p) && STICKS.includes(p[0]) && /^-\d{1,3}$/.test(p[1]);
+    };
+    const lockThrottleOk = (name) => lockStickDown(name) || lockEither(lockParts(name, 'FUNC_AND'), (a, b) => lockStickDown(a) && /^!L\d{1,2}$/.test(b));
+
+    function armLockPosition(number) {
+        const parts = lockParts;
+        const either = lockEither;
+        const throttleOk = lockThrottleOk;
+        let found = null;
+        either(parts(`L${number}`, 'FUNC_AND'), (latchName, on) => {
+            if (!/^S([A-Z]|W\d)[0-2]$/.test(on)) return false;
+            const latch = parts(latchName, 'FUNC_STICKY');
+            if (!latch || latch[1] !== `!${on}`) return false;
+            return either(parts(latch[0], 'FUNC_AND'), (arm, primeName) => {
+                // with the re-arm window: OR of primed and rescue, in either order
+                let primedName = primeName;
+                const both = parts(primeName, 'FUNC_OR');
+                if (both) {
+                    const rescueOk = (name) => {
+                        const rescue = parts(name, 'FUNC_STICKY');
+                        return Boolean(rescue) && either(parts(rescue[0], 'FUNC_AND'), (off) => off === `!${on}`);
+                    };
+                    primedName = rescueOk(both[1]) ? both[0] : rescueOk(both[0]) ? both[1] : null;
+                }
+                const primed = parts(primedName, 'FUNC_STICKY');
+                if (arm !== on || !primed || !primed[1].startsWith('!')) return false;
+                const ok = primed[1].slice(1);
+                if (!either(parts(primed[0], 'FUNC_AND'), (off, cond) => off === `!${on}` && cond === ok) || !throttleOk(ok)) return false;
+                found = on;
+                return true;
+            });
+        });
+        return found;
+    }
+
+    // [a, b] (switch names) when logical switch <number> is the "armed" toggle of the wizard's arm lock on a pair of push
+    // buttons (edgetxBasics.js, "ARM on a pair of push buttons"), else null:
+    //   armed  STICKY go, both;  go AND both, primed  or  AND both, (OR primed, rescue);  primed STICKY ready, !ok;
+    //   ready AND !both, ok;  ok as for armLockPosition;  both AND <a>2, <b>2 of two different push buttons (TOGGLE);
+    //   rescue STICKY (AND !both, <window>), <any>
+    // AND and OR in either order, none with an AND switch, delay or duration. Taken as the pilot is taken to use it: the
+    // toggle counts as a control of its own with the positions off and on (pairControl), as "armed" of armLockPosition
+    // counts as the ARM switch position.
+    function armPairLock(number) {
+        const armed = lockParts(`L${number}`, 'FUNC_STICKY');
+        if (!armed) return null;
+        const both = armed[1];
+        const members = lockParts(both, 'FUNC_AND');
+        const pressed = (name) => /^S[A-Z]2$/.test(name);
+        if (!members || !members.every(pressed) || members[0] === members[1]) return null;
+        let found = null;
+        lockEither(lockParts(armed[0], 'FUNC_AND'), (pressedBoth, primeName) => {
+            if (pressedBoth !== both) return false;
+            let primedName = primeName;
+            const any = lockParts(primeName, 'FUNC_OR');
+            if (any) {
+                const rescueOk = (name) => {
+                    const rescue = lockParts(name, 'FUNC_STICKY');
+                    return Boolean(rescue) && lockEither(lockParts(rescue[0], 'FUNC_AND'), (off) => off === `!${both}`);
+                };
+                primedName = rescueOk(any[1]) ? any[0] : rescueOk(any[0]) ? any[1] : null;
+            }
+            const primed = lockParts(primedName, 'FUNC_STICKY');
+            if (!primed || !primed[1].startsWith('!')) return false;
+            const ok = primed[1].slice(1);
+            if (!lockEither(lockParts(primed[0], 'FUNC_AND'), (off, cond) => off === `!${both}` && cond === ok) || !lockThrottleOk(ok)) return false;
+            found = members.map((m) => m.slice(0, -1));
+            return true;
+        });
+        return found;
+    }
+
+    // The toggle of a button pair as a control: positions off / on. Only for two push buttons (TOGGLE on the radio): on
+    // any other kind the toggle is not what the wizard writes, and stays a memory that is not computed.
+    function pairControl([a, b]) {
+        const outer = used;
+        used = new Set();
+        let kinds;
+        try {
+            kinds = [a, b].map((name) => switchControl(name).type);
+        } finally {
+            used = outer;
+        }
+        if (kinds.some((type) => type !== 'TOGGLE')) return null;
+        const control = addControl(`${a}+${b}`, 'pair', [{ pos: 0, value: -RESX, label: 'Off' }, { pos: 1, value: RESX, label: 'On' }]);
+        control.members = [a, b];
+        return control;
     }
 
     function logicalSwitch(number) {
@@ -603,6 +724,10 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             if (number < 1 || number > 64) no('UNKNOWN', name);          // x10:923
             const func = text(ls, 'func', 'FUNC_NONE');
             if (func === 'FUNC_NONE') return { compute: () => false };
+            // The wizard's arm lock on a button pair: "armed" counts as the pair's toggle (armPairLock)
+            const pair = func === 'FUNC_STICKY' ? armPairLock(number) : null;
+            const toggle = pair ? pairControl(pair) : null;
+            if (toggle) return { compute: () => toggle.positions[env[toggle.id]].pos === 1 };
             if (['FUNC_EDGE', 'FUNC_STICKY', 'FUNC_TIMER', 'FUNC_DIFFEGREATER', 'FUNC_ADIFFEGREATER'].includes(func)) no('MEMORY', name);
             if (int(ls, 'delay') !== 0 || int(ls, 'duration') !== 0) no('TIME', name);
             const and = condition(text(ls, 'andsw', 'NONE'));
@@ -611,6 +736,10 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             // find_sep :137-154: the comma inside "lua(0,1)" does not count; such sources are refused anyway
             const m = /^([^,]+),([^,]+)$/.exec(def || '');
             if (!m) no(/lua\(/.test(def || '') ? 'LUA' : 'UNKNOWN', name);
+            // The wizard's arm lock (edgetxBasics.js): "armed" counts as its switch position, the pilot is taken to
+            // arm the way the lock wants it (switch off, throttle down, no tuning mode, then on).
+            const lockOn = func === 'FUNC_AND' ? armLockPosition(number) : null;
+            if (lockOn) return { compute: condition(lockOn) };
             const combine = { FUNC_AND: (a, b) => a && b, FUNC_OR: (a, b) => a || b, FUNC_XOR: (a, b) => a !== b }[func];
             if (combine) {
                 const a = condition(m[1]);
@@ -662,19 +791,15 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
             // Mode 0 ends the list (EXPO_VALID, mixer.cpp:187)
             const end = expos.findIndex((line) => int(line, 'mode') === 0);
             const lines = linesOf(end < 0 ? expos : expos.slice(0, end), 'chn', number, name).map((line) => {
-                const raw = text(line, 'srcRaw', 'NONE');
                 const never = modesOf(line) === false;
                 const active = inFlightMode(line);
                 const swtch = condition(text(line, 'swtch', 'NONE'));
-                const { get, trimOf } = source(raw, 'input');
-                const curve = curveOf(line);
-                const own = trimSource(line);
+                const { get } = source(text(line, 'srcRaw', 'NONE'), 'input');
+                noCurve(line);
                 // Only a stick brings its own trim (applyExpos :226-233)
-                const trim = own < 0 ? -own - 1 : (own === 0 && STICKS.includes(raw.replace('!', '')) ? trimOf() : -1);
-                const mode = int(line, 'mode');
-                return { never, active, swtch, get, curve, mode, weight: tenths(line, 'weight', 100), offset: tenths(line, 'offset', 100), trim };
+                const trimmed = trimSource(line) < 0;
+                return { never, active, swtch, get, mode: int(line, 'mode'), weight: tenths(line, 'weight', 100), offset: tenths(line, 'offset', 100), trimmed };
             }).filter((line) => !line.never);
-            let trim = -1;
             const hold = new Unevaluable('INPUT_HOLD', name);
             const compute = () => {
                 let off = true;
@@ -682,15 +807,12 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
                     if (!line.active() || !line.swtch()) continue;
                     const v = clamp(line.get(), -RESX, RESX);
                     off = false;
-                    if (v < 0 ? line.mode & 1 : line.mode & 2) {
-                        trim = line.trim;
-                        return divRoundClosest(line.curve(v) * line.weight(), 1000) + divRoundClosest(calc100toRESX(line.offset()), 10);
-                    }
+                    if (v < 0 ? line.mode & 1 : line.mode & 2) return divRoundClosest(v * line.weight(), 1000) + divRoundClosest(calc100toRESX(line.offset()), 10);
                 }
                 if (off) throw hold;
                 return 0;
             };
-            return { compute, trimmed: lines.some((line) => line.trim >= 0), trimOf: () => trim };
+            return { compute, trimmed: lines.some((line) => line.trimmed) };
         });
     }
 
@@ -703,19 +825,12 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
                 const swtch = condition(text(line, 'swtch', 'NONE'));
                 const s = source(text(line, 'srcRaw', 'NONE'), 'mix');
                 depth = Math.max(depth, s.depth + 1);
-                const curve = curveOf(line);
+                noCurve(line);
                 if (['delayUp', 'delayDown', 'speedUp', 'speedDown'].some((key) => int(line, key) !== 0)) no('TIME', `CH${index + 1}`);
-                const trims = !flag(line, 'carryTrim') && s.trimmed;
-                if (trims && !followed) no('TRIM', `CH${index + 1}`);
-                const get = () => {
-                    const v = s.get();
-                    if (!trims) return curve(v);
-                    const trim = trimValue(s.trimOf(), v);
-                    return curve(v + (s.inverted ? -trim : trim));
-                };
+                if (!flag(line, 'carryTrim') && s.trimmed) no('TRIM', `CH${index + 1}`);
                 const mltpx = text(line, 'mltpx', 'ADD');
                 if (!['ADD', 'MUL', 'REPL'].includes(mltpx)) no('UNKNOWN', String(mltpx));
-                return { active, swtch, get, mltpx, weight: tenths(line, 'weight', RESX), offset: tenths(line, 'offset', RESX) };
+                return { active, swtch, get: s.get, mltpx, weight: tenths(line, 'weight', RESX), offset: tenths(line, 'offset', RESX) };
             });
             if (depth > MAX_CHANNEL_CHAIN) no('LOOP', `CH${index + 1}`);
             const compute = () => {
@@ -790,10 +905,6 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         const index = number - 1;
         notReplaced(index);
         if (trainer.some((what) => what !== 'sticks' && !STICKS.includes(what))) no('TRAINER');
-        return build(index);
-    }
-
-    function build(index) {
         const limit = limiter(index);
         used = new Set();
         let n;
@@ -815,68 +926,14 @@ export function createEvaluator({ model, radio, board, start = 0 }) {
         };
     }
 
-    // Which stick moves a stick channel, and in which direction. Trims, expo and rates keep both. How far it goes:
-    // travel(). A line that can take the channel away from the stick (constant, other source, no line without a switch) is refused.
-    function stick(number) {
-        const index = number - 1;
-        const name = `CH${number}`;
-        const found = new Set();
-        const always = (line) => text(line, 'swtch', 'NONE') === 'NONE' && everyFlightMode(line);
-        const follow = (line, sign, viaInput) => {
-            const raw = text(line, 'srcRaw', 'NONE') || '';
-            const inverted = raw.startsWith('!');
-            const src = inverted ? raw.slice(1) : raw;
-            const m = viaInput ? null : /^I(\d{1,2})$/.exec(src);
-            if (!STICKS.includes(src) && !m) no('SOURCE', src);
-            if (!everyFlightMode(line)) return;
-            const weight = plainNumber(line, 'weight');
-            if (weight === 0) no('SOURCE', `${src} 0 %`);
-            const next = sign * Math.sign(weight) * (inverted ? -1 : 1);
-            if (!m) {
-                found.add(`${src}${next < 0 ? '-' : '+'}`);
-                return;
-            }
-            const end = expos.findIndex((expo) => int(expo, 'mode') === 0);
-            const own = linesOf(end < 0 ? expos : expos.slice(0, end), 'chn', Number(m[1]), src);
-            if (!own.some((expo) => always(expo))) no('INPUT_HOLD', src);
-            own.forEach((expo) => {
-                if (int(expo, 'mode') !== 3) no('CURVE', src);
-                follow(expo, next, true);
-            });
-        };
-        notReplaced(index);
-        if (trainer.length) no('TRAINER');
-        const lines = mixLines(index);
-        if (lines.some((line) => text(line, 'mltpx', 'ADD') === 'MUL')) no('UNKNOWN', 'MUL');
-        if (lines.length && !always(lines[0])) no('SOURCE', text(lines[0], 'swtch', 'NONE'));
-        lines.forEach((line) => follow(line, flag(limits.get(index), 'revert') ? -1 : 1, false));
-        if (found.size > 1) no('STICKS', [...found].map((s) => s.slice(0, -1)).join(' + '));
-        if (!found.size) return { stick: null, reversed: false };
-        const [only] = found;
-        if (only.startsWith('Thr') && flag(model, 'throttleReversed')) no('STICK', 'throttleReversed');
-        // A curve or a delay shows here, and so do the end points
-        const travel = () => {
-            followed = only.slice(0, -1);
-            nodes.clear();
-            try {
-                return build(index);
-            } finally {
-                followed = null;
-                nodes.clear();
-            }
-        };
-        return { stick: only.slice(0, -1), reversed: only.endsWith('-'), travel };
-    }
-
     const feeds = (number) => mixes.some((line) => int(line, 'destCh') === number - 1);
 
-    return { channel, control, stick, feeds };
+    return { channel, control, feeds };
 }
 
 // First channel and protocol of the RF module(s) (moduleData, x10:721-732): channel k of the link is model
 // channel start + k (pulses/pulses.cpp:570-575). Only Crossfire (CRSF, so ExpressLRS too) is computed; a
 // model without a module counts as one for CRSF, as the wizard writes it.
-//   none: there is no module, the model sends nothing until one is chosen on the radio
 //   armSwitch: ExpressLRS takes ARM from a switch set at the module instead of channel 5
 //   (crsfArmingMode x10:696, dataconstants.h:196-200; crossfire.cpp:130-138; ExpressLRS OTA.cpp:130-135, 352)
 export function moduleLink(model) {
@@ -895,5 +952,5 @@ export function moduleLink(model) {
         if (int(crsf, 'crsfArmingMode') !== 0) armSwitch = true;
     });
     if (starts.size > 1) no('MODULE', 'channelsStart');
-    return { start: starts.size ? [...starts][0] : 0, armSwitch, none: !active.length };
+    return { start: starts.size ? [...starts][0] : 0, armSwitch };
 }

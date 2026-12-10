@@ -2,7 +2,7 @@
 
 // Jumper T15-H7. Format: index.js.
 export default {
-    source: 'Housing and places of the Jumper T15: EdgeTX describes this target as a radio identical to the T15 with another processor (pull request 7851), no photo of it was found. T15 read by eye from the maker\'s product photo and overview figure (jumper-rc.com), names as printed there.',
+    source: 'Housing and places of the Jumper T15: EdgeTX describes this target as a radio identical to the T15 with another processor (pull request 7851), no photo of it was found. The controls themselves are those of the T15 by EdgeTX v2.12.6 (util/hw_defs/switch_config.py:453-467, targets/t15h7/hal.h), so they count as verified; only the places are taken from the T15. T15 read by eye from the maker\'s product photo and overview figure (jumper-rc.com), names as printed there.',
     front: {
         height: 85.7,
         behind: [
@@ -56,19 +56,19 @@ export default {
         ],
     },
     controls: {
-        SA: { face: 'front', x: 16.7, y: 9.9, basis: 'photo', verified: false },
-        SB: { face: 'front', x: 83.3, y: 9.9, basis: 'photo', verified: false },
-        SC: { face: 'front', x: 26.4, y: 6.9, basis: 'photo', verified: false },
-        SD: { face: 'front', x: 73.6, y: 6.9, basis: 'photo', verified: false },
-        SE: { face: 'top', x: 9.6, y: 16.4, form: 'button', basis: 'photo', verified: false },
-        SF: { face: 'top', x: 90.4, y: 16.4, basis: 'photo', verified: false },
+        SA: { face: 'front', x: 16.7, y: 9.9, basis: 'photo' },
+        SB: { face: 'front', x: 83.3, y: 9.9, basis: 'photo' },
+        SC: { face: 'front', x: 26.4, y: 6.9, basis: 'photo' },
+        SD: { face: 'front', x: 73.6, y: 6.9, basis: 'photo' },
+        SE: { face: 'top', x: 9.6, y: 16.4, form: 'button', basis: 'photo' },
+        SF: { face: 'top', x: 90.4, y: 16.4, basis: 'photo' },
         SW1: { face: 'front', x: 35.5, y: 48.6, basis: 'photo' },
         SW2: { face: 'front', x: 43.2, y: 48.6, basis: 'photo' },
         SW3: { face: 'front', x: 43.2, y: 43.8, basis: 'photo' },
         SW4: { face: 'front', x: 56.8, y: 43.8, basis: 'photo' },
         SW5: { face: 'front', x: 56.8, y: 48.6, basis: 'photo' },
         SW6: { face: 'front', x: 64.5, y: 48.6, basis: 'photo' },
-        P1: { label: 'S1', face: 'front', x: 37.7, y: 12.4, r: 3.1, basis: 'photo', verified: false },
-        P2: { label: 'S2', face: 'front', x: 62.3, y: 12.4, r: 3.1, basis: 'photo', verified: false },
+        P1: { label: 'S1', face: 'front', x: 37.7, y: 12.4, r: 3.1, basis: 'photo' },
+        P2: { label: 'S2', face: 'front', x: 62.3, y: 12.4, r: 3.1, basis: 'photo' },
     },
 };

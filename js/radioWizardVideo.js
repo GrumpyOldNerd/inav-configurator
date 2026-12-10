@@ -18,7 +18,6 @@
 import { ANALOG_VIDEO_SYSTEMS, MSP_DISPLAYPORT_VIDEO_SYSTEMS } from './osdVideoSystems.js';
 
 export const VIDEO_SYSTEM_SETTING = 'osd_video_system';
-export const VIDEO_SYSTEM_NEEDS_REBOOT = true;
 export const VIDEO_WRITE_STEP_TIMEOUT_MS = 10000;
 
 // Bit of FC.CONFIG.armingFlags (firmware ARMED = 1 << 2, src/main/fc/runtime_config.h:22).
@@ -58,8 +57,8 @@ export function encodeVideoSystem(choices, name) {
     return choice.type;
 }
 
-// Why the write button is locked, in display order; empty when it may be used.
-// ctx: { connected, osdAvailable, osdFeature, armed, choices, fcType, wizardName, modesDirty, busy }
+// Why the video system cannot be written now, in display order; empty when it can.
+// ctx: { connected, osdAvailable, osdFeature, armed, choices, fcType, wizardName, modesDirty, busy, unreadable }
 export function videoSystemLocks(ctx) {
     const locks = [];
     if (!ctx.connected) {
@@ -93,6 +92,9 @@ export function videoSystemLocks(ctx) {
     }
     if (ctx.busy) {
         locks.push('busy');
+    }
+    if (ctx.unreadable) {
+        locks.push('unreadable');
     }
     return locks;
 }
