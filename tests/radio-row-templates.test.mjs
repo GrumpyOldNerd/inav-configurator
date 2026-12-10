@@ -145,8 +145,8 @@ describe('templates made for the rows without one', () => {
 
     test('registered again: the same; removed: back to the rows without a template', () => {
         const ids = registerRowTemplates();
-        // 35 EdgeTX rows without a template of their own, then the 9 Ethos rows
-        assert.equal(ids.length, 35 + 9);
+        // 35 EdgeTX rows without a template of their own, then the 10 Ethos rows
+        assert.equal(ids.length, 35 + 10);
         assert.equal(RADIOS.filter((r) => !r.template).length, 35);
         unregisterRowTemplates();
         assert.equal(TEMPLATES.t12, undefined);

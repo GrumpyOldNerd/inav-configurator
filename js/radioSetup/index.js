@@ -16,3 +16,5 @@ export * from './adjustments.js';
 export * from './osdScreens.js';
 export * from './customRadios.js';
 export * from './rowTemplates.js';
+export * from './ethosBoards.js';
+export * from './ethosModel.js';

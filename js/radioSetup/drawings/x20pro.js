@@ -1,8 +1,8 @@
 'use strict';
 
-// FrSky Tandem X20 Pro/Pro AW. Format: index.js.
+// FrSky Tandem X20 Pro (the Pro AW: x20proaw.js). Format: index.js.
 export default {
-    source: 'Front read by eye from the maker\'s straight product photo of the X20 Pro (frsky-rc.com); names as printed on the radio and in the labelled figures of the X20 Pro manual, SI, SJ, SK and SL from its back figure (SWI, SWJ, SK, SL), mirrored to the pilot\'s view. Shoulder from the perspective figure of the manual and the X20 of the same case family, depth of SE to SH about a tenth uncertain. Assumed: the numbering of SW1 to SW6. The Pro AW has the same places with other caps and side sliders; one of its levers, probably SG, is a latching 2-position switch. Screen tower shortened by half a unit, shoulder depth enlarged for the symbols.',
+    source: 'Front read by eye from the maker\'s straight product photo of the X20 Pro (frsky-rc.com); names as printed on the radio and in the labelled figures of the X20 Pro manual, SI, SJ, SK and SL from its back figure (SWI, SWJ, SK, SL), mirrored to the pilot\'s view. Shoulder from the perspective figure of the manual and the X20 of the same case family, depth of SE to SH about a tenth uncertain. Assumed: the numbering of SW1 to SW6. Screen tower shortened by half a unit, shoulder depth enlarged for the symbols.',
     front: {
         height: 72.8,
         behind: [
@@ -81,6 +81,6 @@ export default {
         P2: { label: 'S2', face: 'front', x: 60.6, y: 19.6, r: 2.8, basis: 'photo' },
         SL1: { face: 'front', x: -0.8, y: 17.7, on: 'side', orient: 'v', len: 8, basis: 'photo' },
         SL2: { face: 'front', x: 100.8, y: 17.7, on: 'side', orient: 'v', len: 8, basis: 'photo' },
-        SL3: { face: 'front', x: 50, y: 60.9, orient: 'v', len: 14.8, basis: 'photo' },
+        SL3: { label: 'S3', face: 'front', x: 50, y: 60.9, orient: 'v', len: 14.8, basis: 'photo' },
     },
 };

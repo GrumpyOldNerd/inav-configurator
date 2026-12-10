@@ -343,7 +343,7 @@ describe('the OSD layouts ALT 1-3 of a preset', () => {
 describe('what the dialogs and the locks say about the model', () => {
     const { BEEPER, NAV_RTH, FAILSAFE, FLAPERON } = BOX;
     const compute = ({ model = 'assignment', overrides = {}, knobs = {}, servo = [], conditions = [], logic = 'OR', aux = 12, known = MODES.map((m) => m.id), name = '', presetName = '', arming = null, adjustments = null, osd = null, video = null }) => evaluate(
-        [block(/^const RADIO_WIZARD_FILE_FINDINGS = .*$/m), ...['radioWizardCompute', 'radioWizardAssignment', 'radioWizardModelInput', 'radioWizardPresetModel', 'radioWizardReservedChannels', 'radioWizardServoConflictFindings', 'radioWizardFindingText', 'radioWizardFindingTexts', 'radioWizardOsdPlan', 'radioWizardOsdVideo', 'radioWizardPlatform', 'radioWizardProfile'].map(source)],
+        [block(/^const RADIO_WIZARD_FILE_FINDINGS = .*$/m), ...['radioWizardCompute', 'radioWizardAssignment', 'radioWizardModelInput', 'radioWizardPresetModel', 'radioWizardReservedChannels', 'radioWizardServoConflictFindings', 'radioWizardFindingText', 'radioWizardFindingTexts', 'radioWizardOsdPlan', 'radioWizardOsdVideo', 'radioWizardPlatform', 'radioWizardProfile', 'radioWizardEthosModel'].map(source)],
         {
             radioWizardTemplateId: () => 'horus', radioWizardTab: { knownIds: known, auxChannelCount: aux }, FC: { MODE_RANGES: [], RC_MAP: [0, 1, 3, 2], CONFIG: { name: 'Test' } },
             wizardModelPreset, radioWizardModel: model, checkStoredRanges, radioWizardStoredRanges: [], planApply, assignmentModel, presetModel, presetUsedSwitches,

@@ -73,6 +73,6 @@ export default {
         P2: { label: 'S2', face: 'front', x: 62, y: 18.7, r: 2.8, basis: 'photo' },
         SL1: { face: 'front', x: -0.8, y: 16.5, on: 'side', orient: 'v', len: 7.4, basis: 'photo' },
         SL2: { face: 'front', x: 100.8, y: 16.5, on: 'side', orient: 'v', len: 7.4, basis: 'photo' },
-        SL3: { face: 'front', x: 50, y: 59.7, orient: 'v', len: 15, basis: 'photo' },
+        SL3: { label: 'S3', face: 'front', x: 50, y: 59.7, orient: 'v', len: 15, basis: 'photo' },
     },
 };

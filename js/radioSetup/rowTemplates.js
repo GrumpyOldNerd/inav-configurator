@@ -114,8 +114,8 @@ export function rowTemplate(row, drawing = radioDrawing(row.id)) {
     return generatedTemplate(row, rowEntry(row, drawing), drawing, {}, 'EdgeTX hw_defs, see there');
 }
 
-// Template of an Ethos row (radios.js ETHOS_RADIOS) as rowTemplate() makes it, but without a model file (edgetx null:
-// noModelFile, the wizard reads and writes no Ethos model yet) and with ethos: true; null for any other row.
+// Template of an Ethos row (radios.js ETHOS_RADIOS) as rowTemplate() makes it, but without an EdgeTX model file (edgetx
+// null: noModelFile; its model comes from the Ethos simulator, ethosModel.js) and with ethos: true; null for any other row.
 export function ethosTemplate(row, drawing = radioDrawing(row.id)) {
     if (!row || row.system !== 'ethos') return null;
     const entry = { id: row.id, name: row.label, elements: rowElements(row, drawing), core: {}, edgetx: null };

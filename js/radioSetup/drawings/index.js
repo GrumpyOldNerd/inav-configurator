@@ -79,6 +79,7 @@ import r_tx16smk3 from './tx16smk3.js';
 import r_zorro from './zorro.js';
 import r_x18 from './x18.js';
 import r_x20pro from './x20pro.js';
+import r_x20proaw from './x20proaw.js';
 import r_x20 from './x20.js';
 import r_x20r from './x20r.js';
 import r_xe from './xe.js';
@@ -137,6 +138,7 @@ export const RADIO_DRAWINGS = deepFreeze({
     // the Ethos rows (radios.js ETHOS_RADIOS)
     x18: r_x18,
     x20pro: r_x20pro,
+    x20proaw: r_x20proaw,
     x20: r_x20,
     x20r: r_x20r,
     xe: r_xe,

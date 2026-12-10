@@ -2590,7 +2590,199 @@
         "message": "No template for this transmitter yet."
     },
     "auxiliaryRadioWizardEthos": {
-        "message": "Ethos support is work in progress: the radio is shown, models cannot be loaded or saved yet."
+        "message": "Ethos support is beta. Ethos models are generated with FrSky's Ethos simulator and need Ethos 26.2 or newer on the radio. Check the model on the radio before flying. Loading a model from the radio is not supported yet."
+    },
+    "auxiliaryRadioWizardEthos_NO_TABLE": {
+        "message": "No checked Ethos simulator for $1 yet; no Ethos model can be made for it."
+    },
+    "auxiliaryRadioWizardEthos_ARM_PAIR": {
+        "message": "ARM on a pair of buttons ($1) is not available for Ethos radios yet."
+    },
+    "auxiliaryRadioWizardEthos_BAD_CHANNEL": {
+        "message": "$1 is assigned to CH$2, which an Ethos model cannot use for it."
+    },
+    "auxiliaryRadioWizardEthos_UNKNOWN_SWITCH": {
+        "message": "$1 is not a switch of the Ethos radio $2."
+    },
+    "auxiliaryRadioWizardEthos_SWITCH_KIND": {
+        "message": "$1 is a different kind of switch on the Ethos radio $3 ($2)."
+    },
+    "auxiliaryRadioWizardEthos_KNOB_STEPS": {
+        "message": "$1: steps are not available for Ethos radios yet."
+    },
+    "auxiliaryRadioWizardEthos_KNOB_SOURCE": {
+        "message": "$1: its source on the Ethos radio $2 is not known yet."
+    },
+    "auxiliaryRadioWizardEthos_KNOB_ASSUMED": {
+        "message": "$1 is taken as the Ethos source $2. Check on the radio that this is the knob or slider you mean."
+    },
+    "auxiliaryRadioWizardEthos_CHANNEL_TWICE": {
+        "message": "CH$1 carries both $2 and $3."
+    },
+    "auxiliaryRadioWizardEthos_NO_BASICS": {
+        "message": "The Ethos model has no arm lock, flight timer, trim lock or switch warning. Set them up on the radio if you want them."
+    },
+    "auxiliaryRadioWizardEthos_RF_NOT_SET": {
+        "message": "The model has no RF module settings: set up the internal or external module on the radio before you fly."
+    },
+    "auxiliaryRadioWizardEthosCode_UNKNOWN_TARGET": {
+        "message": "There is no checked Ethos simulator for this radio."
+    },
+    "auxiliaryRadioWizardEthosCode_NOT_CACHED": {
+        "message": "The Ethos simulator is not downloaded."
+    },
+    "auxiliaryRadioWizardEthosCode_CACHE_DAMAGED": {
+        "message": "The downloaded Ethos simulator is damaged. It is downloaded again next time."
+    },
+    "auxiliaryRadioWizardEthosCode_HTTP": {
+        "message": "The download server refused the Ethos simulator."
+    },
+    "auxiliaryRadioWizardEthosCode_NETWORK": {
+        "message": "The Ethos simulator could not be downloaded (no network?). Nothing was written."
+    },
+    "auxiliaryRadioWizardEthosCode_TOO_LARGE": {
+        "message": "The download is larger than the Ethos simulator should be; it was not kept."
+    },
+    "auxiliaryRadioWizardEthosCode_HASH_MISMATCH": {
+        "message": "The downloaded file is not the expected Ethos simulator (checksum differs); it was not kept."
+    },
+    "auxiliaryRadioWizardEthosCode_BAD_ARCHIVE": {
+        "message": "The downloaded archive does not hold the expected Ethos simulator; it was not kept."
+    },
+    "auxiliaryRadioWizardEthosCode_CACHE_WRITE": {
+        "message": "The Ethos simulator could not be stored on this computer."
+    },
+    "auxiliaryRadioWizardEthosCode_BAD_MODEL": {
+        "message": "The model could not be handed to the Ethos simulator."
+    },
+    "auxiliaryRadioWizardEthosCode_TIMEOUT": {
+        "message": "The Ethos simulator did not finish in time and was stopped. Nothing was written."
+    },
+    "auxiliaryRadioWizardEthosCode_SIMULATOR": {
+        "message": "The Ethos simulator stopped with an error. Nothing was written."
+    },
+    "auxiliaryRadioWizardEthosCode_CHECK_FAILED": {
+        "message": "The model did not pass the check in the Ethos simulator. Nothing was written."
+    },
+    "auxiliaryRadioWizardEthosCode_NOT_CHECKED": {
+        "message": "The model was not checked in the Ethos simulator; nothing is written without that check."
+    },
+    "auxiliaryRadioWizardEthosCode_NOT_FOUND": {
+        "message": "The radio is not connected (folder not found)."
+    },
+    "auxiliaryRadioWizardEthosCode_NO_MODELS_DIR": {
+        "message": "This folder has no models folder. Choose the radio's drive that holds the models folder."
+    },
+    "auxiliaryRadioWizardEthosCode_TOO_MANY_FILES": {
+        "message": "The models folder holds too many files; is this really the radio?"
+    },
+    "auxiliaryRadioWizardEthosCode_CHANGED": {
+        "message": "The models on the radio changed since they were checked. Nothing was written."
+    },
+    "auxiliaryRadioWizardEthosCode_BUSY": {
+        "message": "Another Ethos operation is still running."
+    },
+    "auxiliaryRadioWizardEthosProblem_CONVERT": {
+        "message": "The simulator did not take the model: $1"
+    },
+    "auxiliaryRadioWizardEthosProblem_UNREADABLE": {
+        "message": "The simulator returned no readable model."
+    },
+    "auxiliaryRadioWizardEthosProblem_READBACK": {
+        "message": "Read back, the model file differs in: $1"
+    },
+    "auxiliaryRadioWizardEthosProblem_LOAD": {
+        "message": "The simulator did not load the model file."
+    },
+    "auxiliaryRadioWizardEthosProblem_RUNNING": {
+        "message": "Loaded in the simulator, the model differs in: $1"
+    },
+    "auxiliaryRadioWizardEthosProblem_SWEEP_INCOMPLETE": {
+        "message": "Not every switch position could be tried in the simulator."
+    },
+    "auxiliaryRadioWizardEthosProblem_STRAY": {
+        "message": "$1: CH$2 sends $3 %, though nothing is assigned to it."
+    },
+    "auxiliaryRadioWizardEthosProblem_VALUE": {
+        "message": "$1: CH$2 sends $3 % instead of $4 %."
+    },
+    "auxiliaryRadioWizardEthosProblem_RANGES": {
+        "message": "$1: CH$2 switches other flight modes than the flight controller's ranges expect."
+    },
+    "auxiliaryRadioWizardEthosProblem_ARM": {
+        "message": "$1: CH$2 would arm where $3 has no ARM."
+    },
+    "auxiliaryRadioWizardEthosProblemsMore": {
+        "message": "... and $1 more."
+    },
+    "auxiliaryRadioWizardEthosNoTarget": {
+        "message": "There is no checked Ethos simulator for this radio yet ($1), so no Ethos model can be made for it."
+    },
+    "auxiliaryRadioWizardEthosTargetAsk": {
+        "message": "Which model of this radio is it? The Ethos model is made for that one."
+    },
+    "auxiliaryRadioWizardEthosDownloadAsk": {
+        "message": "The Ethos model is made with FrSky's Ethos simulator for $1 (Ethos $2). It is downloaded once from FrSky's release page, checked against its known checksum and kept on this computer."
+    },
+    "auxiliaryRadioWizardEthosRowSource": {
+        "message": "Source"
+    },
+    "auxiliaryRadioWizardEthosRowSize": {
+        "message": "Size"
+    },
+    "auxiliaryRadioWizardEthosSizeMb": {
+        "message": "$1 MB"
+    },
+    "auxiliaryRadioWizardEthosDownload": {
+        "message": "Download"
+    },
+    "auxiliaryRadioWizardEthosDownloading": {
+        "message": "Downloading and checking the Ethos simulator for $1..."
+    },
+    "auxiliaryRadioWizardEthosDownloaded": {
+        "message": "Ethos simulator for $1 downloaded and checked: $2"
+    },
+    "auxiliaryRadioWizardEthosConnect": {
+        "message": "Connect the radio by USB and choose its storage mode on the radio. Then select the radio's drive that holds the models folder."
+    },
+    "auxiliaryRadioWizardEthosSelect": {
+        "message": "Select the radio's drive"
+    },
+    "auxiliaryRadioWizardEthosNoFreeModel": {
+        "message": "The radio has no free model number (model00.bin to model99.bin are taken)."
+    },
+    "auxiliaryRadioWizardEthosChecking": {
+        "message": "Making the model with the Ethos simulator for $1 and trying every switch position..."
+    },
+    "auxiliaryRadioWizardEthosConfirm": {
+        "message": "The model was made with the Ethos simulator and checked there: every switch position sends the value the flight controller's ranges expect. Back up the radio's models and write it?"
+    },
+    "auxiliaryRadioWizardEthosRowRadio": {
+        "message": "Radio"
+    },
+    "auxiliaryRadioWizardEthosRowCheck": {
+        "message": "Checked"
+    },
+    "auxiliaryRadioWizardEthosChecked": {
+        "message": "$1 switch and stick positions in the simulator"
+    },
+    "auxiliaryRadioWizardEthosNoOverwrite": {
+        "message": "No existing model on the radio is changed."
+    },
+    "auxiliaryRadioWizardEthosBusy": {
+        "message": "Working on the radio, please wait and do not unplug it..."
+    },
+    "auxiliaryRadioWizardEthosBackupStart": {
+        "message": "Ethos radio $1: backing up the models..."
+    },
+    "auxiliaryRadioWizardEthosBackupDone": {
+        "message": "Ethos radio: $1 files backed up and checked in $2"
+    },
+    "auxiliaryRadioWizardEthosWrittenSelect": {
+        "message": "Leave the storage mode on the radio, then select the model \"$1\" in the model list."
+    },
+    "auxiliaryRadioWizardEthosCheckBeforeFlight": {
+        "message": "Check on the radio that every switch sends what the flight controller expects (Receiver tab) before you fly."
     },
     "auxiliaryRadioWizardModel": {
         "message": "Model"
@@ -2682,9 +2874,6 @@
     "auxiliaryRadioWizardModelFile_UNKNOWN_TRANSMITTER": {
         "message": "The model file was made for a transmitter this configurator does not know ($1)."
     },
-    "auxiliaryRadioWizardModelFile_ETHOS": {
-        "message": "The model file names an Ethos radio ($1). Ethos models cannot be loaded yet."
-    },
     "auxiliaryRadioWizardModelFile_NO_PRESETS": {
         "message": "The model file uses a preset on a radio of your own; such radios have no presets."
     },
@@ -2701,7 +2890,7 @@
         "message": "Custom radios"
     },
     "auxiliaryRadioWizardEthosGroup": {
-        "message": "Ethos (work in progress)"
+        "message": "Ethos (beta)"
     },
     "auxiliaryRadioWizardRadioNew": {
         "message": "New custom radio…"

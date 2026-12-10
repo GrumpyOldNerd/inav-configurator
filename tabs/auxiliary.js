@@ -28,7 +28,8 @@ import {
     planOsdLayouts, OSD_NONE, OSD_SCREENS, decodeOsdLayoutCounts, decodeOsdLayout,
     DEFAULT_RADIO_ID, CUSTOM_RADIO_STORE_KEY, CUSTOM_RADIO_DRAFT_STORE_KEY, isCustomRadio, normalizeCustomRadios, registerCustomRadios,
     customRadioStoreValue, transcribeRows, registerRowTemplates, templateWithoutPresets, moveRadioElement, PRESETS,
-    FIRST_AUX_CHANNEL, ETHOS_RADIOS, isEthosRadio,
+    FIRST_AUX_CHANNEL, ETHOS_RADIOS, isEthosRadio, DEFAULT_RCMAP,
+    ETHOS_BOARDS, ETHOS_RELEASE, ETHOS_MIN_FIRMWARE, ethosRowTargets, ethosModel, ethosSweepPlan, nextEthosModelFile,
 } from './../js/radioSetup/index.js';
 import {
     AVATAR_POSITIONS_STORE_KEY, normalizeAvatarPositions, positionsOf, setElementPlace, movablePositions, withMovablePositions,
@@ -891,9 +892,9 @@ function radioWizardTemplateId() {
     return radioWizardState ? radioTemplateId(radioWizardState.transmitter) : null;
 }
 
-// An Ethos row (js/radioSetup/radios.js ETHOS_RADIOS) is chosen: avatar, switch table and Model dropdown are shown, but
-// nothing is loaded, saved or written; its buttons are locked (renderRadioWizard()) and each of their actions refuses
-// it as well.
+// An Ethos row (js/radioSetup/radios.js ETHOS_RADIOS) is chosen (beta): the FC and model files work as for every radio,
+// the radio gets its model through the Ethos simulator (applyEthosRadioWizardToRadio()); loading a model from the radio
+// is not there yet (locked in renderRadioWizard(), refused by loadRadioWizardFromRadio()).
 function radioWizardEthosShown() {
     return Boolean(radioWizardState) && isEthosRadio(radioWizardState.transmitter);
 }
@@ -1713,15 +1714,17 @@ function radioWizardCompute(cardFiles) {
         // The screens of the OSD layouts ALT 1-3, only for a preset (the Custom model's pilot sets up his own); here
         // for the video system chosen, the Apply plans them again for the one it really writes
         const osd = preset ? radioWizardOsdPlan(plan, radioWizardVideo && radioWizardVideo.chosen) : null;
+        // An Ethos row: its model for the Ethos simulator instead of the EdgeTX file (radioWizardEthosModel())
+        const ethos = radioWizardEthosModel(view, edgetx, customModelName(radioWizardAssignment()) || shared.modelName);
         return {
             view: view,
             edgetx: checked.edgetx,
-            // An Ethos row: nothing goes to the FC (Apply and its check before the write, unchanged(), read plan.ok)
-            plan: radioWizardEthosShown() ? { ...plan, ok: false } : plan,
+            ethos: ethos && { ...ethos, ok: ethos.ok && !view.hasErrors && checked.findings.length === 0 },
+            plan: plan,
             adjust: adjust,
             osd: osd,
             fcFindings: modelFindings.filter(function (f) { return !RADIO_WIZARD_FILE_FINDINGS.includes(f.code); }).concat(servoFindings, plan.findings, adjust.findings, osd ? osd.findings : []),
-            radioFindings: [...new Set(modelFindings.concat(edgetx.findings))].filter(function (f) { return f.code !== 'MODULE_NOT_SET'; }).concat(servoFindings, checked.findings),
+            radioFindings: [...new Set(modelFindings.concat(edgetx.findings, ethos ? ethos.findings : []))].filter(function (f) { return f.code !== 'MODULE_NOT_SET'; }).concat(servoFindings, checked.findings),
             outdated: checked.outdated,
             usedSwitches: usedSwitches,
             preset: preset,
@@ -1743,6 +1746,24 @@ function radioWizardCompute(cardFiles) {
     });
     return result(view, edgetx, view.findings, view.ranges, planApply({ view: view, ...applyInput }),
         view.rows.filter(function (row) { return row.channel; }).map(function (row) { return row.sw; }));
+}
+
+// The Ethos model of an Ethos row (js/radioSetup/ethosModel.js ethosModel(), plus target: the Ethos target whose simulator
+// makes it), null for every other row. target: one of the row's (js/radioSetup/ethosBoards.js ethosRowTargets()); by
+// default the first with a measured source table. The stick order is the FC's, as for the EdgeTX file.
+function radioWizardEthosModel(view, edgetx, modelName, target) {
+    if (!radioWizardEthosShown()) {
+        return null;
+    }
+    const targets = ethosRowTargets(radioWizardState.transmitter);
+    const board = target || targets.usable[0] || targets.all[0] || null;
+    const model = ethosModel({ template: TEMPLATES[radioWizardTemplateId()], view: view, board: board, rcmap: edgetx.rcmap, modelName: modelName });
+    const rcmapKnown = rcMapToString(FC.RC_MAP) !== null;
+    const findings = rcmapKnown ? model.findings : model.findings.concat({
+        level: 'info', code: 'RCMAP_DEFAULT', text: 'Stick order of the flight controller unknown; the model uses ' + DEFAULT_RCMAP,
+        i18n: { key: 'auxiliaryRadioWizardRcMapDefault', params: [DEFAULT_RCMAP] },
+    });
+    return { ...model, findings: findings, target: board, modelName: modelName };
 }
 
 // Findings of a preset that only concern its file. No model has RF module settings; that is said once the
@@ -1816,14 +1837,13 @@ function renderRadioWizard() {
     const lock = function (button, locked) {
         $('.tab-auxiliary ' + button).toggleClass('disabled', locked).attr('aria-disabled', String(locked));
     };
-    // An Ethos row: all five buttons of the model row shown and locked, with the note why
+    // An Ethos row (beta): the model goes to the radio through the Ethos simulator (computed.ethos), loading a model from
+    // the radio is not there yet; the note says so
     const ethos = radioWizardEthosShown();
     $('.tab-auxiliary .radio-wizard-ethos').toggle(ethos);
-    lock('.radio-wizard-apply-fc', ethos || !computed || !computed.plan.ok || !computed.adjust.ok);
-    lock('.radio-wizard-apply-radio', ethos || !computed || !computed.edgetx.ok);
+    lock('.radio-wizard-apply-fc', !computed || !computed.plan.ok || !computed.adjust.ok);
+    lock('.radio-wizard-apply-radio', !computed || !(ethos ? computed.ethos && computed.ethos.ok : computed.edgetx.ok));
     lock('.radio-wizard-load', ethos || !computed);
-    lock('.radio-wizard-load-file', ethos);
-    lock('.radio-wizard-custom-save', ethos);
     // A radio of the pilot's own without radio.yml: no file to load or write, the table to set it up by hand instead
     $('.tab-auxiliary .radio-wizard-sd').toggle(typeof window.electronAPI.radioSdInspect === 'function' && (ethos || !(computed && computed.edgetx.noFile)));
     $('.tab-auxiliary .radio-wizard-radio-edit').toggle(isCustomRadio(radioWizardState.transmitter));
@@ -1924,9 +1944,6 @@ async function chooseRadioWizardModel(value) {
 // the save dialog, a model changed while it was open or a file that cannot be written: nothing is saved. Nothing
 // goes to the radio.
 async function saveRadioWizardCustom(title) {
-    if (radioWizardEthosShown()) {
-        return;
-    }
     const name = function () {
         return customNameText(radioWizardAssignment());
     };
@@ -2001,7 +2018,7 @@ async function saveRadioWizardCustom(title) {
 // made on. A radio of the pilot's own that is not here is added on Yes; changes that would be lost go only on Yes.
 // Changes only the wizard (and the link channels of this FC); nothing goes to the FC or the radio.
 async function loadRadioWizardFromFile(title) {
-    if ((radioWizardRadioEditor && radioWizardRadioEditor.isOpen()) || radioWizardEthosShown()) {
+    if (radioWizardRadioEditor && radioWizardRadioEditor.isOpen()) {
         return;
     }
     const read = await readModelFile(window.electronAPI, {
@@ -2586,7 +2603,7 @@ function setRadioWizardSliders(ranges) {
 // tab's own save, with a preset then the video system and the reboot it needs (steps and every way they
 // can end: js/radioWizardApply.js).
 async function applyRadioWizardToFc(title) {
-    const computed = radioWizardEthosShown() ? null : radioWizardCompute();
+    const computed = radioWizardCompute();
     if (!computed || !computed.plan.ok || (computed.adjust && !computed.adjust.ok)) {
         return;
     }
@@ -2969,6 +2986,7 @@ function radioWizardSdMismatchText(compare) {
 // backup and write with read-back (runCardWrite() in js/radioWizardCard.js) -> how to select the model.
 async function applyRadioWizardToRadio(title) {
     if (radioWizardEthosShown()) {
+        await applyEthosRadioWizardToRadio(title);
         return;
     }
     const root = await askRadioWizardCard(title, radioWizardTemplateId());
@@ -3002,6 +3020,238 @@ async function applyRadioWizardToRadio(title) {
         progress.close();
     }
     await finishRadioWizardCardWrite(title, result);
+}
+
+// ---- Ethos radio: simulator, the radio's drive, one model ---------------------------------------------------------
+// Pure rules: js/radioSetup/ethosModel.js (model, sweep, judgement), js/radioSetup/ethosBoards.js (targets, pinned
+// simulator assets). In the main process js/main/ethosSim.js downloads, checks and runs the simulator in a process of
+// its own and keeps only a model file that passed; js/main/ethosStorage.js backs up the radio's models and writes that
+// file under a free model number, never over an existing one.
+
+const RADIO_WIZARD_ETHOS_STORE_KEY = 'radio_wizard_ethos_path';
+const RADIO_WIZARD_ETHOS_PROBLEMS_SHOWN = 10;
+
+function radioWizardEthosText(code) {
+    return radioWizardPlainMessage('auxiliaryRadioWizardEthosCode_' + code) || radioWizardSdText(code);
+}
+
+async function radioWizardEthosCall(name, ...args) {
+    try {
+        return await window.electronAPI[name](...args);
+    } catch (err) {
+        return { ok: false, code: 'FAILED', message: String(err) };
+    }
+}
+
+// The Ethos model of the assignment shown, made for target (null: the row's default); null when it cannot go to the radio
+function radioWizardEthosNow(target) {
+    const computed = radioWizardShown && radioWizardEthosShown() ? radioWizardCompute() : null;
+    if (!computed || !computed.ethos || !computed.ethos.ok) {
+        return null;
+    }
+    const ethos = !target || target === computed.ethos.target ? computed.ethos
+        : radioWizardEthosModel(computed.view, computed.edgetx, computed.ethos.modelName, target);
+    return ethos.ok ? { computed: computed, ethos: ethos } : null;
+}
+
+// The target whose simulator makes the model: of the row's targets with a checked simulator the first, or the one the
+// pilot picks when they differ in their switches and knobs (ethosRowTargets() groups). null = none or cancelled.
+async function askRadioWizardEthosTarget(title) {
+    const targets = ethosRowTargets(radioWizardState.transmitter);
+    if (targets.groups.length === 0) {
+        await radioWizardNotice(title, { error: radioWizardPlainMessage('auxiliaryRadioWizardEthosNoTarget', [targets.all.join(', ')]) });
+        return null;
+    }
+    if (targets.groups.length === 1) {
+        return targets.groups[0][0];
+    }
+    const $select = $('<select>').attr('aria-label', title);
+    targets.groups.forEach(function (group) {
+        $select.append($('<option>').val(group[0]).text(group.join(', ')));
+    });
+    const answer = await radioWizardAsk({
+        title: title,
+        intro: radioWizardPlainMessage('auxiliaryRadioWizardEthosTargetAsk'),
+        body: $select,
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardNext', 'next'),
+    });
+    return answer === 'next' ? $select.val() : null;
+}
+
+// The simulator of the target on this computer: downloaded on Yes when it is not (source and size asked first).
+async function readyRadioWizardEthosSimulator(title, target) {
+    const status = await radioWizardEthosCall('ethosSimStatus', target);
+    if (!status.ok) {
+        await radioWizardNotice(title, { error: radioWizardEthosText(status.code) });
+        return false;
+    }
+    if (status.cached) {
+        return true;
+    }
+    const answer = await radioWizardAsk({
+        title: title,
+        intro: radioWizardPlainMessage('auxiliaryRadioWizardEthosDownloadAsk', [target, status.release]),
+        rows: [
+            [radioWizardPlainMessage('auxiliaryRadioWizardEthosRowSource'), status.url, 'path'],
+            [radioWizardPlainMessage('auxiliaryRadioWizardEthosRowSize'), radioWizardPlainMessage('auxiliaryRadioWizardEthosSizeMb', [(status.bytes / 1048576).toFixed(1)])],
+        ],
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardEthosDownload'),
+    });
+    if (answer !== true || !radioWizardShown) {
+        return false;
+    }
+    const progress = radioWizardProgress(title, radioWizardPlainMessage('auxiliaryRadioWizardEthosDownloading', [target]));
+    const result = await radioWizardEthosCall('ethosSimDownload', target);
+    progress.close();
+    if (!result.ok) {
+        if (result.message) {
+            console.error(result.message);
+        }
+        await radioWizardNotice(title, { error: radioWizardEthosText(result.code) });
+        return false;
+    }
+    GUI.log(radioWizardPlainMessage('auxiliaryRadioWizardEthosDownloaded', [target, result.dir]));
+    return radioWizardShown;
+}
+
+// The radio's drive in USB storage mode, chosen by the pilot; null = cancelled
+async function askRadioWizardEthosFolder(title) {
+    const go = await radioWizardAsk({
+        title: title,
+        intro: radioWizardPlainMessage('auxiliaryRadioWizardEthosConnect'),
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardEthosSelect'),
+    });
+    if (go !== true || !radioWizardShown) {
+        return null;
+    }
+    const last = store.get(RADIO_WIZARD_ETHOS_STORE_KEY, null);
+    const result = await dialog.showOpenDialog({
+        title: radioWizardPlainMessage('auxiliaryRadioWizardEthosSelect'),
+        properties: ['openDirectory'],
+        ...(typeof last === 'string' && last ? { defaultPath: last } : {}),
+    });
+    if (!radioWizardShown || !result || result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return null;
+    }
+    return result.filePaths[0];
+}
+
+function radioWizardEthosProblems(problems) {
+    const texts = (problems || []).map(function (p) {
+        return radioWizardPlainMessage('auxiliaryRadioWizardEthosProblem_' + p.code, p.params) || p.text;
+    });
+    const shown = texts.slice(0, RADIO_WIZARD_ETHOS_PROBLEMS_SHOWN);
+    if (texts.length > shown.length) {
+        shown.push(radioWizardPlainMessage('auxiliaryRadioWizardEthosProblemsMore', [texts.length - shown.length]));
+    }
+    return shown;
+}
+
+// "Apply Settings to Radio" for an Ethos row: target -> simulator (download on Yes) -> the radio's drive -> model made
+// and checked in the simulator (every switch position against the FC's ranges) -> confirmation -> backup of the radio's
+// models and the write of the checked file under a free model number -> how to select it. Any failure on the way
+// writes nothing.
+async function applyEthosRadioWizardToRadio(title) {
+    if (typeof window.electronAPI.ethosMakeModel !== 'function' || !radioWizardEthosNow(null)) {
+        return;
+    }
+    const target = await askRadioWizardEthosTarget(title);
+    if (!target || !radioWizardShown || !(await readyRadioWizardEthosSimulator(title, target))) {
+        return;
+    }
+    const root = await askRadioWizardEthosFolder(title);
+    if (!root) {
+        return;
+    }
+    const info = await radioWizardEthosCall('ethosRadioInspect', root);
+    if (!info.ok) {
+        await radioWizardNotice(title, { error: radioWizardEthosText(info.code) });
+        return;
+    }
+    store.set(RADIO_WIZARD_ETHOS_STORE_KEY, info.root);
+    const file = nextEthosModelFile(info.models);
+    if (!file) {
+        await radioWizardNotice(title, { error: radioWizardPlainMessage('auxiliaryRadioWizardEthosNoFreeModel') });
+        return;
+    }
+    const now = radioWizardEthosNow(target);
+    if (!now) {
+        return;
+    }
+    const { computed, ethos } = now;
+    const steps = ethosSweepPlan(ethos.channels, ETHOS_BOARDS[target].sources);
+    const checking = radioWizardProgress(title, radioWizardPlainMessage('auxiliaryRadioWizardEthosChecking', [target]));
+    const made = await radioWizardEthosCall('ethosMakeModel', {
+        target: target, file: file, patch: ethos.patch, steps: steps, channels: ethos.channels, ranges: computed.view.ranges,
+    });
+    checking.close();
+    if (!made.ok) {
+        if (made.message) {
+            console.error(made.message);
+        }
+        await radioWizardNotice(title, { error: radioWizardEthosText(made.code), notes: radioWizardEthosProblems(made.problems) });
+        return;
+    }
+    if (!radioWizardShown) {
+        return;
+    }
+    const backupRoot = await window.electronAPI.getBackupDir();
+    const answer = await radioWizardAsk({
+        title: title,
+        intro: radioWizardPlainMessage('auxiliaryRadioWizardEthosConfirm'),
+        rows: [
+            [radioWizardPlainMessage('auxiliaryRadioWizardEthosRowRadio'), target + ', Ethos ' + ETHOS_MIN_FIRMWARE + '+'],
+            [radioWizardPlainMessage('auxiliaryRadioWizardSdRowTarget'), radioWizardSdJoin(info.root, 'models', file), 'path'],
+            [radioWizardPlainMessage('auxiliaryRadioWizardSdRowBackup'), radioWizardSdJoin(backupRoot, 'radio-sd-…-ethos-' + target.toLowerCase()), 'path'],
+            [radioWizardPlainMessage('auxiliaryRadioWizardEthosRowCheck'), radioWizardPlainMessage('auxiliaryRadioWizardEthosChecked', [steps.length])],
+        ],
+        notes: [radioWizardPlainMessage('auxiliaryRadioWizardEthosNoOverwrite'), radioWizardPlainMessage('auxiliaryRadioWizardEthos')],
+        findings: radioWizardFindingTexts(computed.radioFindings, false),
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardSdBackupAndWrite'),
+    });
+    if (answer !== true || !radioWizardShown) {
+        return;
+    }
+    // Changed while the dialog was open: not the model that was checked
+    const again = radioWizardEthosNow(target);
+    if (!again || JSON.stringify(again.ethos.patch) !== JSON.stringify(ethos.patch)) {
+        await radioWizardNotice(title, { error: radioWizardPlainMessage('auxiliaryRadioWizardControlStale') });
+        return;
+    }
+    const busy = radioWizardProgress(title, radioWizardPlainMessage('auxiliaryRadioWizardEthosBusy'));
+    GUI.log(radioWizardPlainMessage('auxiliaryRadioWizardEthosBackupStart', [info.root]));
+    const backup = await radioWizardEthosCall('ethosRadioBackup', info.root, { target: target, expectedIdentity: info.identity });
+    let write = null;
+    if (backup.ok) {
+        GUI.log(radioWizardPlainMessage('auxiliaryRadioWizardEthosBackupDone', [backup.files, backup.dir]));
+        write = await radioWizardEthosCall('ethosRadioWriteModel', info.root, {
+            token: made.token, file: file, expectedIdentity: info.identity, backupDir: backup.dir,
+        });
+    }
+    busy.close();
+    const failed = !backup.ok ? backup : (!write.ok ? write : null);
+    if (failed) {
+        if (failed.message) {
+            console.error(failed.message);
+        }
+        await radioWizardNotice(title, {
+            error: !backup.ok ? radioWizardPlainMessage('auxiliaryRadioWizardSdBackupFailed', [radioWizardEthosText(backup.code)])
+                : radioWizardPlainMessage('auxiliaryRadioWizardSdWriteFailed', [radioWizardEthosText(write.code), backup.dir]),
+        });
+        return;
+    }
+    GUI.log(radioWizardPlainMessage('auxiliaryRadioWizardSdWrittenLog', [write.path, backup.dir]));
+    await radioWizardNotice(title, {
+        intro: radioWizardPlainMessage('auxiliaryRadioWizardSdWrittenTitle'),
+        rows: [
+            [radioWizardPlainMessage('auxiliaryRadioWizardSdRowTarget'), write.path, 'path'],
+            [radioWizardPlainMessage('auxiliaryRadioWizardSdRowBackup'), backup.dir, 'path'],
+        ],
+        notes: [
+            radioWizardPlainMessage('auxiliaryRadioWizardEthosWrittenSelect', [ethos.patch.name]),
+            radioWizardPlainMessage('auxiliaryRadioWizardEthosCheckBeforeFlight'),
+        ],
+    });
 }
 
 async function radioWizardCardCall(name, root, options) {

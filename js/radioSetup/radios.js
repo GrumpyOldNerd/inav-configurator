@@ -158,9 +158,10 @@ export const RADIOS = deepFreeze([
 // Row preselected when nothing valid is stored (the X10/TX16S template, as before the list).
 export const DEFAULT_RADIO_ID = 'horus';
 
-// Ethos transmitters (FrSky, and KAVAN radios running Ethos), in the dropdown as work in progress: the wizard reads and
-// writes no Ethos model yet. Each row draws its avatar and gets a template without a model file (rowTemplates.js
-// ethosTemplate()); everything that loads, saves or writes is refused while one is chosen (isEthosRadio()).
+// Ethos transmitters (FrSky, and KAVAN radios running Ethos), in the dropdown as beta: the wizard writes their model
+// through the Ethos simulator (ethosModel.js, ethosBoards.js) and reads none yet. Each row draws its avatar and gets a
+// template without an EdgeTX file (rowTemplates.js ethosTemplate()); loading a model from the radio is refused while
+// one is chosen (isEthosRadio()).
 // Columns as RADIOS, with template, family and color null and no variants (no EdgeTX board, so radioForBoard() never
 // finds them, the SD card check accepts none and radioModelBoard() is null), plus
 //   system    'ethos'
@@ -169,11 +170,16 @@ export const DEFAULT_RADIO_ID = 'horus';
 //   switches  physical switches (TOGGLE = momentary button), then the function buttons as SWn:FS; pots: pots and
 //             sliders, POT where no centre detent is documented. Names and types from the radios' manuals and the
 //             labelled figures of the Ethos User Manual; the source of each drawing (drawings/) says what is assumed.
+//             Switch types as the 26.2.1 simulators of the targets configure them (ethosBoards.js): the X20 Pro AW has
+//             SG as a 2-position switch and so a row of its own, the XE SH is a 2-position switch, the KAVAN V15 has
+//             SE as a 2-position switch and SF as a button. SL3 of the X20 family is S3 in the firmware (its drawing
+//             names it so; drawn as the slider the photos show).
 // Left out: VX10 and VX10-HD (surface radios); Horus X10, X10 Express and X12S stay EdgeTX rows above (their last
 // Ethos release is 1.5).
 // Order: maker, then name.
 const X20_SWITCHES = [...POS3_8, 'SI:TOGGLE', 'SJ:TOGGLE'];
 const X14_SWITCHES = ['SA:3POS', 'SB:3POS', 'SC:3POS', 'SD:3POS', 'SE:TOGGLE', 'SF:2POS', 'SG:TOGGLE', 'SH:TOGGLE', 'SW1:FS', 'SW2:FS', 'SW3:FS', 'SW4:FS'];
+const V15_SWITCHES = ['SA:3POS', 'SB:3POS', 'SC:3POS', 'SD:3POS', 'SE:2POS', 'SF:TOGGLE', 'SG:TOGGLE', 'SH:TOGGLE', 'SW1:FS', 'SW2:FS', 'SW3:FS', 'SW4:FS'];
 const X20_POTS = ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER', 'SL3:SLIDER'];
 
 function ethos(id, maker, label, targets, switches, pots) {
@@ -183,21 +189,23 @@ function ethos(id, maker, label, targets, switches, pots) {
 export const ETHOS_RADIOS = deepFreeze([
     ethos('x18', 'FrSky', 'FrSky Tandem X18/X18S/X18SE/X18R/X18RS', ['X18', 'X18S', 'X18R', 'X18RS'],
         [...X20_SWITCHES, ...FS6], ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER']),
-    ethos('x20pro', 'FrSky', 'FrSky Tandem X20 Pro/Pro AW', ['X20PRO', 'X20PROAW'],
+    ethos('x20pro', 'FrSky', 'FrSky Tandem X20 Pro', ['X20PRO'],
         [...X20_SWITCHES, 'SK:2POS', 'SL:2POS', ...FS6], X20_POTS),
+    ethos('x20proaw', 'FrSky', 'FrSky Tandem X20 Pro AW', ['X20PROAW'],
+        [...POS3_8.map((s) => (s === 'SG:3POS' ? 'SG:2POS' : s)), 'SI:TOGGLE', 'SJ:TOGGLE', 'SK:2POS', 'SL:2POS', ...FS6], X20_POTS),
     ethos('x20', 'FrSky', 'FrSky Tandem X20/X20S/X20 HD', ['X20', 'X20S', 'X20HD', 'X20SHD'],
         [...X20_SWITCHES, ...FS6], X20_POTS),
     ethos('x20r', 'FrSky', 'FrSky Tandem X20R/X20RS', ['X20R', 'X20RS'],
         [...X20_SWITCHES, ...FS6], X20_POTS),
     ethos('xe', 'FrSky', 'FrSky Tandem XE/XE RS', ['XE', 'XES', 'XERS', 'XERSHD'],
-        ['SA:3POS', 'SB:2POS', 'SD:3POS', 'SE:3POS', 'SH:TOGGLE', 'SI:3POS', 'SK:3POS', 'SL:3POS', ...FS6],
+        ['SA:3POS', 'SB:2POS', 'SD:3POS', 'SE:3POS', 'SH:2POS', 'SI:3POS', 'SK:3POS', 'SL:3POS', ...FS6],
         ['P1:POT', 'P2:POT', 'P3:POT', 'P4:POT', 'SL1:SLIDER', 'SL2:SLIDER', 'SL3:SLIDER', 'SL4:SLIDER']),
     ethos('twxlite', 'FrSky', 'FrSky Twin X Lite/S/RII', ['TWXLITE', 'TWXLITES', 'TWXLITERII', 'TWXLITEP'],
         ['SA:3POS', 'SB:3POS', 'SC:2POS', 'SD:2POS', 'SE:TOGGLE', 'SF:TOGGLE', 'SW1:FS', 'SW2:FS', 'SW3:FS', 'SW4:FS'], ['SL1:SLIDER', 'SL2:SLIDER']),
     ethos('x14', 'FrSky', 'FrSky Twin X14/X14S/X14RS, Turnigy T14', ['X14', 'X14S', 'X14RS', 'T14'],
         X14_SWITCHES, ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER']),
     ethos('kavan_v15', 'KAVAN', 'KAVAN V15', ['V15'],
-        X14_SWITCHES, ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER']),
+        V15_SWITCHES, ['P1:POT', 'P2:POT', 'SL1:SLIDER', 'SL2:SLIDER']),
     ethos('kavan_v20', 'KAVAN', 'KAVAN V20/V20 Pro', ['V20', 'V20PRO'],
         [...X20_SWITCHES, ...FS6], X20_POTS),
 ]);

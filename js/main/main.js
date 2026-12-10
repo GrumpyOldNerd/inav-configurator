@@ -1,5 +1,5 @@
 import { chmod, rm, mkdirSync, existsSync } from 'node:fs';
-import { app, BrowserWindow, ipcMain, Menu, MenuItem, shell, dialog, session } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, MenuItem, shell, dialog, session, net } from 'electron';
 import windowStateKeeper from 'electron-window-state';
 import Store from "electron-store";
 import path from 'path';
@@ -7,13 +7,16 @@ import { fileURLToPath } from 'node:url';
 import started from 'electron-squirrel-startup';
 import { writeFile, readFile, appendFile, readdir, mkdir, access } from 'node:fs/promises';
 import * as fsPromises from 'node:fs/promises';
-import { execFile } from 'node:child_process';
+import { execFile, fork } from 'node:child_process';
 
 import tcp from './tcp';
 import udp from './udp';
 import serial from './serial';
 import child_process from './child_process';
 import { createRadioSd } from './radioSd';
+import { createEthosSim, writeCheckedModel } from './ethosSim';
+import { createEthosStorage } from './ethosStorage';
+import JSZip from 'jszip';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -520,6 +523,32 @@ app.whenReady().then(() => {
   ipcMain.handle('radioSdBackup', (_event, root, options) => radioSd.backup(root, options || {}));
   ipcMain.handle('radioSdWriteModel', (_event, root, options) => radioSd.writeModel(root, options || {}));
   ipcMain.handle('radioSdEject', (_event, root) => radioSd.eject(root));
+
+  // Ethos radios of the Modes & Radio Wizard: the simulator that makes their model file (js/main/ethosSim.js, a child
+  // process of its own per run) and the radio's storage folder (js/main/ethosStorage.js). The model file the renderer
+  // asks to write is only the one a checked run kept (token).
+  const ethosSim = createEthosSim({
+    fs: fsPromises,
+    path,
+    cacheRoot: () => path.join(app.getPath('userData'), 'ethos-simulator'),
+    fetch: (url) => net.fetch(url),
+    JSZip,
+    fork,
+    execPath: process.execPath,
+    childScript: path.join(__dirname, 'ethosSimChild.js'),
+    env: process.env,
+  });
+  const ethosStorage = createEthosStorage({
+    fs: fsPromises,
+    platform: process.platform,
+    getBackupRoot: () => path.join(app.getPath('userData'), 'inav-backups'),
+  });
+  ipcMain.handle('ethosSimStatus', (_event, target) => ethosSim.status(target));
+  ipcMain.handle('ethosSimDownload', (_event, target) => ethosSim.download(target));
+  ipcMain.handle('ethosMakeModel', (_event, request) => ethosSim.makeModel(request || {}));
+  ipcMain.handle('ethosRadioInspect', (_event, root) => ethosStorage.inspect(root));
+  ipcMain.handle('ethosRadioBackup', (_event, root, options) => ethosStorage.backup(root, options || {}));
+  ipcMain.handle('ethosRadioWriteModel', (_event, root, options) => writeCheckedModel(ethosSim, ethosStorage, root, options));
 
   ipcMain.on('startChildProcess', (_event, command, args, opts) => {
     child_process.start(path.join(getSitlBasePath(), command), args, opts, mainWindow);
