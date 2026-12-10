@@ -39,7 +39,7 @@ import store from './../js/store';
 import interval from './../js/intervals';
 import ServoMixRule from './../js/servoMixRule';
 import BitHelper from './../js/bitHelper';
-import { PLATFORM } from './../js/model';
+import { PLATFORM, mixer } from './../js/model';
 import {
     buildMixer, checkAssignment, controlChecks, provisionalMixer, planLogicConditions, endpointMemory,
     radioChannelPlan, rcChannelsInRules, skipElements, skipChoices, gimbalAxisChoices, throwsMemory, differentialOf,
@@ -67,6 +67,11 @@ import {
     tailRow, surfaceRows, motorRows, tiltSafetyRow, pickButtons, contentTilt, updateTilt, tiltWatchdog, restoreServos,
     bindVtol, VTOL_ACTIONS, VTOL_CONTENT,
 } from './servoWizardVtol.js';
+import {
+    hasMotorStep, toMotors, enterMotors, contentMotors, summaryMotors, motorLabels, motorModelState, motorDirection, pickMotor,
+    stopMotorStep, cleanupMotorStep, bindMotors, MOTOR_ACTIONS,
+} from './servoWizardMotors.js';
+import { motorOrderOf, withFcWiring } from './../js/servoWizardMotors.js';
 
 // Store entries by physical FC (js/fcIdentity.js, board and MCU unique ID): an interrupted
 // run with its backup, the builds, the recovery records. The run was one record for all
@@ -573,6 +578,11 @@ function hasProvisional(build) {
 // Without servos there is nothing to identify and to check: after the reboot straight to apply
 function skipServoPages() {
     if (W.page !== 'safety' || W.gen.servoCount) return;
+    // the motors are found all the same (tabs/servoWizardMotors.js); apply follows from there
+    if (hasMotorStep()) {
+        enterMotors();
+        return;
+    }
     takeFinal();
     W.page = 'apply';
 }
@@ -1118,13 +1128,13 @@ function contentReview() {
     <div class="servo-wizard-buttons">
       ${button('redo', t('servoWizardRedo'))}
       ${button('abort', t('servoWizardAbortRestore'), 'modal__button--warning')}
-      ${button('to-control', t(hasTilt() ? 'servoWizardNext' : 'servoWizardToControl'), 'modal__button--main', errors.length > 0 || nothingLeft)}
+      ${button('to-control', t(hasTilt() || hasMotorStep() ? 'servoWizardNext' : 'servoWizardToControl'), 'modal__button--main', errors.length > 0 || nothingLeft)}
     </div>
     ${planned ? cliBlock([...smixLines(planned.rules), ...servoLines(planned.servos)], 'servoWizardCliPlanned') : ''}`;
 }
 
 // Two motors on the wing: differential thrust is not part of the checks
-const twinWarning = () => (isTwin(W.gen.build.drive) ? warningP(t('servoWizardControlTwin')) : '');
+const twinWarning = () => (isTwin(W.gen.build.drive) ? warningP(t('servoWizardControlTwin', [motorOrderOf(W.build).indexOf('L') + 1])) : '');
 
 const isPosed = () => !!W.pose && W.pose.posed;
 
@@ -1189,6 +1199,7 @@ const ACTIVE_CONTENT = {
     safety: contentSafety,
     identify: contentIdentify,
     review: contentReview,
+    motors: contentMotors,
     control: contentControl,
     apply: contentApply,
 };
@@ -1202,6 +1213,7 @@ function summary(step) {
         case 'identify': return t('servoWizardSummaryIdentify', [W.assignment.filter(Boolean).length, W.gen.servoCount]);
         case 'review': return t('servoWizardReviewOk');
         case 'tilt': return t('servoWizardSummaryTilt');
+        case 'motors': return summaryMotors();
         case 'control': {
             const checks = runChecks();
             return t('servoWizardSummaryControl', [checks.filter((c) => W.checks[c.id]).length, checks.length]);
@@ -1235,6 +1247,8 @@ function render() {
     const $view = $('#servo-wizard-view');
     if (!W.shown || !$view.length) return;
     if (W.page === 'build' && !W.loading) W.gen = generateForFc(W.build);
+    // nothing twitches outside the motor step, whatever left it
+    if (W.page !== 'motors') stopMotorStep();
     const $boxes = $view.find('.servo-wizard-boxes');
     $view.toggleClass('is-working', W.working || W.leaving);
     $view.find('[data-action="leave"]').toggleClass('is-disabled', W.busy || W.leaving);
@@ -1251,7 +1265,7 @@ function render() {
     if (W.page === 'interrupted') {
         html += `<div class="servo-wizard-box gui_box grey is-active"><div class="spacer_box">${errorHtml()}${contentInterrupted()}</div></div>`;
     }
-    html += stepStates(W.page, { tilt: hasTilt(), servos: W.gen.servoCount > 0 }).map((s) => {
+    html += stepStates(W.page, { tilt: hasTilt(), servos: W.gen.servoCount > 0, motors: hasMotorStep() }).map((s) => {
         if (s.state === 'active' && W.page === 'build') return contentBuild(s);
         if (s.state === 'active' && W.page === 'tilt') return contentTilt(s);
         // the reboot for the servo outputs comes before the safety checks: its own title
@@ -1315,6 +1329,8 @@ function modelState() {
             return { labels, marked: [], deflections: cur ? checkDeflections(surfaces, cur.expected, SHOW_DEFLECTION) : {},
                 animate: true, arrows: true, pick: false };
         }
+        case 'motors':
+            return motorModelState(labels);
         case 'tilt':
         case 'apply':
             return { ...plain, labels };
@@ -1342,14 +1358,17 @@ function updateModel() {
     $view.find('.servo-wizard-model-hint').text(modelHint());
     const st = modelState();
     if (W.viewer) {
-        W.viewer.show(W.build, st);
-        // Control: lower and from behind, so up / down and left / right movements and their arrows show
-        W.viewer.setDefaultDirection(W.page === 'control' ? CHECK_VIEW : null);
+        // the motor numbers as the outputs drive them; only surfaces are clicked, unless the page says otherwise
+        W.viewer.show(W.build, { ...st, labels: { ...motorLabels(), ...st.labels }, pickable: st.pickable ?? Object.keys(st.labels) });
+        // Control: lower and from behind, so up / down and left / right movements and their arrows show.
+        // Motor step: along the thrust of the motor whose direction is asked.
+        W.viewer.setDefaultDirection(W.page === 'control' ? CHECK_VIEW : (W.page === 'motors' && motorDirection()) || null);
         return;
     }
     // No WebGL: the top view avatar, clickable while identifying
     const identify = W.page === 'identify';
-    $view.find('.servo-wizard-stage').toggleClass('is-clickable', st.pick).html(avatar((s) => ({
+    // the motor step without WebGL: its buttons only (the avatar names surfaces, no motors)
+    $view.find('.servo-wizard-stage').toggleClass('is-clickable', st.pick && W.page !== 'motors').html(avatar((s) => ({
         selected: identify && st.marked.includes(s.id),
         assigned: identify && st.labels[s.id] !== null && !st.marked.includes(s.id),
         error: W.page === 'review' && st.marked.includes(s.id),
@@ -1385,7 +1404,7 @@ function showView() {
     W.shown = true;
     if (!W.viewer && !W.no3d) {
         const stage = $('#servo-wizard-view .servo-wizard-stage').empty()[0];
-        W.viewer = stage ? createServoWizardViewer(stage, { onPick: pickSurface }) : null;
+        W.viewer = stage ? createServoWizardViewer(stage, { onPick: (id) => (W.page === 'motors' ? pickMotor(id) : pickSurface(id)) }) : null;
         W.no3d = !W.viewer;
         $('#servo-wizard-view .servo-wizard-views').toggleClass('is-hidden', W.no3d)
             .find('[data-view]').removeClass('is-active').filter('[data-view="default"]').addClass('is-active');
@@ -1405,6 +1424,7 @@ function disposeTips() {
 
 // Back to the mixer view (UI only; undoRun() or the actions have dealt with the FC)
 function hideView() {
+    stopMotorStep();
     W.shown = false;
     manualMode.want('servoWizard', false).catch(logError);
     disposeViewer();
@@ -1543,10 +1563,13 @@ function bindView() {
         e.preventDefault();
         if ($(this).hasClass('is-disabled')) return;
         const name = $(this).data('action');
-        const action = (isVtol() && VTOL_ACTIONS[name]) || ACTIONS[name];
+        const action = MOTOR_ACTIONS[name] || (isVtol() && VTOL_ACTIONS[name]) || ACTIONS[name];
+        // every other action leaves the motor step: the motors stop at once, not after it
+        if (W.page === 'motors' && !MOTOR_ACTIONS[name]) stopMotorStep();
         if (action) userAction(action);
     });
     bindVtol($view);
+    bindMotors($view);
 }
 
 function setBusy(busy) {
@@ -1728,9 +1751,36 @@ async function identifyAgain() {
     await gotoPosition(0, true);
 }
 
+// The FC's motor wiring as last read (loadState). Both profiles of a VTOL report its preset; the
+// hover profile is the second one (js/vtolWrite.js, js/vtolSwitch.js prepareProfiles), active or not.
+function fcWiring() {
+    const hover = FC.CONFIG.mixer_profile === 1 ? readMotorRulesPlain() : W.otherMotorRules;
+    return { vtolLayout: mixer.getById(FC.MIXER_CONFIG.appliedMixerPreset)?.vtol ?? null, hover, rules: readMotorRulesPlain() };
+}
+
+// Nothing goes on with an error in the plan: the motor step can bring one (measured spins)
+function refusePlanErrors() {
+    const error = W.gen.problems.find((p) => p.severity === 'error');
+    if (error) throw new Error(problemText(error));
+}
+
+// Without servos nothing to check: from the motors to apply, the motor rules as found
+function motorsToApply() {
+    takeFinal();
+    if (!isVtol()) {
+        W.motorPlan = motorPlanFor(W.build);
+        if (W.motorPlan.write) W.motorSlots = Math.max(W.motorSlots, W.motorPlan.slots);
+    }
+    W.page = 'apply';
+}
+
 function startBuildRun() {
     const problems = preflightProblems();
     if (problems.length) throw new Error(problemText(problems[0]));
+    // a new run starts from the motors as the FC drives them, not as an earlier run found them;
+    // the plan follows (the provisional mixer is written from it)
+    W.build = withFcWiring(W.build, fcWiring());
+    W.gen = generateForFc(W.build);
     saveBuild(W.build);
 }
 
@@ -1827,6 +1877,16 @@ const ACTIONS = {
     prev: async () => { await gotoPosition(W.pos - 1); },
     redo: identifyAgain,
     'to-control': async () => {
+        if (W.page === 'motors') refusePlanErrors();
+        // The motors first (tabs/servoWizardMotors.js), if the build has any
+        if (W.page !== 'motors' && hasMotorStep()) {
+            await toMotors();
+            return;
+        }
+        if (W.page === 'motors' && !W.gen.servoCount) {
+            motorsToApply();
+            return;
+        }
         // Back to the saved servo config first, then the final mixer in RAM
         await endSession();
         takeFinal();
@@ -1853,6 +1913,7 @@ const ACTIONS = {
         W.page = 'apply';
     },
     apply: async () => {
+        refusePlanErrors();
         // the final servo config, never a pose, goes to the EEPROM: release (throws while a
         // servo could not be released), then the final configs once more over whatever is in RAM
         await releasePose();
@@ -2136,8 +2197,10 @@ const SESSION_WATCHDOG_ERROR = { aborted: 'servoWizardArmedAbort', lost: 'servoW
 
 async function watchdogTick() {
     if (W.busy) return;
-    if (W.page === 'tilt') {
-        await tiltWatchdog();
+    // tilt servos held: on their page, and in the airplane position during the motor step
+    if (W.page === 'tilt' || (W.page === 'motors' && hasTilt())) {
+        // the tilt servos no longer held: nothing twitches on in the motor step
+        await tiltWatchdog(() => { if (W.page === 'motors') stopMotorStep(); });
         return;
     }
     // check page: a pose freezes the surfaces, released as soon as the FC is armed
@@ -2207,6 +2270,7 @@ async function open(page) {
             // leftovers of an interrupted session first, so no held config becomes the backup
             if (!(await W.recovery)) throw new Error(t('servoWizardRecoveryFailed', [recoveryError]));
             await loadState();
+            if (W.page === 'build') W.build = withFcWiring(W.build, fcWiring());
             W.gen = generateForFc(W.build);
             skipServoPages();
         } finally {
@@ -2323,6 +2387,8 @@ const servoWizard = {
     // (js/servoWizardUi.js wizardPreview). For the mixer tab's 3D preview, radioPlan and
     // deflectionSource.
     previewBuild() {
+        // the hover profile of a VTOL reports its preset too: its rules are not the wizard's airplane
+        if (FC.MIXER_CONFIG.platformType != PLATFORM.AIRPLANE) return null;
         return wizardPreview({ entry: savedEntry(), appliedPreset: FC.MIXER_CONFIG.appliedMixerPreset,
             rules: FC.SERVO_RULES.get(), presetFor });
     },
@@ -2435,7 +2501,13 @@ const servoWizard = {
      * restored and read back before callback, and GUI.connect_lock keeps tab clicks and
      * the connect button away meanwhile (configurator_main.js, serial_backend.js).
      */
+    // A twitching motor stops at once, the stop written to the connection directly; the mixer
+    // tab calls it first thing in its cleanup, before anything that waits
+    stopMotors() {
+        cleanupMotorStep();
+    },
     cleanup(callback) {
+        cleanupMotorStep();
         const $connect = $('div.connect_controls a.connect');
         let lockBefore = false;
         leaveSequence({
@@ -2492,10 +2564,10 @@ export function servoWizardRunPending() {
 // For tabs/servoWizardVtol.js and tabs/vtolSwitch.js
 export {
     W, t, fcIo, manualMode, mspCall, loadLogicConditions, readLogicConditionsPlain, writeLogicConditionSlots, putServoRules, sendServoRules,
-    writeMotorRule, writeServoConfigs, savedEntry,
-    render, box, button, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, checksHtml, isPosed, problemText,
+    writeMotorRule, writeServoConfigs, savedEntry, saveBuild, generateForFc,
+    render, box, button, selectRow, toggleRow, options, noteP, warningP, errorP, errorHtml, cliBlock, rebootHtml, checksHtml, isPosed, problemText,
     surfaceName, surfaceById, dirsFor, pickSurface,
-    runGen, lastLogic, startBuildRun, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
+    runGen, lastLogic, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
     identifyAgain, runApplied, endRun, hideView, rebootFc,
 };
 export default servoWizard;

@@ -2393,6 +2393,123 @@
     "motorsEnableControl": {
         "message": "Ich verstehe die Risiken, die Propeller sind entfernt - Motorsteuerung aktivieren."
     },
+    "motorReorderStartOver": {
+        "message": "Neu beginnen"
+    },
+    "motorReorderOpen": {
+        "message": "Motoren umbelegen"
+    },
+    "motorReorderTitle": {
+        "message": "Motoren umbelegen"
+    },
+    "motorReorderRiskTitle": {
+        "message": "Sicherheitshinweis"
+    },
+    "motorReorderStep1": {
+        "message": "Akku anstecken und das ESC-Protokoll einstellen."
+    },
+    "motorReorderStep2": {
+        "message": "Jeder Motor zuckt in kurzen Stößen, während du ihn suchst."
+    },
+    "motorReorderStep3": {
+        "message": "Klicke im Bild den Motor an, der sich bewegt, dann startet der nächste."
+    },
+    "motorReorderStep4": {
+        "message": "Beim Speichern werden die Motorregeln des aktiven Mixer-Profils umsortiert, dann speichert der Flight Controller und startet neu."
+    },
+    "motorReorderExplanation": {
+        "message": "Das ist eine Alternative zum Mixer Wizard im Tab Mixer."
+    },
+    "motorReorderStart": {
+        "message": "Start"
+    },
+    "motorReorderDone": {
+        "message": "Fertig! Klicke einen Motor an, um ihn noch einmal zu prüfen, dann speichern."
+    },
+    "motorReorderSaving": {
+        "message": "Speichern und Neustart ..."
+    },
+    "motorReorderSave": {
+        "message": "Speichern"
+    },
+    "motorReorderRerunNote": {
+        "message": "Ein später geladenes Preset oder ein geänderter Ausgangsmodus eines Timers ändert die Reihenfolge wieder. Dann diesen Dialog noch einmal ausführen."
+    },
+    "motorReorderFcChanged": {
+        "message": "Der Mixer auf dem Flight Controller hat sich geändert, während dieser Dialog offen war. Nichts wurde gespeichert. Schließe den Dialog und beginne neu."
+    },
+    "motorReorderSaveFailed": {
+        "message": "Speichern fehlgeschlagen. Schließe den Dialog, prüfe den Mixer und beginne neu."
+    },
+    "motorReorderReasonCheckingFirmware": {
+        "message": "Prüfe, ob die Firmware das Umbelegen kann ..."
+    },
+    "motorReorderReasonFirmware": {
+        "message": "Diese Firmware kann keine Motoren umbelegen (ihr fehlen die Befehle des Motor-Wizards)."
+    },
+    "motorReorderReasonPlatform": {
+        "message": "Nur für Multirotoren und Tricopter."
+    },
+    "motorReorderReasonPreset": {
+        "message": "Nur für Mixer-Presets mit Rahmenbild. Eigene Mixer werden im Tab Mixer eingerichtet."
+    },
+    "motorReorderReasonMotorCount": {
+        "message": "Die Zahl der Motorregeln passt nicht zum Mixer-Preset."
+    },
+    "motorReorderReasonTooManyMotors": {
+        "message": "Nur für bis zu 8 Motoren."
+    },
+    "motorReorderReasonRulesDiffer": {
+        "message": "Die Motorregeln weichen vom Mixer-Preset ab. Lade zuerst das Preset im Tab Mixer."
+    },
+    "motorReorderReasonArmed": {
+        "message": "Nicht verfügbar, solange scharfgeschaltet."
+    },
+    "motorReorderVtolStep4": {
+        "message": "Beim Speichern kommen die Motorregeln beider Mixer-Profile in die neue Reihenfolge, dann speichert der Flight Controller und startet neu."
+    },
+    "motorReorderVtolTiltView": {
+        "message": "Das Bild zeigt das Fluggerät von oben, Nase oben."
+    },
+    "motorReorderVtolTailView": {
+        "message": "Das Bild zeigt das Fluggerät im Horizontalflug von hinten, Oberseite oben."
+    },
+    "motorReorderVtolRestored": {
+        "message": "Speichern fehlgeschlagen. Beide Mixer-Profile sind wieder wie vorher. Schließe den Dialog und beginne neu."
+    },
+    "motorReorderVtolRestoreFailed": {
+        "message": "Speichern fehlgeschlagen, und der vorherige Mixer konnte noch nicht zurückgeschrieben werden. Er wird bei der nächsten Verbindung zurückgeschrieben."
+    },
+    "motorReorderVtolPending": {
+        "message": "Ein abgebrochenes Umbelegen ist noch nicht rückgängig gemacht. Verbinde neu: Dann wird der Mixer von vorher zurückgeschrieben."
+    },
+    "motorReorderVtolNoId": {
+        "message": "Der Flight Controller meldet keine eindeutige ID, deshalb kann keine Sicherung gehalten werden. Nichts wurde gespeichert."
+    },
+    "motorReorderVtolRecovered": {
+        "message": "Motoren umbelegen: Das letzte Umbelegen wurde abgebrochen. Beide Mixer-Profile und die Modi sind wieder wie vorher. Führe Motoren umbelegen noch einmal aus."
+    },
+    "motorReorderVtolRecoveryFailed": {
+        "message": "Motoren umbelegen: Das letzte Umbelegen wurde abgebrochen und konnte nicht rückgängig gemacht werden ($1). Verbinde neu, bevor du fliegst oder etwas speicherst."
+    },
+    "motorReorderRiskNotice": {
+        "message": "Alle Propeller abnehmen, sonst Verletzungsgefahr! Die Motoren zucken nacheinander."
+    },
+    "motorReorderPropsOff": {
+        "message": "Ich verstehe die Risiken, die Propeller sind entfernt."
+    },
+    "motorReorderRefused": {
+        "message": "Der Flight Controller hat den Motor nicht laufen lassen: Er ist scharfgeschaltet, oder den Motor gibt es nicht. Nichts wurde gespeichert."
+    },
+    "motorReorderClickSpinning": {
+        "message": "Motorausgang $1: Klicke den Motor an, der zuckt."
+    },
+    "motorReorderReasonVtolProfile": {
+        "message": "Motoren in beiden Mixer-Profilen: Umbelegen geht hier nur bei einem VTOL-Preset und mit aktivem Mixer-Profil 1 (Flugzeug). Beide Profile ändern sich gemeinsam."
+    },
+    "motorReorderVtolUnknown": {
+        "message": "Die Motorregeln auf dem Flight Controller passen nicht zu den Motoren dieses VTOL-Presets. Richte die Motoren mit dem Servo Wizard ein."
+    },
     "sensorsInfo": {
         "message": "Bedenke, dass schnelle Aktualisierungsraten und das gleichzeitige Rendern mehrerer Graphen ressourcenintensiv sind und deinen Akku schneller leeren, wenn du einen Laptop verwendest.<br />Wir empfehlen, nur Graphen für die Sensoren zu rendern, die dich interessieren, und dabei sinnvolle Aktualisierungsraten zu verwenden."
     },
@@ -7182,7 +7299,7 @@
         "message": "Der Wizard schreibt die Motorregeln des passenden INAV-Presets (Motor 1 mit positivem Gieren)."
     },
     "servoWizardControlTwin": {
-        "message": "Den Differenzialschub kann der Wizard hier nicht prüfen: Die Motoren laufen nur scharfgeschaltet, und der Wizard treibt nie einen Motor an. Prüfe ihn am Bench ohne Propeller: scharfgeschaltet muss Gieren rechts den linken Motor (Motor 1, bei motor_direction_inverted OFF) schneller machen."
+        "message": "Den Differenzialschub kann der Wizard hier nicht prüfen: Die Motoren laufen nur scharfgeschaltet unter Last. Prüfe ihn am Bench ohne Propeller: scharfgeschaltet muss Gieren rechts den linken Motor (Motor $1, bei motor_direction_inverted OFF) schneller machen."
     },
     "servoWizardApplyMotors": {
         "message": "Der Motormischer wird mit $1 Motor(en) gespeichert."
@@ -7425,7 +7542,7 @@
         "message": "Spoiler, Einziehfahrwerk, Klapptriebwerk und freie Kanäle können sich ±$1 µs aus ihrer Mitte bewegen, ohne an einen Anschlag zu fahren (Endpunkte im Tab Ausgänge gesetzt oder Anlenkung ausgehängt). Elektrische Einziehfahrwerke schalten an der Mitte: Modell auf dem Bock oder Fahrwerk abgesteckt"
     },
     "servoWizardSafetyOutputs": {
-        "message": "Diese Ausgänge werden gefahren, Motorausgänge nie:"
+        "message": "Diese Ausgänge werden gefahren, Motorausgänge in diesem Schritt nicht:"
     },
     "servoWizardSafetyRam": {
         "message": "Alles bleibt im RAM, bis du übernimmst. Reißt die Verbindung ab, FC stromlos machen, dann ist nichts verändert."
@@ -7850,8 +7967,17 @@
     "mixerVtolOneProfile": {
         "message": "braucht zwei Mixer-Profile, dieses Board hat eines"
     },
-    "mixerVtolHover": {
-        "message": "Schwebeprofil eines VTOLs. Servo-Wizard und Throws-Wizard gibt es im Flugzeugprofil:<br />Sender an, VTOL-Schalter auf <b>FIXED WING</b>."
+    "mixerVtolMode": {
+        "message": "Aktiv: $1 (Mixer-Profil $2)"
+    },
+    "mixerVtolModeSwitch": {
+        "message": "Aktiv: $1 (Mixer-Profil $2, VTOL-Schalter CH $3)"
+    },
+    "mixerVtolModeAirplane": {
+        "message": "Flugzeug"
+    },
+    "mixerVtolModeHover": {
+        "message": "Schwebeflug"
     },
     "mixerVtolUseWizard": {
         "message": "Ein VTOL braucht beide Mixer-Profile.<br />Klicke auf <b>Servo-Wizard öffnen</b>: Er richtet Motoren, Servos, beide Profile und den VTOL-Schalter ein."
@@ -7864,6 +7990,60 @@
     },
     "servoWizardSummaryTilt": {
         "message": "Alle Kippstellungen bestätigt."
+    },
+    "servoWizardPage_motors": {
+        "message": "Motoren"
+    },
+    "servoWizardStepInfo_motors": {
+        "message": "Jeder Motor zuckt; du klickst ihn an und sagst, wie er dreht."
+    },
+    "servoWizardSummaryMotors": {
+        "message": "Reihenfolge und Drehrichtung von $1 Motoren ermittelt."
+    },
+    "servoWizardSummaryMotorsKept": {
+        "message": "Reihenfolge und Drehrichtung der Motoren wie bisher."
+    },
+    "servoWizardMotorsIntro": {
+        "message": "Wie bei den Servos: Ein Motorausgang nach dem anderen zuckt in kurzen Stößen. Klicke den Motor an, der zuckt, und sag dann, wie er dreht. Der Mischer richtet sich nach den Motoren, wie sie verdrahtet sind und drehen."
+    },
+    "servoWizardMotorsTilt": {
+        "message": "Die Kippservos halten dabei die Flugzeugstellung."
+    },
+    "servoWizardMotorsNoFirmware": {
+        "message": "Diese Firmware kann keine Motoren zucken lassen: Reihenfolge und Drehrichtung bleiben, wie sie sind."
+    },
+    "servoWizardMotorsDirection_behind": {
+        "message": "$1: Wie dreht er, von hinten in Flugrichtung gesehen?"
+    },
+    "servoWizardMotorsDirection_above": {
+        "message": "$1: Wie dreht er, von oben gesehen?"
+    },
+    "servoWizardMotorsDirection_tailsitter": {
+        "message": "$1: Wie dreht er, von hinten in Flugrichtung gesehen, also von unten, solange er auf dem Heck steht?"
+    },
+    "servoWizardMotorsSeen_behind": {
+        "message": "$1, von hinten gesehen"
+    },
+    "servoWizardMotorsSeen_above": {
+        "message": "$1, von oben gesehen"
+    },
+    "servoWizardMotorsSpin": {
+        "message": "Drehrichtung"
+    },
+    "servoWizardMotorsDone": {
+        "message": "Alle Motoren gefunden. Der Mischer nimmt jetzt diese Reihenfolge und Drehrichtung."
+    },
+    "servoWizardMotorsReverse": {
+        "message": "$1 umdrehen (je zwei Motorkabel tauschen oder die Drehrichtung im ESC einstellen), dann neu beginnen."
+    },
+    "servoWizardMotorsSameSpin": {
+        "message": "Beide Motoren drehen gleich herum: Ihr Drehmoment hebt sich nicht auf, das Flugzeug giert mit dem Gas."
+    },
+    "servoWizardMotorsKeep": {
+        "message": "Reihenfolge und Drehrichtung behalten"
+    },
+    "servoWizardMotorsChecking": {
+        "message": "Prüfe, ob die Firmware Motoren zucken lassen kann ..."
     },
     "servoWizardVtolStepInfo_control": {
         "message": "Die Bewegungen beider Mixer-Profile, an den Servos gezeigt."
@@ -7903,6 +8083,12 @@
     },
     "servoWizardVtolPos_rearR": {
         "message": "hinten rechts"
+    },
+    "servoWizardVtolPos_pusher": {
+        "message": "Pusher hinten"
+    },
+    "servoWizardVtolAirmode": {
+        "message": "airmode_type auf STICK_CENTER gestellt: Der Pusher des Quadplanes läuft nur in der Transition, mit THROTTLE_THRESHOLD könnte er vorher anlaufen (INAV-VTOL-Dokumentation)."
     },
     "servoWizardVtolPos_left": {
         "message": "links"
@@ -8052,7 +8238,7 @@
         "message": "Muss sich bewegen: $1"
     },
     "servoWizardVtolControlMotors": {
-        "message": "Der Wizard lässt nie einen Motor laufen. Prüfe Reihenfolge und Drehrichtung der Motoren danach im Tab Ausgänge, ohne Propeller."
+        "message": "Der Wizard lässt die Motoren nur zucken, um sie zu finden, unter Last laufen lässt er sie nie. Prüfe Reihenfolge und Drehrichtung der Motoren danach im Tab Ausgänge, ohne Propeller."
     },
     "servoWizardVtolProfile_0": {
         "message": "Flugzeug"

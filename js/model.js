@@ -663,12 +663,13 @@ const mixerList = [
         [42, 'tail3Bottom', 'VTOL tail sitter, 3 motors (1 bottom)'],
         [43, 'tail4', 'VTOL tail sitter, 4 motors'],
         [44, 'xwing', 'VTOL tail sitter X-wing, 4 motors'],
+        [45, 'quadPusher', 'VTOL quadplane, 4 lift motors and 1 pusher'],
     ].map(([id, vtol, name]) => ({
         id,
         name,
         vtol,
-        model: vtol.startsWith('tilt') ? 'twin_plane' : 'flying_wing',
-        image: vtol.startsWith('tilt') ? 'airplane' : 'flying_wing',
+        model: /^(tail|xwing)/.test(vtol) ? 'flying_wing' : 'twin_plane', // tail sitters
+        image: /^(tail|xwing)/.test(vtol) ? 'flying_wing' : 'airplane',
         enabled: true,
         legacy: false,
         platform: PLATFORM.AIRPLANE,
@@ -676,7 +677,7 @@ const mixerList = [
         motorStopOnLow: true,
         motorMixer: [],
         servoMixer: [],
-    })), // 38 - 44
+    })), // 38 - 45
     {
         id: 24,
         name: 'Custom Airplane',

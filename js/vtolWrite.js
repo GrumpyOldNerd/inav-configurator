@@ -42,7 +42,11 @@ const PROFILE_SETTINGS = ['platform_type', 'model_preview_type', 'has_flaps', 'm
     'mixer_control_profile_linking', 'tailsitter_orientation_offset', 'mixer_automated_switch', 'mixer_switch_trans_timer',
     'mixer_vtol_transition_dynamic_mixer', 'mixer_vtol_manualswitch_autotransition_controller',
     'transition_pid_mmix_multiplier_roll', 'transition_pid_mmix_multiplier_pitch', 'transition_pid_mmix_multiplier_yaw'];
-const SHARED_SETTINGS = ['vtol_autotransition_always'];
+const SHARED_SETTINGS = ['vtol_autotransition_always', 'airmode_type'];
+// A forward motor that runs only in the transition (throttle -1.05 to -2) wants airmode_type
+// STICK_CENTER, never THROTTLE_THRESHOLD (docs/VTOL.md, motor transition mixing)
+const AIRMODE = { STICK_CENTER: 0, THROTTLE_THRESHOLD: 1 };
+const hasTransitionMotor = (profiles) => profiles[HOVER].motorRules.some((m) => m.throttle <= -1.05);
 // Always on in the control profile of hover: less yaw gain at high throttle too (docs/VTOL.md:113)
 const HOVER_CONTROL = { tpa_on_yaw: 1 };
 // Settings of the two control profiles, by profile; a few of them are not per profile
@@ -223,13 +227,15 @@ async function writeProvisionalVtol({ backup, profiles, keep }, io) {
  * the other kind's default (js/fixedWingTuning.js; kind: of the airplane), and the VTOL switch
  * { channel, low, high }.
  * radio: { channelCount, adjustments, rssi } for the helper channel of the switch.
- * Ends saved in the airplane profile. Returns the changed flight values: [[kind, changes]].
+ * Ends saved in the airplane profile. Returns { tuning: the changed flight values [[kind, changes]],
+ * airmode: true if airmode_type was changed to STICK_CENTER }.
  */
 async function writeFinalVtol({ backup, profiles, servoConfigs, conditions, kind, vtolSwitch, radio }, io) {
     if (await io.isArmed()) throw refuse([{ code: 'ARMED' }]);
     const turnsMotor = (index) => profiles[HOVER].servoRules.some((r) => r.target === index && r.input === SW_INPUT.MIXER_TRANSITION);
     if (!servoConfigs.every((c) => isTiltOrdered(c) || !turnsMotor(c.index))) throw differs('servoConfig');
     const tuning = [];
+    let airmode = false;
     await orRestore(backup, io, async () => {
         const others = (await io.readRanges()).filter((r) => isUsedRange(r) && !changesProfile(r));
         await io.writeRanges(others);
@@ -244,6 +250,10 @@ async function writeFinalVtol({ backup, profiles, servoConfigs, conditions, kind
             await writeSettings({ ...always, ...Object.fromEntries(changes.map((c) => [c.key, c.to])) }, io);
             tuning.push([name, changes]);
         }
+        if (hasTransitionMotor(profiles) && await io.getSetting('airmode_type') === AIRMODE.THROTTLE_THRESHOLD) {
+            await writeSettings({ airmode_type: AIRMODE.STICK_CENTER }, io);
+            airmode = true;
+        }
         await applyVtolSwitch(vtolSwitch, {
             conditions: await io.readConditions(), current: null, others, ranges: others, maxRanges: (await io.readRanges()).length,
             profile: AIRPLANE, rules: profiles.flatMap((p) => p.servoRules), ...radio,
@@ -253,7 +263,7 @@ async function writeFinalVtol({ backup, profiles, servoConfigs, conditions, kind
         // saved is the airplane, what is active does not matter
         if ((await io.readProfiles()).mixer !== AIRPLANE) await io.selectProfile(AIRPLANE);
     });
-    return tuning;
+    return { tuning, airmode };
 }
 
 /*

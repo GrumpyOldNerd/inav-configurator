@@ -228,6 +228,23 @@ const refuse = (problems) => Object.assign(new Error(problems.map((p) => p.code)
 
 const sameSwitch = (a, b) => (a && b ? ['channel', 'low', 'high'].every((k) => a[k] === b[k]) : !a && !b);
 
+/*
+ * What the Mixer tab shows of a VTOL. The servo wizard writes the VTOL preset (js/model.js, field
+ * vtol) into both mixer profiles, the hover profile keeps its own platform (js/vtolBuild.js
+ * vtolProfiles): the tab shows the airplane in either. In hover, platform and preset are locked:
+ * a change would go into the hover profile.
+ *   platformType: of the active profile (MSP2_INAV_MIXER), vtolPreset: its preset is a VTOL preset,
+ *   mixerProfile: the active one from 0, -1 while unknown, vtolSwitch: readVtolSwitch() or null
+ * Returns { platform: the one to show, locked, mode }. mode, for a VTOL preset or a VTOL switch:
+ * { hover, profile: from 1, channel: of the switch or null }, else null.
+ */
+function vtolMixerView({ platformType, vtolPreset, mixerProfile, vtolSwitch }) {
+    const hover = HOVER_PLATFORMS.includes(Number(platformType));
+    const locked = !!vtolPreset && hover;
+    const mode = (vtolPreset || vtolSwitch) && mixerProfile >= 0 ? { hover, profile: mixerProfile + 1, channel: vtolSwitch?.channel ?? null } : null;
+    return { platform: locked ? PLATFORM.AIRPLANE : Number(platformType), locked, mode };
+}
+
 // A change the FC refuses because it is armed looks like any other answer
 async function selectProfile(index, io) {
     await io.selectProfile(index);
@@ -350,4 +367,4 @@ async function prepareProfiles(profile, io, setSetting) {
 }
 
 export { BOX as VTOL_BOX, DEFAULTS as VTOL_SWITCH_DEFAULTS, modeRanges as vtolModeRanges, isUsedRange, changesProfile, sameRange,
-    readVtolSwitch, planVtolSwitch, freeChannels, helperChannel, sameSwitch, applyVtolSwitch, selectProfile, writeConditions, differs, refuse };
+    readVtolSwitch, planVtolSwitch, freeChannels, helperChannel, sameSwitch, vtolMixerView, applyVtolSwitch, selectProfile, writeConditions, differs, refuse };

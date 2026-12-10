@@ -250,19 +250,45 @@ const PLATFORM = { MULTIROTOR: 0, AIRPLANE: 1, TRICOPTER: 3 };
 // Tail sitter: the same surfaces steer another axis in hover, so no aileron differential and no
 // single aileron servo.
 function normalizeVtol(b) {
-    const { layout, motors, dropped } = b.vtol ?? {};
+    const { layout, motors, dropped, order } = b.vtol ?? {};
     if (!VTOL_PRESET[layout]) {
         delete b.vtol;
         return;
     }
     b.vtol = { layout, motors: { ...motors }, dropped: Array.isArray(dropped) ? [...dropped] : [] };
+    // order[output] = motor id, as the motor step of the wizard found the wiring
+    if (Array.isArray(order)) b.vtol.order = [...order];
     b.drive = DRIVE.NONE;
     if (layout === 'xwing') b.tail = TAIL.NONE;
     if (isTailsitter(b)) Object.assign(b, { differential: DIFFERENTIAL.NONE, singleAileron: false });
 }
 
-const isTiltLayout = (layout) => layout.startsWith('tilt');
+// Airplane attitude in hover too: tilt rotors and the quadplane; the other layouts are tail sitters
+const isTiltLayout = (layout) => layout.startsWith('tilt') || layout === 'quadPusher';
 const isTailsitter = (build) => !!build.vtol && !isTiltLayout(build.vtol.layout);
+
+// Motors of an airplane drive the motor step of the wizard identifies: two wing motors left and
+// right, one motor in the nose or at the back. Mast and EDF are not identified.
+function airplaneMotorIds(drive) {
+    if (isTwin(drive)) return ['L', 'R'];
+    return drive === DRIVE.NOSE || drive === DRIVE.PUSHER ? ['M'] : [];
+}
+
+const isPermutation = (order, ids) => Array.isArray(order) && order.length === ids.length && ids.every((id) => order.includes(id));
+
+/*
+ * What the motor step found on an airplane: motorOrder[output] = motor id (two wing motors
+ * only, the order decides the motor rules), motorSpin = { motor id: 'cw'|'ccw' } as seen from
+ * the side the thrust points to. Anything that no longer fits the drive goes.
+ */
+function normalizeMotorIdent(b) {
+    const ids = b.vtol ? [] : airplaneMotorIds(b.drive);
+    if (!isTwin(b.drive) || !isPermutation(b.motorOrder, ids)) delete b.motorOrder;
+    else b.motorOrder = [...b.motorOrder];
+    const spin = Object.fromEntries(ids.filter((id) => ['cw', 'ccw'].includes(b.motorSpin?.[id])).map((id) => [id, b.motorSpin[id]]));
+    if (Object.keys(spin).length) b.motorSpin = spin;
+    else delete b.motorSpin;
+}
 
 // Fill defaults, clamp ranges, hand out RC channels. Never throws.
 function normalizeBuild(input) {
@@ -279,6 +305,7 @@ function normalizeBuild(input) {
     if (isFlyingWing(b.tail) && isMast(b.drive)) b.drive = DRIVE.PUSHER;
     b.gear = !!b.gear;
     b.motorLock = !!b.motorLock && isMast(b.drive);
+    normalizeMotorIdent(b);
     b.gimbal = normalizeGimbal(b.gimbal, d.gimbal);
     b.free = (Array.isArray(b.free) ? b.free : [])
         .map((f) => (typeof f === 'string' ? { name: f } : { ...f }))
@@ -649,7 +676,7 @@ const PRESET = {
     NO_RUDDER: 30, NO_RUDDER_TWIN: 37,
 };
 // VTOL layouts (js/vtolMixer.js)
-const VTOL_PRESET = { tiltY3: 38, tiltQuad: 39, tail2: 40, tail3Top: 41, tail3Bottom: 42, tail4: 43, xwing: 44 };
+const VTOL_PRESET = { tiltY3: 38, tiltQuad: 39, tail2: 40, tail3Top: 41, tail3Bottom: 42, tail4: 43, xwing: 44, quadPusher: 45 };
 
 function presetFor(build) {
     const b = normalizeBuild(build);
@@ -740,7 +767,9 @@ function drivesFor(build) {
  *   two motors on the wing (twin):        throttle 1, yaw +y / -y           presets 27, 36 (flying wing, y 0.1),
  *                                                                           26, 34, 37 (y 0.3)
  *   no drive:                             null, the wizard leaves the motor rules alone
- * Motor 1 has the positive yaw weight (as the presets; the 3D model puts it on the left wing).
+ * Motor 1 has the positive yaw weight (as the presets; the 3D model puts it on the left wing),
+ * unless the motor step found the right motor on output 1 (motorOrder): the left motor has the
+ * positive weight wherever it is wired.
  */
 const TWIN_YAW = { WING: 0.1, PLANE: 0.3 };
 
@@ -749,7 +778,7 @@ function motorRulesFor(build) {
     if (b.drive === DRIVE.NONE) return null;
     if (isTwin(b.drive)) {
         const y = isFlyingWing(b.tail) ? TWIN_YAW.WING : TWIN_YAW.PLANE;
-        return [{ throttle: 1, roll: 0, pitch: 0, yaw: y }, { throttle: 1, roll: 0, pitch: 0, yaw: -y }];
+        return (b.motorOrder ?? ['L', 'R']).map((side) => ({ throttle: 1, roll: 0, pitch: 0, yaw: side === 'L' ? y : -y }));
     }
     return [{ throttle: 1, roll: 0, pitch: 0, yaw: 0 }];
 }
@@ -767,7 +796,8 @@ const usedMotorRules = (rules) => {
  * What the wizard does with the motor rules of the current mixer profile.
  * current: the FC's motor rules of this profile [{ throttle, roll, pitch, yaw }] (used ones first).
  * Rules that already fit the build are kept, so a tuned mix survives a second run:
- * one motor for a one-motor build, two motors with yaw +/- (motor 1 positive) for TWIN.
+ * one motor for a one-motor build, two motors with yaw +/- (the left motor's positive) for TWIN.
+ * Two motors in the other order are swapped, tuned weights and all.
  * Returns { rules: motor rules after the run, write: the wizard writes them,
  *           slots: motor rule slots it writes (0..slots-1; unused ones get throttle 0) }.
  */
@@ -777,7 +807,10 @@ function planMotorRules(build, current) {
     const keep = (rules) => ({ rules, write: false, slots: 0 });
     if (!want) return keep(now);
     if (want.length === 1 && now.length === 1) return keep(now);
-    if (want.length === 2 && now.length === 2 && now[0].yaw > 0 && now[1].yaw < 0) return keep(now);
+    if (want.length === 2 && now.length === 2 && now[0].yaw * now[1].yaw < 0) {
+        if (Math.sign(now[0].yaw) === Math.sign(want[0].yaw)) return keep(now);
+        return { rules: [now[1], now[0]], write: true, slots: 2 };
+    }
     return { rules: want, write: true, slots: Math.max(now.length, want.length) };
 }
 
@@ -1396,6 +1429,8 @@ export {
     sameLogicCondition,
     EMPTY_LOGIC_CONDITION,
     isTwin,
+    airplaneMotorIds,
+    isPermutation,
     isMast,
     PLATFORM,
     isTiltLayout,

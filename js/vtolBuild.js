@@ -8,14 +8,11 @@
  * Pure module: no DOM, no MSP, no i18n.
  */
 
-import { generate, buildSurfaces, normalizeBuild, buildMixer, controlChecks, presetFor, isTailsitter, inputValue, ruleActive, SW_INPUT, PLATFORM } from './servoWizardGenerator.js';
+import { generate, buildSurfaces, normalizeBuild, buildMixer, controlChecks, presetFor, isTailsitter, inputValue, ruleActive, SW_INPUT } from './servoWizardGenerator.js';
 import { SERVO_US_MIN, SERVO_US_MAX } from './servoDeflections.js';
 import { planVtol, VTOL_WEIGHTS } from './vtolMixer.js';
 
 const isTilt = (s) => s.role === 'motorTilt';
-
-// Preset of the hover profile, so that the Mixer tab finds one of its platform (js/model.js)
-const HOVER_PRESET = { [PLATFORM.MULTIROTOR]: 3, [PLATFORM.TRICOPTER]: 1 };
 
 /*
  * generate() for any build. A VTOL build gets the surfaces of its airplane profile and
@@ -99,13 +96,15 @@ function vtolMixers(generated, assignment, opts, tilt) {
  * What both mixer profiles get: [{ settings, motorRules, servoRules }], airplane first.
  * servoRules: rules of each profile. The motor rules contain the real spin, so
  * motor_direction_inverted is off. Nothing but the pilot's switch changes the profile:
- * mixer_automated_switch is off.
+ * mixer_automated_switch is off. Both profiles carry the VTOL preset, so that the Mixer tab shows
+ * the airplane in either (js/vtolSwitch.js vtolMixerView); the firmware only stores it
+ * (fc_msp.c, mixer_profile.c).
  */
 function vtolProfiles(generated, servoRules) {
     return generated.vtol.profiles.map(({ platform, tailsitter, motorRules }, i) => ({
         settings: {
             platform_type: platform,
-            model_preview_type: i ? HOVER_PRESET[platform] : presetFor(generated.build),
+            model_preview_type: presetFor(generated.build),
             has_flaps: 0,
             motor_direction_inverted: 0,
             mixer_control_profile_linking: 1,

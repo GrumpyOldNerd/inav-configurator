@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, startBuild, isTiltLayout } from '../js/servoWizardGenerator.js';
 import { generateBuild } from '../js/vtolBuild.js';
-import { LAYOUTS, planVtol, vtolMotorPositions } from '../js/vtolMixer.js';
+import { LAYOUTS, planVtol, vtolMotorPositions, wiredMotors } from '../js/vtolMixer.js';
 import { isValidMotorPositions } from '../js/motorReorder.js';
 
 const wing = generate({ tail: 'none' }).surfaces;
@@ -196,5 +196,18 @@ test('reorder dialog: every motor of every layout where it sits on the picture, 
         assert.ok(isValidMotorPositions(positions), id);
         assert.equal(positions.length, LAYOUTS[id].motors.length, id);
         positions.forEach((a, i) => positions.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 45, id)));
+    }
+});
+
+// The Outputs tab's reorder dialog finds the layout motor of each FC rule from the hover rules
+test('wiredMotors: every layout tells its motors apart, also wired in another order and with other spins', () => {
+    for (const [layout, { motors }] of Object.entries(LAYOUTS)) {
+        const ids = motors.map((m) => m.id);
+        const hover = (plan) => plan.profiles[1].motorRules;
+        assert.deepEqual(wiredMotors(layout, hover(planVtol({ layout }))), ids.map((_, i) => i), layout);
+        const order = [...ids].reverse();
+        const flipped = Object.fromEntries(ids.map((id) => [id, { spin: motors.find((m) => m.id === id).spin === 'cw' ? 'ccw' : 'cw' }]));
+        assert.deepEqual(wiredMotors(layout, hover(planVtol({ layout, order, motors: flipped }))), order.map((id) => ids.indexOf(id)), `${layout} reversed`);
+        assert.equal(wiredMotors(layout, hover(planVtol({ layout })).map(() => ({ throttle: 1, roll: 0, pitch: 0 }))), null, `${layout} unknown`);
     }
 });

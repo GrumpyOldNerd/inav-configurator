@@ -139,7 +139,7 @@ test('tilt rotor: both profiles, settings and switch as docs/VTOL.md and the con
         mixer_control_profile_linking: 1, tailsitter_orientation_offset: 0, mixer_automated_switch: 0, mixer_switch_trans_timer: 50,
         mixer_vtol_transition_dynamic_mixer: 0, mixer_vtol_manualswitch_autotransition_controller: 1,
         transition_pid_mmix_multiplier_roll: 1000, transition_pid_mmix_multiplier_pitch: 1000, transition_pid_mmix_multiplier_yaw: 1000 });
-    assert.deepEqual(hover.settings, { ...airplane.settings, platform_type: 3, model_preview_type: 1, motorstop_on_low: 0 });
+    assert.deepEqual(hover.settings, { ...airplane.settings, platform_type: 3, model_preview_type: 38, motorstop_on_low: 0 });
     const rows = (p) => p.motors.map((m) => [m.throttle, m.roll, m.pitch, m.yaw]).filter((m) => m.some(Boolean));
     assert.deepEqual(rows(airplane), [[1, 0, 0, 0], [1, 0, 0, 0], [-1, 0, 0, 0]]);
     assert.deepEqual(rows(hover), [[1, 1, -0.667, 0], [1, -1, -0.667, 0], [1, 0, 1.333, 0]]);
@@ -316,7 +316,7 @@ test('reorder: the FC holds other motors than the dialog saw, or is armed: nothi
 
 test('hover: the values of the airplane dialog leave control profile 2, and only that one', async () => {
     const fc = new Fc();
-    const tuning = await wizard(fc, runOf(plane));
+    const { tuning } = await wizard(fc, runOf(plane));
     const f = Math.fround;
     const [airplane, hover, third] = fc.rom.controls;
     assert.deepEqual(hover, { tpa_on_yaw: 1, tpa_rate: 20, dterm_lpf_hz: 60, d_boost_min: f(0.8), d_boost_max: f(1.2), pitch_rate: 18, yaw_rate: 9,
@@ -338,7 +338,7 @@ test('hover: values the user has set stay, a second run changes nothing', async 
     const again = new Fc();
     await wizard(again, runOf(plane));
     const after = clone(again.rom);
-    const tuning = await wizard(again, runOf(plane));
+    const { tuning } = await wizard(again, runOf(plane));
     assert.deepEqual(again.rom.controls, after.controls);
     assert.deepEqual(tuning, [['hover', []], ['tail', []]]);
 });
@@ -490,6 +490,28 @@ test('continued after a last write that was cut off: the servos start from the b
     assert.deepEqual(fc.rom.servoConfig, kept.backup.servoConfig);
 });
 
+// docs/VTOL.md 4+1 example: lift motors stopped in airplane flight, the pusher at 50 % only in the transition
+test('quadplane: lift motors and pusher as in the 4+1 example', () => {
+    const [airplane, hover] = runOf(startBuild(null, 45)).profiles;
+    const stopped = motor(-1);
+    assert.deepEqual(airplane.motorRules, [stopped, stopped, stopped, stopped, motor(1)]);
+    assert.deepEqual(hover.motorRules, [motor(1, 1, -1, -1), motor(1, -1, -1, 1), motor(1, 1, 1, 1), motor(1, -1, 1, -1), motor(-1.5)]);
+    assert.equal(airplane.settings.model_preview_type, 45);
+    assert.equal(hover.settings.platform_type, 0);
+});
+
+test('quadplane: THROTTLE_THRESHOLD airmode becomes STICK_CENTER, a restore brings it back; tilt rotors keep it', async () => {
+    for (const [id, expected] of [[45, 0], [38, 1]]) {
+        const fc = new Fc((ram) => { ram.shared.airmode_type = 1; });
+        const kept = {};
+        const { airmode } = await wizard(fc, runOf(startBuild(null, id)), kept);
+        assert.equal(fc.rom.shared.airmode_type, expected, `${id}`);
+        assert.equal(airmode, !expected, `${id} reported`);
+        await restoreVtol(kept.backup, fc.io);
+        assert.equal(fc.rom.shared.airmode_type, 1, `${id} restored`);
+    }
+});
+
 // The firmware stops counting motors at the first rule without throttle (mixer.c computeMotorCount)
 test('every motor of every layout has a rule with throttle in both profiles', () => {
     Object.entries(LAYOUTS).forEach(([layout, { motors }], i) => {
@@ -502,12 +524,13 @@ test('every motor of every layout has a rule with throttle in both profiles', ()
 test('the presets of js/model.js and the builds of the wizard fit each other', async () => {
     const { mixer, PLATFORM } = await loadMixerModel(import.meta.url, 'vtol-write.test.mjs', 'vtol-write-');
     assert.deepEqual(mixer.getByPlatform(PLATFORM.AIRPLANE).filter((p) => p.vtol).map((p) => [p.id, p.vtol]),
-        [[38, 'tiltY3'], [39, 'tiltQuad'], [40, 'tail2'], [41, 'tail3Top'], [42, 'tail3Bottom'], [43, 'tail4'], [44, 'xwing']]);
-    // the Mixer tab needs a preset of the platform in the hover profile too
-    for (let id = 38; id <= 44; id++) {
-        runOf(startBuild(null, id)).profiles.forEach(({ settings: s }) => {
-            assert.ok(mixer.getByPlatform(s.platform_type).some((p) => p.id === s.model_preview_type), `${id}`);
-        });
+        [[38, 'tiltY3'], [39, 'tiltQuad'], [40, 'tail2'], [41, 'tail3Top'], [42, 'tail3Bottom'], [43, 'tail4'], [44, 'xwing'], [45, 'quadPusher']]);
+    // both profiles carry the VTOL preset, the Mixer tab shows the airplane in either; hover keeps
+    // its own platform (0 MULTIROTOR, 3 TRICOPTER), never AIRPLANE (1)
+    for (let id = 38; id <= 45; id++) {
+        const [airplane, hover] = runOf(startBuild(null, id)).profiles.map((p) => p.settings);
+        assert.deepEqual([airplane.model_preview_type, hover.model_preview_type, airplane.platform_type], [id, id, 1], `${id}`);
+        assert.ok([0, 3].includes(hover.platform_type), `${id} hover platform ${hover.platform_type}`);
     }
     Object.keys(LAYOUTS).forEach((layout, i) => {
         const build = startBuild(null, 38 + i);

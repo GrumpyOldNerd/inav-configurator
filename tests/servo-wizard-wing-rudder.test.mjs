@@ -75,7 +75,7 @@ describe('presets 35, 36, 37 in js/model.js', () => {
 
     test('the dropdown lists them next to their relatives', () => {
         const order = mixer.getByPlatform(PLATFORM.AIRPLANE).map((p) => p.id);
-        assert.deepEqual(order, [8, 27, 35, 36, 14, 26, 28, 34, 29, 30, 37, 38, 39, 40, 41, 42, 43, 44]);
+        assert.deepEqual(order, [8, 27, 35, 36, 14, 26, 28, 34, 29, 30, 37, 38, 39, 40, 41, 42, 43, 44, 45]);
     });
 
     test('mixer tab 2D image: the first rule of every servo has a number position (all enabled airplane presets)', () => {

@@ -18,10 +18,10 @@
  *   hover roll = -airplane yaw, hover pitch = airplane pitch, hover yaw = airplane roll
  */
 
-import { SW_INPUT, PRIMARY_ROLES, PLATFORM, isTiltLayout } from './servoWizardGenerator.js';
+import { SW_INPUT, PRIMARY_ROLES, PLATFORM, isTiltLayout, isPermutation } from './servoWizardGenerator.js';
 
 const PROP = { TRACTOR: 'tractor', PUSHER: 'pusher' };
-const SPIN = { CW: 'cw', CCW: 'ccw' };   // seen from above in hover
+const SPIN = { CW: 'cw', CCW: 'ccw' };   // seen from above in hover, i.e. from the side the thrust points to
 // Way the propeller swings from hover to airplane
 const TILT = { NONE: 'none', FORWARD: 'forward', BACKWARD: 'backward' };
 
@@ -62,6 +62,15 @@ const LAYOUTS = {
     ] },
 };
 LAYOUTS.xwing = LAYOUTS.tail4;
+// Quadplane: four lift motors and one forward motor (forward: only for airplane flight and the
+// transition), as the 4+1 example of docs/VTOL.md
+LAYOUTS.quadPusher = { motors: [
+    { id: 'frontL', x: 1, y: 1, spin: SPIN.CW, tilt: TILT.NONE },
+    { id: 'frontR', x: 1, y: -1, spin: SPIN.CCW, tilt: TILT.NONE },
+    { id: 'rearL', x: -1, y: 1, spin: SPIN.CCW, tilt: TILT.NONE },
+    { id: 'rearR', x: -1, y: -1, spin: SPIN.CW, tilt: TILT.NONE },
+    { id: 'pusher', x: -1.2, y: 0, spin: SPIN.CW, tilt: TILT.NONE, prop: PROP.PUSHER, forward: true },
+] };
 
 // Click targets of the motor reorder dialog (js/motorReorderDialog.js), px in its 200 x 200 frame,
 // index = motor rule: tilt rotor seen from above with the nose up, tail sitter seen from behind in
@@ -77,6 +86,9 @@ const WEIGHTS = {
     TILT_TRANSITION: 80,
     TILT_YAW: 25,
     TILTROTOR_HOVER_SURFACE: 0.5,   // x airplane weight (docs/VTOL.md:163 and its example)
+    // Forward motor in hover: off, and abs(-1.5) - 1 = 50 % while MIXER TRANSITION is on, as the
+    // 4+1 example of docs/VTOL.md (Screenshots/mixerprofile_4puls1_mix.png)
+    FORWARD_TRANSITION: -1.5,
     // Tail sitter: full throw in hover, about a third in airplane flight (INAV tail sitter guide)
     TAILSITTER_HOVER: 100,
     TAILSITTER_AIRPLANE: 35,
@@ -145,9 +157,10 @@ function motorRules(motors, { roll, pitch, yaw }, runs = () => true) {
         : { throttle: -1, roll: 0, pitch: 0, yaw: 0 })); // keeps the output of a stopped motor (mixer.c:125-146)
 }
 
-// Layout with the user's changes per motor: { [id]: { prop, spin, tilt } }
+// Layout with the user's changes per motor: { [id]: { prop, spin, tilt } }; a forward motor keeps
+// its propeller and does not tilt
 function vtolMotors(layoutId, changes = {}) {
-    return LAYOUTS[layoutId].motors.map((m) => ({ prop: PROP.TRACTOR, ...m, ...changes[m.id] }));
+    return LAYOUTS[layoutId].motors.map((m) => ({ prop: PROP.TRACTOR, ...m, ...changes[m.id], ...(m.forward && { prop: m.prop, tilt: m.tilt }) }));
 }
 
 const AXES = ['roll', 'pitch', 'yaw'];
@@ -189,13 +202,16 @@ function tiltSurface(m) {
 
 function tiltrotor(motors, surfaces) {
     const problems = [];
-    const tilting = motors.filter((m) => m.tilt !== TILT.NONE);
+    const lift = motors.filter((m) => !m.forward);
+    const tilting = lift.filter((m) => m.tilt !== TILT.NONE);
     tilting.filter((m) => !thrustForward(m)).forEach((m) => problems.push({ code: 'TILT_THRUST_BACKWARD', severity: 'error', motor: m.id }));
-    if (!tilting.length) problems.push({ code: 'NO_TILT_MOTOR', severity: 'error' });
+    if (!tilting.length && !motors.some((m) => m.forward)) problems.push({ code: 'NO_TILT_MOTOR', severity: 'error' });
     // more thrust on one side would turn the airplane
     if (Math.abs(tilting.reduce((sum, m) => sum + m.y, 0)) > EPS) problems.push({ code: 'TILT_ONE_SIDED', severity: 'error' });
 
-    const hover = hoverColumns(motors);
+    const hover = hoverColumns(lift);
+    const liftRules = motorRules(lift, hover);
+    const hoverMotorRules = motors.map((m) => (m.forward ? { throttle: WEIGHTS.FORWARD_TRANSITION, roll: 0, pitch: 0, yaw: 0 } : liftRules.shift()));
     const tiltYaw = tilting.some((m) => m.y !== 0);
     if (hover.spin) problems.push({ code: hover.spin, severity: tiltYaw ? 'warning' : 'error' });
     else if (!hover.yaw && !tiltYaw) problems.push({ code: 'AXIS_UNCOVERED', severity: 'error', axis: 'yaw', profile: 1 });
@@ -211,9 +227,9 @@ function tiltrotor(motors, surfaces) {
         ...keptInHover(s),
     ];
     return { problems, profiles: [
-        { platform: PLATFORM.AIRPLANE, tailsitter: false, motorRules: motorRules(motors, {}, (m) => m.tilt !== TILT.NONE),
+        { platform: PLATFORM.AIRPLANE, tailsitter: false, motorRules: motorRules(motors, {}, (m) => m.forward || m.tilt !== TILT.NONE),
             surfaces: [...surfaces, ...tilts.map((t) => ({ ...t.surface, rules: t.airplane }))] },
-        { platform: motors.length === 3 ? PLATFORM.TRICOPTER : PLATFORM.MULTIROTOR, tailsitter: false, motorRules: motorRules(motors, hover),
+        { platform: lift.length === 3 ? PLATFORM.TRICOPTER : PLATFORM.MULTIROTOR, tailsitter: false, motorRules: hoverMotorRules,
             surfaces: [...surfaces.map((s) => ({ ...s, rules: hoverRules(s) })), ...tilts.map((t) => ({ ...t.surface, rules: t.hover }))] },
     ] };
 }
@@ -326,17 +342,38 @@ function tailsitter(motors, allSurfaces, dropped) {
  * surfaces: generate(build).surfaces of the servo wizard; on an X-wing its four elevons take
  *           the place of the primary surfaces
  * dropped:  ids of the control surfaces a tail sitter does without, from MIN_MOTORS_TO_DROP motors on
- * Returns { motors, controls, profiles: [airplane, hover], problems, ok }; controls: all control
+ * order:    order[output] = motor id, how the motors are wired (motor step of the wizard); without
+ *           it, or if it does not name every motor once, the layout order
+ * Returns { motors, controls, profiles: [airplane, hover], problems, ok, order }; motors in layout
+ * order, motor rule i of both profiles drives the motor order[i]; controls: all control
  * surfaces, also the dropped ones; a profile is
  *   { platform, tailsitter, motorRules: [{ throttle, roll, pitch, yaw }], surfaces }
  * with the same surfaces in the same order in both, so one identification fits both profiles.
  * The motor rules contain the real spin: motor_direction_inverted belongs OFF in both profiles.
  */
-function planVtol({ layout, motors: changes, surfaces = [], dropped = [] }) {
+function planVtol({ layout, motors: changes, surfaces = [], dropped = [], order }) {
     const motors = vtolMotors(layout, changes);
     const all = layout === 'xwing' ? [...xwingSurfaces(), ...surfaces.filter((s) => !isPrimary(s))] : surfaces;
     const plan = isTiltLayout(layout) ? tiltrotor(motors, all) : tailsitter(motors, all, dropped);
-    return { motors, controls: all.filter(isPrimary), ...plan, ok: !plan.problems.some((p) => p.severity === 'error') };
+    const ids = motors.map((m) => m.id);
+    const wired = isPermutation(order, ids) ? [...order] : ids;
+    const profiles = plan.profiles.map((p) => ({ ...p, motorRules: wired.map((id) => p.motorRules[ids.indexOf(id)]) }));
+    return { motors, controls: all.filter(isPrimary), ...plan, profiles, order: wired, ok: !plan.problems.some((p) => p.severity === 'error') };
 }
 
-export { PROP, SPIN, TILT, LAYOUTS, MIN_MOTORS_TO_DROP, WEIGHTS as VTOL_WEIGHTS, planVtol, vtolMotorPositions };
+/*
+ * Which layout motor each motor rule of the FC drives, from its hover rule: the signs of roll and
+ * pitch and whether it only runs in the transition tell the motors of every layout apart; spin and
+ * tilt do not change them. hoverRules: [{ throttle, roll, pitch }] of the hover profile.
+ * Returns [layout motor index per rule], or null if a rule fits no motor or two rules the same.
+ */
+function wiredMotors(layoutId, hoverRules) {
+    const sign = (v) => Math.sign(Math.round(v * 1000));
+    const key = (r) => `${sign(r.roll)},${sign(r.pitch)},${r.throttle <= -1.05}`;
+    const keys = planVtol({ layout: layoutId }).profiles[1].motorRules.map(key);
+    const wired = hoverRules.map((r) => keys.indexOf(key(r)));
+    const unique = new Set(wired).size === keys.length && wired.length === keys.length;
+    return unique && !wired.includes(-1) ? wired : null;
+}
+
+export { PROP, SPIN, TILT, LAYOUTS, MIN_MOTORS_TO_DROP, WEIGHTS as VTOL_WEIGHTS, planVtol, vtolMotorPositions, wiredMotors };

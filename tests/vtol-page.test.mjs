@@ -85,12 +85,16 @@ test('without servos: no step for them, after the reboot straight to apply', () 
     const steps = (p) => stepStates(p, { servos: false }).map((s) => `${s.number} ${s.id} ${s.state}`);
     assert.deepEqual(steps('build'), ['1 build active', '2 apply locked']);
     assert.deepEqual(steps('apply'), ['1 build done', '2 apply active']);
-    for (const [servoCount, before, after] of [[0, 'safety', 'apply'], [2, 'safety', 'safety'], [0, 'interrupted', 'interrupted']]) {
+    // with motors the motor step comes first (it goes on to apply), without straight to apply
+    for (const [servoCount, motors, before, after] of [[0, false, 'safety', 'apply'], [2, false, 'safety', 'safety'], [0, false, 'interrupted', 'interrupted'],
+        [0, true, 'safety', 'motors'], [2, true, 'safety', 'safety']]) {
         const W = { page: before, gen: { servoCount } };
         let taken = 0;
-        cut(wizard, 'function skipServoPages() {', { W, takeFinal: () => { taken++; } })();
+        cut(wizard, 'function skipServoPages() {', { W, takeFinal: () => { taken++; }, hasMotorStep: () => motors, enterMotors: () => { W.page = 'motors'; } })();
         assert.deepEqual([W.page, taken], [after, Number(after === 'apply')]);
     }
+    assert.deepEqual(stepStates('motors', { servos: false, motors: true }).map((s) => `${s.number} ${s.id} ${s.state}`),
+        ['1 build done', '2 motors active', '3 apply locked']);
     const rule = { target: 1, input: 14, rate: 1 };
     const onFc = (rules, servoCount) => cut(wizard, 'function hasProvisional(build) {', { isProvisionalMixer, usedRules,
         readServoRulesPlain: () => rules, generateBuild: () => ({ servoCount }) })({});
@@ -105,7 +109,8 @@ test('an airplane on an FC with a VTOL switch: a hint, without the switch nothin
     const empty = { id: 0, auxChannelIndex: 0, range: { start: 900, end: 900 } };
     const plan = planVtolSwitch({ channel: 8, helper: 16, controller: true }, { conditions, ranges: [], current: null, maxRanges: 40 });
     const hint = (lcs, ranges) => {
-        const hasVtolSwitch = cut(page, 'const hasVtolSwitch = ', { readVtolSwitch, readLogicConditionsPlain: () => lcs, FC: { MODE_RANGES: ranges } }, ';\n');
+        const fcVtolSwitch = cut(page, 'const fcVtolSwitch = ', { readVtolSwitch, readLogicConditionsPlain: () => lcs, FC: { MODE_RANGES: ranges } }, ';\n');
+        const hasVtolSwitch = cut(page, 'const hasVtolSwitch = ', { fcVtolSwitch }, ';\n');
         return cut(page, 'const switchStays = ', { hasVtolSwitch, warningP: (text) => text, t: (key) => key }, ';\n')();
     };
     assert.equal(hint(conditions, [empty]), '');

@@ -21,7 +21,7 @@ function cut(start, end) {
     return tab.slice(from, tab.indexOf(end, from) + end.length);
 }
 const SOURCE = [
-    ...['function lastLogic() {', 'function planFinal() {', 'function takeFinal() {', 'function skipServoPages() {', 'async function identifyAgain() {', 'function startBuildRun() {', 'async function endSession() {', 'function runApplied(', 'async function writeLogicConditionSlots(', 'async function writeFinalToRam() {',
+    ...['function lastLogic() {', 'function planFinal() {', 'function takeFinal() {', 'function skipServoPages() {', 'function refusePlanErrors() {', 'async function identifyAgain() {', 'function startBuildRun() {', 'async function endSession() {', 'function runApplied(', 'async function writeLogicConditionSlots(', 'async function writeFinalToRam() {',
         'async function writeRunServoConfigs() {', 'async function unskip(', 'async function nextPosition() {',
         'async function open(', 'function rememberThrows(', 'const ACTIONS = {'].map((s) => cut(s, '\n}')),
     ...['const runGen = ', 'const runChecks = ', 'const runServoConfigs = ', 'const buildIndexes = '].map((s) => cut(s, ';\n')),
@@ -47,7 +47,8 @@ function wizard(build, { servos = {}, lcs = {}, result = null, key = 'FC-1' } = 
     const db = { entry: { build: gen.build, result } };
     const noop = async () => {};
     const call = (name) => async () => { fc.calls.push(name); };
-    const env = { ...G, ...S, W, isVtol: () => false, FIRST_SERVO: 1, FC: { SERVO_CONFIG: copy(fc.servo), MIXER_CONFIG: {} }, MSPCodes: {},
+    // the motor step (tabs/servoWizardMotors.js) is not part of these runs
+    const env = { ...G, ...S, W, isVtol: () => false, hasMotorStep: () => false, FIRST_SERVO: 1, FC: { SERVO_CONFIG: copy(fc.servo), MIXER_CONFIG: {} }, MSPCodes: {},
         GUI: { log: (m) => fc.log.push(m) }, t: (k) => k, errorText: String, logError: (e) => { throw e; },
         savedEntry: () => db.entry, saveBuild: (b, r) => { db.entry = copy({ build: b, result: r || db.entry.result }); },
         // the page's copy of the logic conditions: as loaded before the run, until reload()

@@ -16,9 +16,10 @@
 import { closePlan, usedRules } from './servoWizardSession.js';
 import { normalizeBuild, buildSurfaces, PLATFORM } from './servoWizardGenerator.js';
 
-// The numbered boxes of the page, in order; tilt: positions of the tilt servos, only with such.
+// The numbered boxes of the page, in order; tilt: positions of the tilt servos, only with such;
+// motors: order and spin of the motors (tabs/servoWizardMotors.js), only with motors.
 // Without any servo (tail sitter flown by its motors) there is nothing to identify or to check.
-const STEPS = ['build', 'safety', 'identify', 'review', 'tilt', 'control', 'apply'];
+const STEPS = ['build', 'safety', 'identify', 'review', 'tilt', 'motors', 'control', 'apply'];
 
 // Page -> box. The reboot page prepares the servo outputs for the safety step;
 // 'interrupted' belongs to no box (all locked until the user resumes or restores).
@@ -29,6 +30,7 @@ const PAGE_STEP = {
     identify: 'identify',
     review: 'review',
     tilt: 'tilt',
+    motors: 'motors',
     control: 'control',
     apply: 'apply',
 };
@@ -37,8 +39,9 @@ const PAGE_STEP = {
  * State of every box for a page: 'done' (before the active box), 'active',
  * 'locked' (after it, or all boxes on an unknown / interrupted page).
  */
-function stepStates(page, { tilt = false, servos = true } = {}) {
-    const steps = STEPS.filter((id) => (servos ? tilt || id !== 'tilt' : ['build', PAGE_STEP[page], 'apply'].includes(id)));
+function stepStates(page, { tilt = false, servos = true, motors = false } = {}) {
+    const steps = STEPS.filter((id) => (servos ? (tilt || id !== 'tilt') && (motors || id !== 'motors')
+        : ['build', PAGE_STEP[page], ...(motors ? ['motors'] : []), 'apply'].includes(id)));
     const active = steps.indexOf(PAGE_STEP[page]);
     return steps.map((id, i) => {
         let state = 'locked';
