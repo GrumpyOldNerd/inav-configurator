@@ -14,7 +14,6 @@
 //     switches        name -> [member of the categories switch / switch_position, kind 3POS / 2POS / TOGGLE]
 //     analogs         firmware name -> member of the category analog (sticks, knobs, sliders)
 //     analogIndex     member -> index of setAnalogPosition() in the simulator (the stick order differs)
-//     functionSwitches number of function buttons
 //     keys            radios.js key of a knob or slider -> [firmware name, 'measured' | 'assumed' | 'unclear']
 // A switch position is the member 3 * <switch member> + p of the category switch_position, p = 0 up (released),
 // 1 middle, 2 down (pressed); a 2-position switch and a push button use 0 and 2. setSwitchPosition() takes the switch
@@ -38,7 +37,6 @@ const SOURCES_X18 = {
     switches: { SA: [0, '3POS'], SB: [1, '3POS'], SC: [2, '3POS'], SD: [3, '3POS'], SE: [4, '3POS'], SF: [5, '2POS'], SG: [6, '3POS'], SH: [7, 'TOGGLE'], SI: [8, 'TOGGLE'], SJ: [9, 'TOGGLE'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, 'Slider left': 6, 'Slider right': 7 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7 },
-    functionSwitches: 6,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], SL1: ['Slider left', 'assumed'], SL2: ['Slider right', 'assumed'] },
 };
 
@@ -46,7 +44,6 @@ const SOURCES_X20PRO = {
     switches: { SA: [0, '3POS'], SB: [1, '3POS'], SC: [2, '3POS'], SD: [3, '3POS'], SE: [4, '3POS'], SF: [5, '2POS'], SG: [6, '3POS'], SH: [7, 'TOGGLE'], SI: [8, 'TOGGLE'], SJ: [9, 'TOGGLE'], SK: [10, '2POS'], SL: [11, '2POS'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, Ext1: 6, Ext2: 7, S3: 8, 'Slider left': 9, 'Slider right': 10 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10 },
-    functionSwitches: 6,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], SL1: ['Slider left', 'assumed'], SL2: ['Slider right', 'assumed'], SL3: ['S3', 'assumed'] },
 };
 
@@ -55,7 +52,6 @@ const SOURCES_X20PROAW = {
     switches: { SA: [0, '3POS'], SB: [1, '3POS'], SC: [2, '3POS'], SD: [3, '3POS'], SE: [4, '3POS'], SF: [5, '2POS'], SG: [6, '2POS'], SH: [7, 'TOGGLE'], SI: [8, 'TOGGLE'], SJ: [9, 'TOGGLE'], SK: [10, '2POS'], SL: [11, '2POS'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, Ext1: 6, Ext2: 7, S3: 8, 'Slider left': 9, 'Slider right': 10 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10 },
-    functionSwitches: 6,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], SL1: ['Slider left', 'assumed'], SL2: ['Slider right', 'assumed'], SL3: ['S3', 'assumed'] },
 };
 
@@ -63,7 +59,6 @@ const SOURCES_X20 = {
     switches: { SA: [0, '3POS'], SB: [1, '3POS'], SC: [2, '3POS'], SD: [3, '3POS'], SE: [4, '3POS'], SF: [5, '2POS'], SG: [6, '3POS'], SH: [7, 'TOGGLE'], SI: [8, 'TOGGLE'], SJ: [9, 'TOGGLE'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, S3: 6, 'Slider left': 7, 'Slider right': 8 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8 },
-    functionSwitches: 6,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], SL1: ['Slider left', 'assumed'], SL2: ['Slider right', 'assumed'], SL3: ['S3', 'assumed'] },
 };
 
@@ -72,7 +67,6 @@ const SOURCES_X20R = {
     switches: { SA: [0, '3POS'], SB: [1, '3POS'], SC: [2, '3POS'], SD: [3, '3POS'], SE: [4, '3POS'], SF: [5, '2POS'], SG: [6, '3POS'], SH: [7, 'TOGGLE'], SI: [8, 'TOGGLE'], SJ: [9, 'TOGGLE'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, Ext1: 6, Ext2: 7, S3: 8, 'Slider left': 9, 'Slider right': 10 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10 },
-    functionSwitches: 6,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], SL1: ['Slider left', 'assumed'], SL2: ['Slider right', 'assumed'], SL3: ['S3', 'assumed'] },
 };
 
@@ -80,7 +74,6 @@ const SOURCES_XE = {
     switches: { SA: [0, '3POS'], SB: [1, '2POS'], SD: [3, '3POS'], SE: [4, '3POS'], SH: [7, '2POS'], SI: [8, '3POS'], SK: [10, '3POS'], SL: [11, '3POS'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, S3: 6, S4: 7, Ext1: 8, Ext2: 9, L1: 10, L2: 11, 'Slider left': 12, 'Slider right': 13 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13 },
-    functionSwitches: 6,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], P3: ['S3', 'assumed'], P4: ['S4', 'assumed'], SL1: ['L1', 'assumed'], SL2: ['L2', 'assumed'], SL3: ['Slider left', 'assumed'], SL4: ['Slider right', 'assumed'] },
 };
 
@@ -89,7 +82,6 @@ const SOURCES_XERS = {
     switches: { SA: [0, '3POS'], SB: [1, '2POS'], SD: [3, '3POS'], SE: [4, '3POS'], SH: [7, '2POS'], SI: [8, '3POS'], SK: [10, '3POS'], SL: [11, '3POS'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, S3: 6, S4: 7, Ext1: 8, Ext2: 9, 'Ext L. H. Stick': 10, 'Ext L. V. Stick': 11, 'Ext R. H. Stick': 12, 'Ext R. V. Stick': 13, L1: 14, L2: 15, 'Slider left': 16, 'Slider right': 17 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15, 16: 16, 17: 17 },
-    functionSwitches: 6,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], P3: ['S3', 'assumed'], P4: ['S4', 'assumed'], SL1: ['L1', 'assumed'], SL2: ['L2', 'assumed'], SL3: ['Slider left', 'assumed'], SL4: ['Slider right', 'assumed'] },
 };
 
@@ -97,7 +89,6 @@ const SOURCES_TWXLITE = {
     switches: { SA: [0, '3POS'], SB: [1, '3POS'], SC: [2, '2POS'], SD: [3, '2POS'], SE: [4, 'TOGGLE'], SF: [5, 'TOGGLE'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, 'Slider left': 4, 'Slider right': 5 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5 },
-    functionSwitches: 4,
     keys: { SL1: ['Slider left', 'assumed'], SL2: ['Slider right', 'assumed'] },
 };
 
@@ -105,7 +96,6 @@ const SOURCES_X14 = {
     switches: { SA: [0, '3POS'], SB: [1, '3POS'], SC: [2, '3POS'], SD: [3, '3POS'], SE: [4, 'TOGGLE'], SF: [5, '2POS'], SG: [6, 'TOGGLE'], SH: [7, 'TOGGLE'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, Ext1: 6, Ext2: 7, 'Slider left': 8, 'Slider right': 9 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9 },
-    functionSwitches: 4,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], SL1: ['Slider left', 'assumed'], SL2: ['Slider right', 'assumed'] },
 };
 
@@ -114,7 +104,6 @@ const SOURCES_V15 = {
     switches: { SA: [0, '3POS'], SB: [1, '3POS'], SC: [2, '3POS'], SD: [3, '3POS'], SE: [4, '2POS'], SF: [5, 'TOGGLE'], SG: [6, 'TOGGLE'], SH: [7, 'TOGGLE'] },
     analogs: { Rudder: 0, Elevator: 1, Throttle: 2, Aileron: 3, S1: 4, S2: 5, Ext1: 6, Ext2: 7, 'Slider left': 8, 'Slider right': 9 },
     analogIndex: { 0: 0, 1: 2, 2: 1, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9 },
-    functionSwitches: 4,
     keys: { P1: ['S1', 'assumed'], P2: ['S2', 'assumed'], SL1: ['Slider left', 'assumed'], SL2: ['Slider right', 'assumed'] },
 };
 
@@ -195,20 +184,11 @@ export function ethosSimulatorFiles(name) {
     return { glue: `${stem}.js`, wasm: `${stem}.wasm` };
 }
 
-// Targets of a row: usable (a measured source table) in table order, grouped by equal tables (a model made in one
-// simulator of a group uses the same members as in the others), and the rest.
+// Targets of a row: usable (a measured source table) in table order, and the rest. A model file is made for one target
+// (measured with the 26.2.1 simulators: the same model JSON gives X20 and X20S files that differ in a header byte),
+// so the pilot picks the exact target whenever a row has more than one.
 export function ethosRowTargets(rowId) {
     const all = Object.keys(ETHOS_BOARDS).filter((name) => ETHOS_BOARDS[name].row === rowId);
     const usable = all.filter((name) => ETHOS_BOARDS[name].sources);
-    const groups = [];
-    const bySignature = new Map();
-    usable.forEach((name) => {
-        const signature = JSON.stringify(ETHOS_BOARDS[name].sources);
-        if (!bySignature.has(signature)) {
-            bySignature.set(signature, []);
-            groups.push(bySignature.get(signature));
-        }
-        bySignature.get(signature).push(name);
-    });
-    return { all, usable, groups, missing: all.filter((name) => !ETHOS_BOARDS[name].sources) };
+    return { all, usable, missing: all.filter((name) => !ETHOS_BOARDS[name].sources) };
 }

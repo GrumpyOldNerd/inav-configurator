@@ -2653,7 +2653,7 @@
         "message": "The Ethos simulator could not be stored on this computer."
     },
     "auxiliaryRadioWizardEthosCode_BAD_MODEL": {
-        "message": "The model could not be handed to the Ethos simulator."
+        "message": "The model does not match its channels and was not handed to the Ethos simulator."
     },
     "auxiliaryRadioWizardEthosCode_TIMEOUT": {
         "message": "The Ethos simulator did not finish in time and was stopped. Nothing was written."
@@ -2669,6 +2669,9 @@
     },
     "auxiliaryRadioWizardEthosCode_NOT_FOUND": {
         "message": "The radio is not connected (folder not found)."
+    },
+    "auxiliaryRadioWizardEthosCode_NO_RADIO_BIN": {
+        "message": "This folder has no radio.bin, so it is not the drive of an Ethos radio. Choose the radio's drive that holds radio.bin and the models folder."
     },
     "auxiliaryRadioWizardEthosCode_NO_MODELS_DIR": {
         "message": "This folder has no models folder. Choose the radio's drive that holds the models folder."
@@ -2743,19 +2746,19 @@
         "message": "Ethos simulator for $1 downloaded and checked: $2"
     },
     "auxiliaryRadioWizardEthosConnect": {
-        "message": "Connect the radio by USB and choose its storage mode on the radio. Then select the radio's drive that holds the models folder."
+        "message": "Connect the radio by USB and choose its storage mode on the radio. Then select the radio's drive that holds radio.bin and the models folder."
     },
     "auxiliaryRadioWizardEthosSelect": {
         "message": "Select the radio's drive"
     },
     "auxiliaryRadioWizardEthosNoFreeModel": {
-        "message": "The radio has no free model number (model00.bin to model99.bin are taken)."
+        "message": "The radio has no free model number (model01.bin to model99.bin are taken)."
     },
     "auxiliaryRadioWizardEthosChecking": {
         "message": "Making the model with the Ethos simulator for $1 and trying every switch position..."
     },
     "auxiliaryRadioWizardEthosConfirm": {
-        "message": "The model was made with the Ethos simulator and checked there: every switch position sends the value the flight controller's ranges expect. Back up the radio's models and write it?"
+        "message": "The model was made with the Ethos simulator and checked there: in every switch position it sends a value that switches the modes this wizard sets on the flight controller. Back up the radio's models and write it?"
     },
     "auxiliaryRadioWizardEthosRowRadio": {
         "message": "Radio"

@@ -2,11 +2,12 @@
 
 // Child process of js/main/ethosSim.js: runs one FrSky Ethos WebSimulator (the radio firmware built as WebAssembly, one
 // per radio target, https://raw.githubusercontent.com/FrSkyRC/ethos-tools/main/simulation/wasm_simulator.md) for one
-// model and ends. The parent starts it with the Node permission model (no file writes, reads only of the simulator's
-// own folder and this script, no child processes) and kills it as soon as the answer is in or the time is up; the
-// firmware's own stop() is never called (it aborts in the simulator).
+// model and ends. The parent starts it with a minimal environment and the Node permission model (no file writes, reads
+// only of the simulator's own folder and this script, no child processes) and kills it as soon as the answer is in or
+// the time is up; the firmware's own stop() is never called (it aborts in the simulator). The permission model does
+// not block the network; installGuard() does that here.
 //
-// Run (one message { type: 'run', glue, board, file, patch, steps, settleMs } from the parent):
+// Run (one message { type: 'run', glue, board, file, patch, steps } from the parent):
 //   1. the simulator's module factory (glue: absolute path of its .js; options are only print callbacks, no
 //      locateFile, wasmBinary, instantiateWasm or mainScriptUrlOrBlob), its in-memory file system only (MEMFS, no
 //      host folder), /persist/<board>/models created as the firmware expects it
@@ -26,22 +27,29 @@ const LOG_MAX = 200;
 const JSON_TIMEOUT_MS = 3000;
 const LOAD_TIMEOUT_MS = 3000;
 const START_SETTLE_MS = 1500;
+const SETTLE_MS = 150;
 const READ_GAP_MS = 40;
 const READS_MAX = 25;
 
-// No network and no new processes from here on: the modules for it refuse to load, the global network APIs are gone,
-// and every worker thread (the simulator runs its firmware tasks as pthreads) starts with the same guard first.
-// self: this function's own source, handed to the workers.
+// No network and no new processes from here on: the modules for it refuse to resolve, for require() and import() alike
+// (module.registerHooks(); without it the guard refuses to start), process.getBuiltinModule() is gone, the global
+// network APIs are gone, and every worker thread (the simulator runs its firmware tasks as pthreads) starts with the
+// same guard first. self: this function's own source, handed to the workers.
 export function installGuard(req, self) {
     const Module = req('node:module');
+    if (typeof Module.registerHooks !== 'function') {
+        throw new Error('The simulator process needs module.registerHooks');
+    }
     const blocked = new Set(['net', 'tls', 'http', 'https', 'http2', 'dgram', 'dns', 'child_process', 'cluster', 'inspector', 'repl']);
-    const load = Module._load;
-    Module._load = function (request, ...rest) {
-        if (blocked.has(String(request).replace(/^node:/, ''))) {
-            throw new Error('Not available in the simulator process: ' + request);
-        }
-        return load.call(this, request, ...rest);
-    };
+    Module.registerHooks({
+        resolve(specifier, context, nextResolve) {
+            if (blocked.has(String(specifier).replace(/^node:/, '').split('/')[0])) {
+                throw new Error('Not available in the simulator process: ' + specifier);
+            }
+            return nextResolve(specifier, context);
+        },
+    });
+    process.getBuiltinModule = undefined;
     // The simulator reads the file flag constants at start-up through process.binding('constants'); that is all it gets
     // (the permission model refuses process.binding as a whole)
     const constants = { fs: req('node:fs').constants };
@@ -99,7 +107,7 @@ async function waitFor(check, timeoutMs) {
 }
 
 export async function runSimulator(message) {
-    const { glue, board, file, patch, steps = [], settleMs = 150 } = message;
+    const { glue, board, file, patch, steps = [] } = message;
     if (typeof glue !== 'string' || !/^[A-Z0-9]+$/.test(String(board)) || !/^model\d{2}\.bin$/.test(String(file))) {
         throw new Error('bad run request');
     }
@@ -146,7 +154,7 @@ export async function runSimulator(message) {
     const id = 4242;
     M.ccall('loadModel', 'number', ['number', 'string'], [id, file]);
     const loaded = await waitFor(() => remote.find((r) => r.id === id), LOAD_TIMEOUT_MS);
-    await sleep(settleMs);
+    await sleep(SETTLE_MS);
     const running = await modelJson();
 
     const outputs = () => {
@@ -156,7 +164,7 @@ export async function runSimulator(message) {
     };
     // The outputs of a step once two reads in a row agree
     const settled = async () => {
-        await sleep(settleMs);
+        await sleep(SETTLE_MS);
         let last = outputs();
         for (let i = 0; i < READS_MAX; i++) {
             await sleep(READ_GAP_MS);

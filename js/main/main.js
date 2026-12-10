@@ -526,7 +526,7 @@ app.whenReady().then(() => {
 
   // Ethos radios of the Modes & Radio Wizard: the simulator that makes their model file (js/main/ethosSim.js, a child
   // process of its own per run) and the radio's storage folder (js/main/ethosStorage.js). The model file the renderer
-  // asks to write is only the one a checked run kept (token).
+  // asks to write is only the one a checked run kept (token); backup and write are one call.
   const ethosSim = createEthosSim({
     fs: fsPromises,
     path,
@@ -537,6 +537,7 @@ app.whenReady().then(() => {
     execPath: process.execPath,
     childScript: path.join(__dirname, 'ethosSimChild.js'),
     env: process.env,
+    platform: process.platform,
   });
   const ethosStorage = createEthosStorage({
     fs: fsPromises,
@@ -547,8 +548,7 @@ app.whenReady().then(() => {
   ipcMain.handle('ethosSimDownload', (_event, target) => ethosSim.download(target));
   ipcMain.handle('ethosMakeModel', (_event, request) => ethosSim.makeModel(request || {}));
   ipcMain.handle('ethosRadioInspect', (_event, root) => ethosStorage.inspect(root));
-  ipcMain.handle('ethosRadioBackup', (_event, root, options) => ethosStorage.backup(root, options || {}));
-  ipcMain.handle('ethosRadioWriteModel', (_event, root, options) => writeCheckedModel(ethosSim, ethosStorage, root, options));
+  ipcMain.handle('ethosRadioWrite', (_event, root, options) => writeCheckedModel(ethosSim, ethosStorage, root, options));
 
   ipcMain.on('startChildProcess', (_event, command, args, opts) => {
     child_process.start(path.join(getSitlBasePath(), command), args, opts, mainWindow);

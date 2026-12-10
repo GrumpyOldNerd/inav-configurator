@@ -8,30 +8,25 @@
 // Download (download()): only the fixed address of js/radioSetup/ethosBoards.js ethosAssetUrl() for the pinned release,
 // at most the pinned size, SHA-256 equal to the table's, else nothing is kept. Unzipped in memory (jszip): exactly the
 // two files <TARGET>_<REGION>.js and .wasm, both with the SHA-256 of the table as well; written to a fresh folder below
-// cacheRoot and renamed into place, with manifest.json (hashes of both). Before every run both files are hashed again.
-// Run (makeModel()): js/main/ethosSimChild.js in a child process of its own (fork), with the Node permission model:
-// reads only of the simulator's folder and the child script, no file writes, no child processes; worker threads allowed
-// (the firmware's pthreads); the child itself refuses network modules and APIs (installGuard()). The simulator works in
-// its in-memory file system only; the model file comes back as bytes over IPC. The child is killed (SIGKILL) as soon as
-// the answer is in or after timeoutMs, whichever comes first.
-// Judging: js/radioSetup/ethosModel.js ethosCheckRun(). A model file that passed is kept under a token; the radio
-// folder write (js/main/ethosStorage.js) takes it only through that token, once.
+// cacheRoot and renamed into place. Before every run both files are hashed again against the table.
+// Run (makeModel()): js/main/ethosSimChild.js in a child process of its own (fork) with a minimal environment and the
+// Node permission model: reads only of the simulator's folder and the child script, no file writes, no child
+// processes; worker threads allowed (the firmware's pthreads). The permission model does not cover the network: the
+// child refuses network modules and APIs itself (installGuard()). The simulator works in its in-memory file system
+// only; the model file comes back as bytes over IPC. The child is killed (SIGKILL) as soon as the answer is in or after
+// timeoutMs, whichever comes first.
+// Model and sweep: the renderer sends the model (ethosModel() patch and channels); it is taken only when its mixes are
+// exactly those of its channels on this target (ethosModelMatches()), and the sweep plan is made here from the channels
+// and the target's source table (ethosSweepPlan()). Judging: js/radioSetup/ethosModel.js ethosCheckRun(). The last model
+// file that passed is kept under a token; the radio write (writeCheckedModel(), js/main/ethosStorage.js) takes it only
+// through that token, once, and only after the backup.
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { sha256, fail, createExclusive } from './radioFiles.js';
 import { ethosBoard, ethosAssetUrl, ethosSimulatorFiles, ETHOS_RELEASE } from '../radioSetup/ethosBoards.js';
-import { ethosCheckRun } from '../radioSetup/ethosModel.js';
+import { ethosCheckRun, ethosSweepPlan, ethosModelMatches } from '../radioSetup/ethosModel.js';
 
 export const ETHOS_SIM_TIMEOUT_MS = 60000;
-export const ETHOS_WASM_MAX = 128 * 1024 * 1024;
-const VERIFIED_MAX = 4;
-
-function sha256(data) {
-    return createHash('sha256').update(data).digest('hex');
-}
-
-function fail(code, extra = {}) {
-    return { ok: false, code, ...extra };
-}
 
 // deps:
 //   fs:          node:fs/promises
@@ -42,7 +37,8 @@ function fail(code, extra = {}) {
 //   fork:        node:child_process fork
 //   execPath:    executable of the child (process.execPath; Electron runs it as Node through ELECTRON_RUN_AS_NODE)
 //   childScript: absolute path of ethosSimChild.js as built
-//   env:         environment for the child (NODE_OPTIONS is dropped)
+//   env:         environment of the main process; the child gets only SystemRoot from it (Windows)
+//   platform:    process.platform
 //   permission:  start the child with the Node permission model (default true)
 //   timeoutMs, nonce
 //   table:       { board, url, files } lookups of a target, default those of ethosBoards.js (tests give their own)
@@ -52,18 +48,10 @@ export function createEthosSim(deps) {
     const timeoutMs = deps.timeoutMs || ETHOS_SIM_TIMEOUT_MS;
     const nonce = deps.nonce || (() => randomBytes(8).toString('hex'));
     const permission = deps.permission !== false;
-    const verified = new Map();
-    let busy = false;
-
-    async function exclusive(fn) {
-        if (busy) return fail('BUSY');
-        busy = true;
-        try {
-            return await fn();
-        } finally {
-            busy = false;
-        }
-    }
+    const platform = deps.platform || process.platform;
+    // The last model file that passed: { token, bin, file, target } or null
+    let verified = null;
+    const exclusive = createExclusive();
 
     const folderOf = (target) => path.join(deps.cacheRoot(), ETHOS_RELEASE, target);
 
@@ -74,12 +62,10 @@ export function createEthosSim(deps) {
         if (!board || !board.sources) return fail('UNKNOWN_TARGET');
         const dir = folderOf(target);
         try {
-            const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), 'utf8'));
-            if (manifest.release !== ETHOS_RELEASE || manifest.target !== target || manifest.zipSha256 !== board.zipSha256) return fail('NOT_CACHED');
             const glue = await fs.readFile(path.join(dir, files.glue));
             if (sha256(glue) !== board.glueSha256) return fail('CACHE_DAMAGED');
             const wasm = await fs.readFile(path.join(dir, files.wasm));
-            if (sha256(wasm) !== board.wasmSha256 || manifest.wasmSha256 !== board.wasmSha256) return fail('CACHE_DAMAGED');
+            if (sha256(wasm) !== board.wasmSha256) return fail('CACHE_DAMAGED');
             return { ok: true, dir, glue: path.join(dir, files.glue) };
         } catch (err) {
             return fail(err && err.code === 'ENOENT' ? 'NOT_CACHED' : 'CACHE_DAMAGED');
@@ -140,16 +126,13 @@ export function createEthosSim(deps) {
             } catch {
                 return fail('BAD_ARCHIVE');
             }
-            if (sha256(glue) !== board.glueSha256 || wasm.length > ETHOS_WASM_MAX || sha256(wasm) !== board.wasmSha256) return fail('BAD_ARCHIVE');
+            if (sha256(glue) !== board.glueSha256 || sha256(wasm) !== board.wasmSha256) return fail('BAD_ARCHIVE');
             const final = folderOf(target);
             const temp = path.join(path.dirname(final), `.download-${nonce()}`);
             try {
                 await fs.mkdir(temp, { recursive: true });
                 await fs.writeFile(path.join(temp, files.glue), glue, { flag: 'wx' });
                 await fs.writeFile(path.join(temp, files.wasm), wasm, { flag: 'wx' });
-                await fs.writeFile(path.join(temp, 'manifest.json'), JSON.stringify({
-                    release: ETHOS_RELEASE, target, url, zipSha256: board.zipSha256, glueSha256: board.glueSha256, wasmSha256: board.wasmSha256,
-                }, null, 2), { flag: 'wx' });
                 // A damaged or older folder of the same target is replaced (it only ever holds this cache)
                 await fs.rm(final, { recursive: true, force: true });
                 await fs.rename(temp, final);
@@ -165,8 +148,10 @@ export function createEthosSim(deps) {
     // One run of the child: resolves with its answer or { type: 'error', message }
     function runChild(cache, request) {
         return new Promise((resolve) => {
-            const env = { ...deps.env, ELECTRON_RUN_AS_NODE: '1', INAV_ETHOS_SIM_CHILD: '1' };
-            delete env.NODE_OPTIONS;
+            // Nothing of the main process's environment but what Windows needs to start a process
+            const env = { ELECTRON_RUN_AS_NODE: '1', INAV_ETHOS_SIM_CHILD: '1' };
+            const systemRoot = deps.env && (deps.env.SystemRoot || deps.env.SYSTEMROOT);
+            if (platform === 'win32' && systemRoot) env.SystemRoot = systemRoot;
             const execArgv = permission
                 ? ['--permission', `--allow-fs-read=${cache.dir}`, `--allow-fs-read=${deps.childScript}`, '--allow-worker']
                 : [];
@@ -205,17 +190,19 @@ export function createEthosSim(deps) {
     }
 
     // Makes, checks and keeps the model file:
-    //   target: ETHOS_BOARDS key; file: modelNN.bin; patch: ethosModel().patch; steps: ethosSweepPlan();
+    //   target: ETHOS_BOARDS key; file: modelNN.bin (model01..model99); patch: ethosModel().patch;
     //   channels: ethosModel().channels; ranges: the FC ranges of the model (view.ranges)
-    // { ok, token, bytes, target, file } or { ok: false, code, problems?, message? }
-    async function makeModel({ target, file, patch, steps, channels, ranges } = {}) {
+    // { ok, token, bytes, target, file, steps } or { ok: false, code, problems?, message? }
+    async function makeModel({ target, file, patch, channels, ranges } = {}) {
         return exclusive(async () => {
             const board = table.board(target);
             if (!board || !board.sources) return fail('UNKNOWN_TARGET');
-            if (typeof file !== 'string' || !/^model\d{2}\.bin$/.test(file)) return fail('BAD_TARGET');
-            if (!patch || !Array.isArray(patch.mixes) || typeof patch.name !== 'string' || !Array.isArray(steps)) return fail('BAD_MODEL');
+            if (typeof file !== 'string' || !/^model\d{2}\.bin$/.test(file) || file === 'model00.bin') return fail('BAD_TARGET');
+            if (!ethosModelMatches({ patch, channels, sources: board.sources }) || !Array.isArray(ranges)) return fail('BAD_MODEL');
+            const steps = ethosSweepPlan(channels, board.sources);
             const cache = await verifyCache(target);
             if (!cache.ok) return cache;
+            verified = null;
             const answer = await runChild(cache, {
                 board: target, file, patch: { name: patch.name, mixes: patch.mixes },
                 steps: steps.map((s) => ({ switches: s.switches, analogs: s.analogs })),
@@ -227,29 +214,35 @@ export function createEthosSim(deps) {
             if (!judged.ok) return fail('CHECK_FAILED', { problems: judged.problems });
             const bin = Buffer.from(answer.bin);
             const token = nonce();
-            verified.set(token, { bin, file, target });
-            while (verified.size > VERIFIED_MAX) verified.delete(verified.keys().next().value);
-            return { ok: true, token, bytes: bin.length, target, file, sha256: sha256(bin) };
+            verified = { token, bin, file, target };
+            return { ok: true, token, bytes: bin.length, target, file, steps: steps.length, sha256: sha256(bin) };
         });
     }
 
-    // The checked model file of a token, once: { bin, file, target } or null
-    function takeVerified(token) {
-        const entry = verified.get(token) || null;
-        verified.delete(token);
-        return entry;
+    // Whether token names the kept model file for file and target (nothing used up)
+    function hasVerified(token, file, target) {
+        return Boolean(verified && typeof token === 'string' && verified.token === token && verified.file === file && verified.target === target);
     }
 
-    return { status, download, makeModel, takeVerified, verifyCache };
+    // The kept model file of token, once: its bytes, or null
+    function takeVerified(token, file, target) {
+        if (!hasVerified(token, file, target)) return null;
+        const { bin } = verified;
+        verified = null;
+        return bin;
+    }
+
+    return { status, download, makeModel, hasVerified, takeVerified };
 }
 
-// The write the renderer asks for (ipc ethosRadioWriteModel): only the model file a checked run kept under token, for
-// the same file name, goes to storage.writeModel() (js/main/ethosStorage.js); anything else is NOT_CHECKED.
+// The write the renderer asks for (ipc ethosRadioWrite), one operation of js/main/ethosStorage.js backupAndWrite():
+// only for the model file a checked run kept under token, for the same file and target; the token is used up only once
+// the backup is verified. Anything else: NOT_CHECKED, nothing backed up or written.
+//   options: { token, target, file, expectedIdentity }
 export function writeCheckedModel(sim, storage, root, options) {
-    const { token, ...rest } = options || {};
-    const made = sim.takeVerified(token);
-    if (!made || made.file !== rest.file) {
-        return { ok: false, code: 'NOT_CHECKED' };
+    const { token, target, file, expectedIdentity } = options || {};
+    if (!sim.hasVerified(token, file, target)) {
+        return { ok: false, code: 'NOT_CHECKED', stage: 'backup' };
     }
-    return storage.writeModel(root, { ...rest, bytes: made.bin });
+    return storage.backupAndWrite(root, { target, file, expectedIdentity, takeBytes: () => sim.takeVerified(token, file, target) });
 }

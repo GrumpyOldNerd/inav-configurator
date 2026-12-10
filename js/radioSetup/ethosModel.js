@@ -21,8 +21,9 @@
 //   knobs    a proportional knob or slider: one free mix, input = its analog source, weight 100 %
 // Not in an Ethos model (findings say so): the arm lock, flight timer, trims only in MANUAL and switch warning of the
 // EdgeTX models (edgetxBasics.js), knob steps, ARM on a pair of buttons, RF module settings.
-// Output scale as measured in the simulator: 100 % = 1024; on the RC link 1500 us + value / 2 (988..2012 us), the scale
-// the wizard's ranges use for EdgeTX (ranges.js edgetxValueToMicros()).
+// Output scale: 100 % = 1024 in the simulator's channel outputs (getChannelsOutputs). On the RC link it is assumed to be
+// the scale of EdgeTX, 1500 us + value / 2 (988..2012 us), which the wizard's ranges use (ranges.js
+// edgetxValueToMicros()); not measured on an Ethos radio.
 
 import { findElement, isSwitch } from './templates.js';
 import { positionMicros, isRangeActive, NON_AUX_CHANNEL_COUNT, RC_CHANNEL_COUNT, edgetxValueToMicros } from './ranges.js';
@@ -93,7 +94,8 @@ function knobAnalog(element, sources) {
 //   board:     ETHOS_BOARDS target whose simulator makes the file (ethosBoards.js), with a source table
 //   rcmap:     INAV stick order (letter k = stick of CH(k+1)), default AETR; modelName: as the EdgeTX file's
 // Returns { ok, patch: { name, mixes }, channels, findings }. channels: [{ channel, kind 'stick' | 'switch' | 'knob',
-// name, member, simKind?, values? (per position), analog? }]. ok = no error finding: only then may it go to the simulator.
+// name, member, simKind?, values? (per position), modes? (box ids per position), source? (firmware name of a knob) }].
+// ok = no error finding: only then may it go to the simulator.
 export function ethosModel({ template, view, board, rcmap = DEFAULT_RCMAP, modelName = DEFAULT_MODEL_NAME }) {
     const findings = [];
     const entry = ethosBoard(board);
@@ -145,7 +147,7 @@ export function ethosModel({ template, view, board, rcmap = DEFAULT_RCMAP, model
         if (analog.status === 'assumed') {
             findings.push(finding('warn', 'KNOB_ASSUMED', `${knob.sw} is taken as the Ethos source ${analog.firmware} (not measured)`, [knob.sw, analog.firmware]));
         }
-        channels.push({ channel: knob.channel, kind: 'knob', name: knob.sw, member: analog.member });
+        channels.push({ channel: knob.channel, kind: 'knob', name: knob.sw, source: analog.firmware, member: analog.member });
     });
     const used = new Map();
     channels.forEach((c) => {
@@ -161,7 +163,13 @@ export function ethosModel({ template, view, board, rcmap = DEFAULT_RCMAP, model
     const nameFindings = [];
     const name = cleanName(String(modelName || '').trim() || DEFAULT_MODEL_NAME, ETHOS_MODEL_NAME_MAX, 'Model name', nameFindings);
     findings.push(...nameFindings);
-    const mixes = channels.map((c) => {
+    const ok = !findings.some((f) => f.level === 'error');
+    return { ok, patch: ok ? { name, mixes: ethosMixes(channels) } : null, channels: ok ? channels : [], findings };
+}
+
+// The mixes of channels (ethosModel().channels), one per channel in their order
+export function ethosMixes(channels) {
+    return channels.map((c) => {
         if (c.kind === 'switch') {
             return freeMix(c.name, c.channel, null, c.values.map((value, pos) => ({
                 activeCondition: { category: 'switch_position', member: ethosSwitchPosition(c.member, c.simKind, pos) },
@@ -172,8 +180,41 @@ export function ethosModel({ template, view, board, rcmap = DEFAULT_RCMAP, model
         }
         return freeMix(c.name, c.channel, { category: 'analog', member: c.member }, [weightAction()]);
     });
-    const ok = !findings.some((f) => f.level === 'error');
-    return { ok, patch: ok ? { name, mixes } : null, channels: ok ? channels : [], findings };
+}
+
+const isInt = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+
+// Whether a model that came from elsewhere (the renderer) is one ethosModel() makes for the target with these sources:
+// channels in ascending order, each once, CH1-4 the four sticks, a switch with its member and kind of the table and one
+// value per position, a knob with the member of its source in the table that the sweep can move; and patch.mixes
+// exactly the mixes of these channels (ethosMixes()), so the sweep plan made from the channels covers every mix.
+export function ethosModelMatches({ patch, channels, sources }) {
+    if (!patch || typeof patch.name !== 'string' || patch.name.length === 0 || patch.name.length > ETHOS_MODEL_NAME_MAX) return false;
+    if (!Array.isArray(patch.mixes) || !Array.isArray(channels) || channels.length < NON_AUX_CHANNEL_COUNT || !sources || !sources.analogs) return false;
+    const sticks = new Set();
+    const fits = channels.every((c, i) => {
+        if (!c || typeof c !== 'object' || !isInt(c.channel, 1, RC_CHANNEL_COUNT) || (i > 0 && c.channel <= channels[i - 1].channel)) return false;
+        if (typeof c.name !== 'string' || c.name.length === 0 || !Number.isInteger(c.member)) return false;
+        if (c.kind === 'stick') {
+            if (c.channel > NON_AUX_CHANNEL_COUNT || !Object.hasOwn(ETHOS_STICKS, c.stick) || sticks.has(c.stick)) return false;
+            sticks.add(c.stick);
+            return c.member === sources.analogs[ETHOS_STICKS[c.stick]] && c.name === STICK_NAMES[c.stick];
+        }
+        if (c.channel <= NON_AUX_CHANNEL_COUNT) return false;
+        if (c.kind === 'switch') {
+            const entry = Object.hasOwn(sources.switches || {}, c.sw) ? sources.switches[c.sw] : null;
+            if (!entry || entry[0] !== c.member || entry[1] !== c.simKind || c.name !== c.sw) return false;
+            const count = c.simKind === '3POS' ? 3 : 2;
+            return Array.isArray(c.values) && c.values.length === count && c.values.every((v) => isInt(v, -ETHOS_FULL_SCALE, ETHOS_FULL_SCALE))
+                && Array.isArray(c.modes) && c.modes.length === count && c.modes.every((ids) => Array.isArray(ids) && ids.every((id) => Number.isInteger(id)));
+        }
+        if (c.kind === 'knob') {
+            return Object.hasOwn(sources.analogs, c.source) && sources.analogs[c.source] === c.member
+                && Boolean(sources.analogIndex) && Object.hasOwn(sources.analogIndex, c.member);
+        }
+        return false;
+    });
+    return fits && sticks.size === NON_AUX_CHANNEL_COUNT && JSON.stringify(patch.mixes) === JSON.stringify(ethosMixes(channels));
 }
 
 // What each channel must send in a state: { channel: value }, sticks and knobs at value (0 = centre unless moved)
@@ -254,7 +295,12 @@ export function ethosCheckRun({ run, steps, channels, ranges }) {
     if (!run.loaded || run.loaded.status !== 0) problem('LOAD', 'The simulator did not load the model file');
     const runDiff = differing(readback, running);
     if (runDiff.length) problem('RUNNING', `Loaded, the model differs in ${runDiff.join(', ')}`, [runDiff.join(', ')]);
-    if (!Array.isArray(run.outputs) || run.outputs.length !== steps.length) {
+    // Every step must report every channel of the model; a channel beyond what a step reports is never taken as 0
+    const highest = Math.max(0, ...channels.map((c) => c.channel));
+    const complete = Array.isArray(run.outputs) && run.outputs.length === steps.length && run.outputs.every((outputs) => (
+        Array.isArray(outputs) && outputs.length >= highest && outputs.every((v) => Number.isFinite(v))
+    ));
+    if (!complete) {
         problem('SWEEP_INCOMPLETE', 'The sweep of the switch positions did not complete');
         return { ok: false, problems };
     }
@@ -295,10 +341,12 @@ function sorted(value) {
     return value;
 }
 
-// Free model file of the radio: model00.bin .. model99.bin, the smallest number not in existing (names, any case)
+// Free model file of the radio: model01.bin .. model99.bin, the smallest number not in existing (names, any case).
+// model00.bin is left out: it is the default model the simulator makes at its start (writeDefaultSettingsAndModel()),
+// so the model checked there never shares its name with the model that runs before it.
 export function nextEthosModelFile(existing = []) {
     const taken = new Set(existing.map((name) => String(name).toLowerCase()));
-    for (let n = 0; n < 100; n++) {
+    for (let n = 1; n < 100; n++) {
         const file = `model${String(n).padStart(2, '0')}.bin`;
         if (!taken.has(file)) return file;
     }

@@ -12,13 +12,14 @@
 // One operation at a time (a second call while one runs gets BUSY: double clicks write once).
 // File system, commands and clock are injected, so tests run all of it against a temp folder.
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import {
     pathFor, normalizeRoot, classifyLayout, parseProcMounts, candidateRoots, checkEjectTarget,
     linuxWholeDisk, ejectSteps, UDISKSCTL_PATHS, backupDirName, planBackup, BACKUP_DIRS,
-    isModelFileName, modelTargetName, tempModelName, classifyFsError, DARWIN_VOLUMES,
+    isModelFileName, modelTargetName, classifyFsError, DARWIN_VOLUMES,
 } from './radioSdPlatform.js';
+import { sha256, fail, createExclusive, freshBackupDir, writeNewFile, writeFailCode } from './radioFiles.js';
 import { parseRadioYaml } from '../radioSetup/radioSd.js';
 import { EDGETX_FILE_MAX, modelNameFromHead } from '../radioSetup/edgetxRead.js';
 
@@ -29,14 +30,6 @@ const NAME_BYTES = 4096;             // header.name stands at the beginning of a
 const NAMES_MAX = 500;               // further files are listed without their name
 // Not set on Windows; a link is no file in the listing either
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0);
-
-function sha256(data) {
-    return createHash('sha256').update(data).digest('hex');
-}
-
-function fail(code, extra = {}) {
-    return { ok: false, code, ...extra };
-}
 
 // deps:
 //   fs:            node:fs/promises (readdir, stat, lstat, readFile, writeFile, open, rename,
@@ -57,17 +50,7 @@ export function createRadioSd(deps) {
     const ejectPolls = deps.ejectPolls === undefined ? 10 : deps.ejectPolls;
     // Backups made here and not yet used for a write: dir -> { root, radioHash }.
     const verifiedBackups = new Map();
-    let busy = false;
-
-    async function exclusive(fn) {
-        if (busy) return fail('BUSY');
-        busy = true;
-        try {
-            return await fn();
-        } finally {
-            busy = false;
-        }
-    }
+    const exclusive = createExclusive();
 
     async function entryOf(dir, name) {
         let list;
@@ -274,20 +257,6 @@ export function createRadioSd(deps) {
         }
     }
 
-    async function freshBackupDir(base, name) {
-        await fs.mkdir(base, { recursive: true });
-        for (let k = 1; k < 100; k++) {
-            const dir = P.join(base, k === 1 ? name : `${name}-${k}`);
-            try {
-                await fs.mkdir(dir);
-                return dir;
-            } catch (err) {
-                if (err.code !== 'EEXIST') throw err;
-            }
-        }
-        throw Object.assign(new Error('no free backup folder name'), { code: 'EEXIST' });
-    }
-
     // Copies RADIO/ and MODELS/ into a new folder below the backup root, reads source and copy
     // back and compares them, writes manifest.json. expectedRadioHash: radioHash of the inspect the
     // pilot confirmed (another card -> CARD_CHANGED, nothing copied).
@@ -307,7 +276,7 @@ export function createRadioSd(deps) {
                 const plan = planBackup(files.map((f) => ({ rel: f.rel, size: f.size })));
                 if (!plan.ok) return fail(plan.code, { root: loc.root });
 
-                dir = await freshBackupDir(deps.getBackupRoot(), backupDirName(now(), board));
+                dir = await freshBackupDir(fs, P, deps.getBackupRoot(), backupDirName(now(), board));
                 const manifest = [];
                 for (const f of files) {
                     const data = await fs.readFile(f.abs);
@@ -357,47 +326,18 @@ export function createRadioSd(deps) {
             const proof = verifiedBackups.get(backupDir);
             if (!proof || proof.root !== loc.root || proof.radioHash !== expectedRadioHash) return fail('NO_BACKUP', { root: loc.root });
 
-            let temp = null;
-            let renamed = false;
-            const final = P.join(loc.modelsDir, name);
             try {
                 const radio = await readRadioYml(loc);
                 if (radio.hash !== expectedRadioHash) return fail('CARD_CHANGED', { root: loc.root, backupDir });
                 const lower = name.toLowerCase();
                 if ((await modelFiles(loc)).some((f) => f.toLowerCase() === lower)) return fail('TARGET_EXISTS', { root: loc.root, backupDir, rel });
-
-                const tempPath = P.join(loc.modelsDir, tempModelName(nonce()));
-                const fh = await fs.open(tempPath, 'wx');
-                temp = tempPath; // only a file this call created is ever removed again
-                try {
-                    await fh.writeFile(text, 'utf8');
-                    await fh.sync();
-                } finally {
-                    await fh.close();
-                }
-                if ((await fs.readFile(temp, 'utf8')) !== text) {
-                    throw Object.assign(new Error('temporary file differs after writing'), { code: 'EVERIFY' });
-                }
-                if (await exists(final)) {
-                    throw Object.assign(new Error('target appeared while writing'), { code: 'ETARGET' });
-                }
-                await fs.rename(temp, final);
-                renamed = true;
-                if ((await fs.readFile(final, 'utf8')) !== text) {
-                    throw Object.assign(new Error('model file differs after writing'), { code: 'EVERIFY' });
-                }
+                const final = await writeNewFile(fs, P, {
+                    dir: loc.modelsDir, name, nonce, data: Buffer.from(text, 'utf8'), same: (buffer) => buffer.toString('utf8') === text,
+                });
                 verifiedBackups.delete(backupDir);
                 return { ok: true, root: loc.root, rel: `MODELS/${name}`, path: final, bytes: Buffer.byteLength(text, 'utf8'), backupDir };
             } catch (err) {
-                // Leave no half model under a model name: a mismatching file goes back to a temp name.
-                if (renamed) {
-                    await fs.rename(final, temp).catch(() => {});
-                }
-                if (temp) {
-                    await fs.unlink(temp).catch(() => {});
-                }
-                const code = { EVERIFY: 'WRITE_VERIFY_FAILED', ETARGET: 'TARGET_EXISTS' }[err.code] || classifyFsError(err);
-                return fail(code, { root: loc.root, backupDir, rel, message: err.message, stage: 'write' });
+                return fail(writeFailCode(err), { root: loc.root, backupDir, rel, message: err.message, stage: 'write' });
             }
         });
     }

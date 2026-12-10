@@ -19,7 +19,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     TEMPLATES, ETHOS_BOARDS, ETHOS_RADIOS, registerRowTemplates, unregisterRowTemplates, ethosModel, ethosSweepPlan, ethosCheckRun,
-    nextEthosModelFile, ethosRowTargets, ethosAssetUrl, ethosSimulatorFiles, ethosSwitchPosition, ethosBoard, BOX,
+    nextEthosModelFile, ethosRowTargets, ethosAssetUrl, ethosSimulatorFiles, ethosSwitchPosition, ethosBoard, BOX, ethosModelMatches,
 } from '../js/radioSetup/index.js';
 import { assignmentModel } from '../js/radioWizardKnobs.js';
 import { ETHOS_MODEL_SCHEMA_PART, validateSchema } from './helpers/ethosModelSchema.mjs';
@@ -62,14 +62,16 @@ describe('Ethos targets (ethosBoards.js)', () => {
         });
     });
 
-    test('targets of the rows, grouped by equal source tables: XE / XE RS differ, the X20 Pro AW is a row of its own', () => {
-        assert.deepEqual(ethosRowTargets('x20'), { all: ['X20', 'X20S', 'X20HD', 'X20SHD'], usable: ['X20', 'X20S', 'X20HD', 'X20SHD'], groups: [['X20', 'X20S', 'X20HD', 'X20SHD']], missing: [] });
-        assert.deepEqual(ethosRowTargets('xe').groups, [['XE', 'XES'], ['XERS', 'XERSHD']]);
-        assert.deepEqual(ethosRowTargets('x20pro').groups, [['X20PRO']]);
-        assert.deepEqual(ethosRowTargets('x20proaw').groups, [['X20PROAW']]);
-        assert.deepEqual(ethosRowTargets('x14').groups, [['X14', 'X14S', 'X14RS', 'T14']]);
-        assert.deepEqual(ethosRowTargets('kavan_v15').groups, [['V15']]);
-        assert.deepEqual(ethosRowTargets('horus'), { all: [], usable: [], groups: [], missing: [] });
+    test('targets of the rows, each on its own (a model file is made for one target); the X20 Pro AW is a row of its own', () => {
+        assert.deepEqual(ethosRowTargets('x20'), { all: ['X20', 'X20S', 'X20HD', 'X20SHD'], usable: ['X20', 'X20S', 'X20HD', 'X20SHD'], missing: [] });
+        assert.deepEqual(ethosRowTargets('xe').usable, ['XE', 'XES', 'XERS', 'XERSHD']);
+        assert.deepEqual(ethosRowTargets('x20pro').usable, ['X20PRO']);
+        assert.deepEqual(ethosRowTargets('x20proaw').usable, ['X20PROAW']);
+        assert.deepEqual(ethosRowTargets('x14').usable, ['X14', 'X14S', 'X14RS', 'T14']);
+        assert.deepEqual(ethosRowTargets('kavan_v15').usable, ['V15']);
+        assert.deepEqual(ethosRowTargets('horus'), { all: [], usable: [], missing: [] });
+        // the source tables carry what the model uses, nothing else
+        Object.values(ETHOS_BOARDS).forEach((b) => assert.deepEqual(Object.keys(b.sources).sort(), ['analogIndex', 'analogs', 'keys', 'switches']));
         // XE RS: L1 behind the four external stick inputs
         assert.deepEqual([ETHOS_BOARDS.XE.sources.analogs.L1, ETHOS_BOARDS.XERS.sources.analogs.L1], [10, 14]);
     });
@@ -167,6 +169,29 @@ describe('the model (ethosModel())', () => {
         assert.ok(m.findings.some((f) => f.code === 'NAME_ADJUSTED'));
     });
 
+    test('the model of every row and target is one the main process takes as it is (ethosModelMatches())', () => {
+        let checked = 0;
+        ETHOS_RADIOS.forEach((row) => {
+            const view = assignmentModel({ transmitter: row.id, linkChannels: 12, servoChannels: [], conditionChannels: [], reservedChannels: [], knobs: {} }).view;
+            ethosRowTargets(row.id).usable.forEach((target) => {
+                const m = ethosModel({ template: TEMPLATES[row.id], view, board: target, rcmap: 'TAER', modelName: row.id });
+                assert.equal(m.ok, true, `${row.id} ${target}`);
+                assert.equal(ethosModelMatches({ patch: m.patch, channels: m.channels, sources: ETHOS_BOARDS[target].sources }), true, `${row.id} ${target}`);
+                checked++;
+            });
+        });
+        assert.equal(checked, Object.keys(ETHOS_BOARDS).length);
+        const knob = model({ view: viewOf({ S1: { channel: 9 } }, [9]) });
+        assert.equal(ethosModelMatches({ patch: knob.patch, channels: knob.channels, sources: ETHOS_BOARDS.X20S.sources }), true);
+        // a model of the XE (L1 = analog 10) is not one of the XE RS (L1 = analog 14)
+        registerRowTemplates();
+        const xeView = assignmentModel({ transmitter: 'xe', linkChannels: 12, servoChannels: [9], conditionChannels: [], reservedChannels: [], knobs: { L1: { channel: 9 } } }).view;
+        const xe = ethosModel({ template: TEMPLATES.xe, view: xeView, board: 'XE', rcmap: 'AETR', modelName: 'XE' });
+        assert.equal(xe.ok, true);
+        assert.equal(ethosModelMatches({ patch: xe.patch, channels: xe.channels, sources: ETHOS_BOARDS.XE.sources }), true);
+        assert.equal(ethosModelMatches({ patch: xe.patch, channels: xe.channels, sources: ETHOS_BOARDS.XERS.sources }), false);
+    });
+
     test('switch_position members', () => {
         assert.deepEqual([0, 1, 2].map((p) => ethosSwitchPosition(4, '3POS', p)), [12, 13, 14]);
         assert.deepEqual([0, 1].map((p) => ethosSwitchPosition(5, '2POS', p)), [15, 17]);
@@ -240,6 +265,17 @@ describe('the sweep and its judgement', () => {
         assert.deepEqual(codes(run({ loaded: { status: 1 } })), ['LOAD']);
         assert.deepEqual(codes(run({ loaded: null })), ['LOAD']);
         assert.deepEqual(codes(run({ outputs: GOOD.slice(1) })), ['SWEEP_INCOMPLETE']);
+        assert.deepEqual(codes(run({ outputs: null })), ['SWEEP_INCOMPLETE']);
+        // a step that does not report every channel of the model (CH7 here): never taken as 0
+        const short = run();
+        short.outputs[0] = short.outputs[0].slice(0, 6);
+        assert.deepEqual(codes(short), ['SWEEP_INCOMPLETE']);
+        const notList = run();
+        notList.outputs[2] = { length: 7 };
+        assert.deepEqual(codes(notList), ['SWEEP_INCOMPLETE']);
+        const notNumber = run();
+        notNumber.outputs[2][6] = null;
+        assert.deepEqual(codes(notNumber), ['SWEEP_INCOMPLETE']);
         assert.deepEqual(codes(run({ target: '{' })), ['UNREADABLE']);
         assert.deepEqual(codes(null), ['CONVERT']);
         // key order does not matter
@@ -247,8 +283,9 @@ describe('the sweep and its judgement', () => {
     });
 });
 
-test('free model number: the smallest modelNN.bin not taken, any case; none when all 100 are', () => {
-    assert.equal(nextEthosModelFile([]), 'model00.bin');
+test('free model number: the smallest of model01..model99.bin not taken, any case; none when all are', () => {
+    assert.equal(nextEthosModelFile([]), 'model01.bin');
+    assert.equal(nextEthosModelFile(['model00.bin']), 'model01.bin');
     assert.equal(nextEthosModelFile(['model00.bin', 'MODEL01.BIN', 'model03.bin']), 'model02.bin');
-    assert.equal(nextEthosModelFile(Array.from({ length: 100 }, (_, n) => `model${String(n).padStart(2, '0')}.bin`)), null);
+    assert.equal(nextEthosModelFile(Array.from({ length: 99 }, (_, n) => `model${String(n + 1).padStart(2, '0')}.bin`)), null);
 });
