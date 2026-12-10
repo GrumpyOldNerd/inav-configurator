@@ -30,6 +30,7 @@ import { FIXED_WING_TUNING, tuningChanges } from './fixedWingTuning.js';
 import { SW_INPUT } from './servoWizardGenerator.js';
 import { sameConfig, sameLogicCondition, sameMotorRule, sameRule, usedRules } from './servoWizardSession.js';
 import { isTiltOrdered } from './vtolBuild.js';
+import { reorderMotorRulesByIndex } from './motorReorder.js';
 import { applyVtolSwitch, changesProfile, differs, isUsedRange, planVtolSwitch, readVtolSwitch, refuse, sameSwitch, selectProfile,
     writeConditions } from './vtolSwitch.js';
 
@@ -256,6 +257,39 @@ async function writeFinalVtol({ backup, profiles, servoConfigs, conditions, kind
 }
 
 /*
+ * Motor reorder (js/motorReorderDialog.js): motor rule p is the same motor in both profiles, so
+ * both get the same order; assignment[output] = position. expected: [airplane, hover] used motor
+ * rules as the dialog saw them; if the FC holds others now, nothing changes (part 'expected'). Without the ranges
+ * that change the profile while writing, as writeFinalVtol. Ends saved in the profiles that were
+ * active. The caller reboots. keep(backup) as for writeProvisionalVtol: the first profile change
+ * saves the EEPROM, so after a lost connection the next one restores from it.
+ */
+async function reorderVtolMotors({ assignment, expected, keep }, io) {
+    if (await io.isArmed()) throw refuse([{ code: 'ARMED' }]);
+    const n = assignment.length;
+    const holds = (rules, wanted) => wanted.length === n && rules.every((m, slot) => sameMotorRule(m, wanted[slot] ?? NO_MOTOR, MOTOR_ROUNDING));
+    const b = await readShared(io);
+    // the active profile without any EEPROM write, the other one once it is read below
+    if (!holds(await io.readMotorRules(), expected[b.mixerProfile])) throw differs('expected');
+    keep(b);
+    await orRestore(b, io, async () => {
+        const used = b.ranges.filter(isUsedRange);
+        await io.writeRanges(used.filter((r) => !changesProfile(r)));
+        Object.assign(b, await readProfiles(io));
+        keep(b);
+        const profiles = b.profiles.map(({ motorRules, servoRules }, i) => {
+            const rules = reorderMotorRulesByIndex(motorRules.slice(0, n), assignment);
+            if (!rules || !holds(motorRules, expected[i])) throw differs('expected');
+            return { settings: {}, motorRules: [...rules, ...motorRules.slice(n)], servoRules };
+        });
+        await writeProfiles(profiles, b.mixerProfile, io);
+        await selectControlProfile(b.controlProfile, io);
+        await io.writeRanges(used);
+        await io.save();
+    });
+}
+
+/*
  * What keeps the VTOL switch from being written, before the run starts: [{ code, ... }] as
  * applyVtolSwitch() refuses it. The variant that needs most counts.
  * conditions, ranges: as they will be, without a switch (withoutSwitch)
@@ -290,4 +324,4 @@ const mixerIo = (call) => ({
     },
 });
 
-export { writeProvisionalVtol, writeFinalVtol, restoreVtol, withoutSwitch, vtolSwitchProblems, mixerIo };
+export { writeProvisionalVtol, writeFinalVtol, restoreVtol, reorderVtolMotors, withoutSwitch, vtolSwitchProblems, mixerIo };

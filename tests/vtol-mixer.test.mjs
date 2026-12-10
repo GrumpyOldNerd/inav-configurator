@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, startBuild, isTiltLayout } from '../js/servoWizardGenerator.js';
 import { generateBuild } from '../js/vtolBuild.js';
-import { LAYOUTS, planVtol } from '../js/vtolMixer.js';
+import { LAYOUTS, planVtol, vtolMotorPositions } from '../js/vtolMixer.js';
+import { isValidMotorPositions } from '../js/motorReorder.js';
 
 const wing = generate({ tail: 'none' }).surfaces;
 const plane = generate({ tail: 'conventional', differential: 'none' }).surfaces;
@@ -183,4 +184,17 @@ test('both profiles have the same surfaces in the same order', () => {
         const { profiles: [a, b] } = planVtol({ layout, surfaces: plane });
         assert.deepEqual(a.surfaces.map((s) => s.id), b.surfaces.map((s) => s.id));
     });
+});
+
+test('reorder dialog: every motor of every layout where it sits on the picture, far enough apart to click', () => {
+    // by hand: tilt rotor from above with the nose up, tail sitter from behind with the top up
+    assert.deepEqual(vtolMotorPositions('tiltY3'), [{ x: 40, y: 40 }, { x: 160, y: 40 }, { x: 100, y: 160 }]);
+    assert.deepEqual(vtolMotorPositions('tail3Bottom'), [{ x: 40, y: 100 }, { x: 160, y: 100 }, { x: 100, y: 160 }]);
+    assert.deepEqual(vtolMotorPositions('xwing'), [{ x: 40, y: 40 }, { x: 160, y: 40 }, { x: 40, y: 160 }, { x: 160, y: 160 }]);
+    for (const id of Object.keys(LAYOUTS)) {
+        const positions = vtolMotorPositions(id);
+        assert.ok(isValidMotorPositions(positions), id);
+        assert.equal(positions.length, LAYOUTS[id].motors.length, id);
+        positions.forEach((a, i) => positions.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 45, id)));
+    }
 });

@@ -63,6 +63,11 @@ const LAYOUTS = {
 };
 LAYOUTS.xwing = LAYOUTS.tail4;
 
+// Click targets of the motor reorder dialog (js/motorReorderDialog.js), px in its 200 x 200 frame,
+// index = motor rule: tilt rotor seen from above with the nose up, tail sitter seen from behind in
+// airplane attitude.
+const vtolMotorPositions = (layoutId) => LAYOUTS[layoutId].motors.map((m) => ({ x: 100 - 60 * m.y, y: 100 - 60 * (m.x ?? m.z) }));
+
 const WEIGHTS = {
     // Tilt servo, + = thrust to the nose, middle = 45 degrees: the airplane position is one end
     // point, hover is at 80 % towards the other one, transition brings it back to the middle.
@@ -334,4 +339,4 @@ function planVtol({ layout, motors: changes, surfaces = [], dropped = [] }) {
     return { motors, controls: all.filter(isPrimary), ...plan, ok: !plan.problems.some((p) => p.severity === 'error') };
 }
 
-export { PROP, SPIN, TILT, LAYOUTS, MIN_MOTORS_TO_DROP, WEIGHTS as VTOL_WEIGHTS, planVtol };
+export { PROP, SPIN, TILT, LAYOUTS, MIN_MOTORS_TO_DROP, WEIGHTS as VTOL_WEIGHTS, planVtol, vtolMotorPositions };

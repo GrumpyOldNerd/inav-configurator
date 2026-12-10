@@ -8,7 +8,7 @@ import dialogEntries from '../js/defaults_dialog_entries.js';
 import { FIXED_WING_TUNING, fixedWingKind } from '../js/fixedWingTuning.js';
 import { poseTargets } from '../js/servoWizardSession.js';
 import { loadMixerModel } from './helpers/mixerModel.mjs';
-import { writeProvisionalVtol, writeFinalVtol, restoreVtol, vtolSwitchProblems, mixerIo } from '../js/vtolWrite.js';
+import { writeProvisionalVtol, writeFinalVtol, restoreVtol, reorderVtolMotors, vtolSwitchProblems, mixerIo } from '../js/vtolWrite.js';
 
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const RANGES = 40;
@@ -229,6 +229,90 @@ for (const [name, build] of [['tilt rotor', plane], ['tail sitter', wing]]) {
         }
     });
 }
+
+/* ---------------- motor reorder of a finished VTOL ---------------- */
+
+async function builtFc(build, hoverActive = false) {
+    const fc = new Fc(usedFc);
+    await wizard(fc, runOf(build));
+    if (hoverActive) await fc.io.selectProfile(1);
+    fc.calls = 0;
+    return fc;
+}
+// What the dialog saw: the used rules of airplane and hover
+const seen = (fc) => fc.rom.mixers.map((m) => m.motors.filter((r) => r.throttle !== 0));
+const reorderOf = (fc, assignment, expected = seen(fc), kept = {}) => reorderVtolMotors({ assignment, expected, keep: (b) => { kept.backup = clone(b); } }, fc.io);
+
+for (const [name, id, assignment] of [['tilt rotor, 3 motors', 38, [2, 0, 1]], ['tail sitter X-wing', 44, [3, 2, 0, 1]]]) {
+    for (const hoverActive of [false, true]) {
+        test(`reorder ${name}${hoverActive ? ', hover active' : ''}: one order for both profiles, nothing else changes`, async () => {
+            const fc = await builtFc(startBuild(null, id), hoverActive);
+            const before = clone(fc.rom);
+            await reorderOf(fc, assignment);
+            assert.deepEqual(fc.rom, fc.ram, 'everything is saved');
+            const expected = clone(before);
+            expected.mixers.forEach((m, i) => assignment.forEach((position, output) => { m.motors[output] = before.mixers[i].motors[position]; }));
+            assert.deepEqual(fc.rom, expected);
+            assert.notDeepEqual(fc.rom.mixers[0].motors, before.mixers[0].motors, 'the airplane profile has changed too');
+        });
+    }
+
+    test(`reorder ${name}: an error at any call brings everything back`, async () => {
+        const counter = await builtFc(startBuild(null, id));
+        await reorderOf(counter, assignment);
+        const count = counter.calls;
+        const before = (await builtFc(startBuild(null, id))).rom;
+        for (const when of ['before', 'after']) {
+            for (let n = 1; n <= count; n++) {
+                const fc = await builtFc(startBuild(null, id));
+                fc.fail = (i) => i === n && when;
+                const e = await reorderOf(fc, assignment).then(() => null, (x) => x);
+                assert.ok(e, `${when} call ${n} fails`);
+                assert.ok(!e.restoreFailed, `${e.message}: ${e.restoreFailed?.message}`);
+                assert.deepEqual(fc.rom, before, `${when} call ${n}: ${e.message}`);
+            }
+        }
+    });
+
+    test(`reorder ${name}: after a lost connection at any call the kept backup restores`, async () => {
+        const counter = await builtFc(startBuild(null, id));
+        await reorderOf(counter, assignment);
+        const before = (await builtFc(startBuild(null, id))).rom;
+        let mixedUp = 0;
+        for (let n = 1; n <= counter.calls; n++) {
+            for (const restarted of [true, false]) {
+                const fc = await builtFc(startBuild(null, id));
+                fc.fail = (i) => i >= n && 'before';
+                const kept = {};
+                await assert.rejects(reorderOf(fc, assignment, seen(fc), kept));
+                fc.fail = () => false;
+                if (restarted) fc.powerCycle();
+                if (JSON.stringify(fc.rom) !== JSON.stringify(before)) mixedUp++;
+                if (kept.backup) await restoreVtol(kept.backup, fc.io); // none: cut before the first write
+                assert.deepEqual(fc.rom, before, `call ${n}, ${restarted ? 'power cycle' : 'still powered'}`);
+            }
+        }
+        assert.ok(mixedUp > 0, 'without the backup some cuts would leave the FC changed');
+    });
+}
+
+test('reorder: the FC holds other motors than the dialog saw, or is armed: nothing changes', async () => {
+    const fc = await builtFc(plane);
+    const before = clone(fc.rom);
+    const other = seen(fc).map((rules) => rules.map((r, i) => (i ? r : { ...r, roll: r.roll + 0.1 })));
+    const kept = {};
+    await assert.rejects(reorderOf(fc, [1, 0, 2], other, kept), { part: 'expected' });
+    assert.deepEqual(fc.rom, before);
+    assert.ok(!kept.backup, 'a change in the active profile is found before anything is kept or written');
+    const otherHover = seen(fc).map((rules, p) => rules.map((r, i) => (p && !i ? { ...r, yaw: r.yaw + 0.1 } : r)));
+    await assert.rejects(reorderOf(fc, [1, 0, 2], otherHover), { part: 'expected' });
+    assert.deepEqual(fc.rom, before);
+    await assert.rejects(reorderOf(fc, [1, 0], seen(fc).map((rules) => rules.slice(0, 2))), { part: 'expected' });
+    assert.deepEqual(fc.rom, before);
+    fc.armed = true;
+    await assert.rejects(reorderOf(fc, [1, 0, 2]), { problems: [{ code: 'ARMED' }] });
+    assert.deepEqual(fc.rom, before);
+});
 
 test('hover: the values of the airplane dialog leave control profile 2, and only that one', async () => {
     const fc = new Fc();

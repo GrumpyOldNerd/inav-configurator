@@ -2916,6 +2916,36 @@
     "motorReorderReasonArmed": {
         "message": "Not available while armed."
     },
+    "motorReorderReasonVtolProfile": {
+        "message": "Motors in both mixer profiles: only a VTOL preset can be reordered here, with mixer profile 1 (airplane) active. Both profiles change together."
+    },
+    "motorReorderVtolStep4": {
+        "message": "Saving puts the motor mix rules of both mixer profiles in the new order, then the flight controller saves and reboots."
+    },
+    "motorReorderVtolTiltView": {
+        "message": "The picture shows the aircraft from above, nose up."
+    },
+    "motorReorderVtolTailView": {
+        "message": "The picture shows the aircraft from behind in level flight, top side up."
+    },
+    "motorReorderVtolRestored": {
+        "message": "Saving failed. Both mixer profiles are back as they were. Close the dialog and start again."
+    },
+    "motorReorderVtolRestoreFailed": {
+        "message": "Saving failed and the previous mixer could not be written back yet. It is written back on the next connection."
+    },
+    "motorReorderVtolPending": {
+        "message": "A cut off reorder is not undone yet. Reconnect: the mixer before it is then written back."
+    },
+    "motorReorderVtolNoId": {
+        "message": "The flight controller reports no unique ID, so no backup can be kept. Nothing was saved."
+    },
+    "motorReorderVtolRecovered": {
+        "message": "Reorder motors: the last reorder was cut off. Both mixer profiles and the modes are back as before. Run Reorder motors once more."
+    },
+    "motorReorderVtolRecoveryFailed": {
+        "message": "Reorder motors: the last reorder was cut off and could not be undone ($1). Reconnect before flying or saving anything."
+    },
     "sensorsInfo": {
         "message": "Keep in mind that using fast update periods and rendering multiple graphs at the same time is resource heavy and will burn your battery quicker if you use a laptop.<br />We recommend to only render graphs for sensors you are interested in while using reasonable update periods."
     },

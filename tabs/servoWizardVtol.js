@@ -542,7 +542,7 @@ function bindVtol($view) {
 }
 
 export {
-    freshVtol, isVtol, hasTilt, hasVtolSwitch, switchStays, loadVtolState, vtolPreflight, vtolSurfaceName, profileName, problemSubject, canSkip,
+    freshVtol, isVtol, hasTilt, hasVtolSwitch, vtolTask, switchStays, loadVtolState, vtolPreflight, vtolSurfaceName, profileName, problemSubject, canSkip,
     tailRow, surfaceRows, motorRows, tiltSafetyRow, pickButtons, contentTilt, updateTilt, tiltWatchdog, restoreServos,
     bindVtol, VTOL_ACTIONS, VTOL_CONTENT,
 };
