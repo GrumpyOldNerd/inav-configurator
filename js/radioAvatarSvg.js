@@ -672,7 +672,7 @@ function callout(e, b, texts, displayOnly) {
     let s = `<g class="radio-avatar-callout ${e.used ? 'used' : 'free'}${e.unverified ? ' unverified' : ''}${editableClass(e)}" data-sw="${name}"${button(e, `${e.name}: ${controlTitle(e, texts)}`)}>`;
     s += `<rect class="radio-avatar-box" x="${n(b.x)}" y="${n(b.y)}" width="${CW}" height="${b.h}" rx="6"/>`;
     s += `<path class="radio-avatar-head" d="M${n(b.x)},${n(b.y + HH)} V${n(b.y + 6)} Q${n(b.x)},${n(b.y)} ${n(b.x + 6)},${n(b.y)} H${n(b.x + CW - 6)} Q${n(b.x + CW)},${n(b.y)} ${n(b.x + CW)},${n(b.y + 6)} V${n(b.y + HH)} Z"/>`;
-    s += `<text class="radio-avatar-head-text" x="${n(b.x + 10)}" y="${n(b.y + 17)}" font-size="13">${escapeSvg(head)}${e.unverified ? ` (${escapeSvg(texts.unverified)})` : ''}</text>`;
+    s += `<text class="radio-avatar-head-text" x="${n(b.x + 10)}" y="${n(b.y + 17)}" font-size="13">${escapeSvg(head)}</text>`;
     // A chain button without a channel works on the radio itself: its hint instead of "no channel"
     // Function buttons the wizard only draws (radioAvatar.js shownOnly): that instead of "no channel", the reason as title
     const idle = (e.shownOnly && texts.shownOnly !== undefined && texts.shownOnly)

@@ -350,7 +350,7 @@ describe('what the dialogs and the locks say about the model', () => {
             radioWizardKnobs: { horus: knobs }, radioWizardSetup: { overrides: { horus: overrides }, names: { horus: name }, saved: { horus: null }, presetNames: { horus: presetName }, presetSaved: { horus: null } },
             radioWizardState: { voice: false, transmitter: 'horus' }, radioWizardCustoms: { horus: [] }, customModelName, radioModelBoard, presetChangesOf,
             radioWizardServoChannels: servo, radioWizardKnobServoChannels: servo, radioWizardConditionChannels: () => ({ conditionChannels: conditions, triggerChannels: [] }),
-            radioWizardKnobFunctions: {}, radioWizardLink: { channels: 12 }, radioWizardRangeLogic: logic, glider: {}, servoChannelConflicts, FIRST_AUX_CHANNEL: 5,
+            radioWizardKnobFunctions: {}, radioWizardLink: { id: 12 }, radioWizardRangeLogic: logic, glider: {}, servoChannelConflicts, FIRST_AUX_CHANNEL: 5,
             radioWizardPlainMessage: text, i18n: { getMessage: text }, planAdjustments, radioWizardArming: arming, radioWizardAdjustments: adjustments,
             planOsdLayouts, radioWizardOsd: osd, radioWizardVideo: video,
             // the core proposal of the FC's platform: no FC here, the fixed-wing proposal

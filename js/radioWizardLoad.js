@@ -34,6 +34,7 @@ import {
 } from './radioWizardCompare.js';
 import { buildWizardView, decodeCell, foldStage, sanitizeOverrides, sanitizeChannelPins } from './radioWizardPanel.js';
 import { assignmentModel } from './radioWizardKnobs.js';
+import { linkOf } from './radioWizardLink.js';
 import { presetAvatarView } from './radioWizardPreset.js';
 import { logicConditionRcChannels } from './gliderTriggers.js';
 
@@ -465,7 +466,7 @@ function missingOfPreset({ actual, tables, withRanges, needsAll, wizard, linkCha
     const reached = (r) => tables(channelOf(r)).cells.some((cell) => isRangeActive(r.range, cell.us[0]));
     if (!actual.ranges.filter((r) => missing.includes(r.id)).every(reached)) return null;
     // The FC does not say what the missing ones would do: the preset's own ranges do, on the channel of the card that moves alike
-    const all = Array.from({ length: linkChannels - FIRST_AUX_CHANNEL + 1 }, (_, i) => i + FIRST_AUX_CHANNEL);
+    const all = Array.from({ length: linkOf(linkChannels).channels - FIRST_AUX_CHANNEL + 1 }, (_, i) => i + FIRST_AUX_CHANNEL);
     const alike = new Map(unique(expected.ranges.map(channelOf)).map((ch) => [ch, [ch, ...all].find((own) => sameOutput(actual, expected, own, budget, ch)) || ch]));
     const complete = withRanges(expected.ranges.map((r) => ({ ...r, auxChannelIndex: alike.get(channelOf(r)) - FIRST_AUX_CHANNEL })));
     const completeTable = tablesOf(complete);
@@ -475,8 +476,8 @@ function missingOfPreset({ actual, tables, withRanges, needsAll, wizard, linkCha
 // loadRadioModel({ modelText, radioText, fc, linkChannels, servoChannels, presets })
 //   modelText, radioText: MODELS/model<n>.yml and RADIO/radio.yml of the same card
 //   fc, linkChannels:     { ranges: FC.MODE_RANGES as stored, rcmap: "AETR", rangeLogic: "OR" | "AND", conditions: logic
-//                         conditions }, each null while it is not read (the stick order changes nothing here); RC
-//                         channels the link transmits (radioWizardKnobs.js)
+//                         conditions }, each null while it is not read (the stick order changes nothing here); id of
+//                         the radio link (radioWizardLink.js), anything else counts as the default
 //   servoChannels:        RC channels the FC's servo rules read (servoRuleRcChannels), null = not read
 //   presets:              [{ preset, changes?, wizard(templateId) -> { transmitter, yaml, ranges, hasErrors } }], may be empty, or
 //                         a function (templateId) -> that list; the first that matches wins, so the presets as they are
@@ -532,6 +533,8 @@ export function loadRadioModel({ modelText, radioText, fc, linkChannels, servoCh
     const opened = cardSystem({ card, fc: { ...fc, rangeLogic: 'OR' }, ranges, linkChannels });
     if (opened.state) return opened;
     const { actual, evaluator, link, replaced } = opened;
+    // the last channel the radio link carries
+    const carried = linkOf(linkChannels).channels;
     const needsAll = (id) => fc.rangeLogic !== 'OR' && ranges.filter((r) => r.id === id).length > 1;
 
     const template = TEMPLATES[templateId];
@@ -686,7 +689,7 @@ export function loadRadioModel({ modelText, radioText, fc, linkChannels, servoCh
     const free = (channel) => !ranges.some((r) => channelOf(r) === channel);
     const plain = ({ cells }) => cells.every((cell, i) => cell.output === i + KNOB_MIN);
     const bent = new Set();
-    (servoChannels || []).filter((ch) => isKnobChannel(ch) && ch <= linkChannels && free(ch)).sort((a, b) => a - b).forEach((channel) => {
+    (servoChannels || []).filter((ch) => isKnobChannel(ch) && ch <= carried && free(ch)).sort((a, b) => a - b).forEach((channel) => {
         const table = tables(channel);
         if (!onlyKnob(table) || !fits(table.controls[0])) return;
         const sw = nameOf(table.controls[0].id);
@@ -732,7 +735,7 @@ export function loadRadioModel({ modelText, radioText, fc, linkChannels, servoCh
     const own = wizardSystem(built.wizard, linkChannels);
     const ofPreset = found ? wizardSystem(found.wizard, linkChannels) : null;
     const knobChannels = built.view.knobs.filter((k) => k.channel).map((k) => k.channel);
-    unique((servoChannels || []).concat(conditionChannels)).filter((ch) => ch >= FIRST_AUX_CHANNEL && ch <= linkChannels).forEach((channel) => {
+    unique((servoChannels || []).concat(conditionChannels)).filter((ch) => ch >= FIRST_AUX_CHANNEL && ch <= carried).forEach((channel) => {
         if (!evaluator.feeds(link.start + channel) || replaced(channel) || bent.has(channel)) return;
         if (sameOutput(actual, ofPreset && !knobChannels.includes(channel) ? ofPreset : own, channel, { left: MAX_EVALUATIONS })) return;
         const table = tables(channel);
@@ -785,6 +788,12 @@ function modelNameOf(model) {
     const header = model && typeof model.get === 'function' ? model.get('header') : undefined;
     // eslint-disable-next-line no-control-regex
     return String(text(header, 'name', '') || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+}
+
+// The text of a skipped entry: auxiliaryRadioLoadSkipped_<key>. KNOB_STEPS speaks of the ExpressLRS switch modes; on a
+// FrSky link (radioWizardLink.js id) it has a text of its own.
+export function skippedKey(code, linkChannels) {
+    return code === 'KNOB_STEPS' && linkOf(linkChannels).system === 'frsky' ? 'KNOB_STEPS_FRSKY' : code;
 }
 
 // Parameters of auxiliaryRadioLoadSkipped_<code>, the same for every code:

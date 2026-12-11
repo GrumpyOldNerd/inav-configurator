@@ -197,7 +197,7 @@ describe('layout of a full radio (12 switches, 6 function buttons, 6 analog elem
         const both = result.svg.front + result.svg.top;
         assert.equal(count(both, 'radio-avatar-unverified-ring'), 5);
         assert.equal(count(both, '>?</text>'), 5);
-        assert.equal(count(both, '(not verified)'), 3);         // callouts of SC, SE, SW1-SW6
+        assert.equal(count(both, '(not verified)'), 0);         // the callouts name no doubt in words
         assert.match(both, /<g class="radio-avatar-el unverified" data-el="S1"><circle class="radio-avatar-unverified-ring" cx="594" cy="244" r="25"\/>/);   // 3 * 7 + 4
         assert.equal(count(both, '<title></title>'), 0);
         assert.equal(count(renderAvatarSvg(buildRadioAvatarModel(STRESS_ID, stressDrawing()), 'front', TEXTS), 'unverified'), 0);

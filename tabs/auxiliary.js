@@ -45,8 +45,9 @@ import {
 import { presetUsedSwitches, servoRuleRcChannels, servoChannelConflicts, chainLines } from './../js/radioWizardPreset';
 import {
     RADIO_WIZARD_KNOBS_STORE_KEY, assignmentModel, presetModel, knobChoices, setKnob, setKnobStep, encodeKnob,
-    servoPlanFunctions, RADIO_WIZARD_LINK_STORE_KEY, LINK_CHANNELS, normalizeLinkChannels, checkStoredRanges,
+    servoPlanFunctions, RADIO_WIZARD_LINK_STORE_KEY, checkStoredRanges,
 } from './../js/radioWizardKnobs';
+import { LINK_IDS, linkOf, normalizeLink } from './../js/radioWizardLink';
 import {
     modeGroups, editKey, openControl, applyControl, applyLoaded, presetChangesOf, withPresetChanges, presetToCustom, presetEditVerdict, reverseValues,
 } from './../js/radioWizardEdit';
@@ -61,7 +62,7 @@ import { cardChoice, watchCards, runCardWrite, ANY_BOARD } from './../js/radioWi
 import { NEW_RADIO_VALUE, normalizeEdit, draftOf, draftUnsaved, applyLoadedCustom } from './../js/radioWizardRadio';
 import { createRadioEditor } from './../js/radioWizardRadioEditor';
 import { runFcApply, writeAdjustmentRanges, writeOsdLayouts } from './../js/radioWizardApply';
-import { loadRadioModel, skippedParams } from './../js/radioWizardLoad';
+import { loadRadioModel, skippedParams, skippedKey } from './../js/radioWizardLoad';
 import { buildAvatarModel, buildRadioAvatarModel, avatarElement, createAvatarLive, LIVE_NO_SIGNAL, LIVE_OUT_OF_RANGE } from './../js/radioAvatar';
 import { renderAvatarSvg, positionSymbols } from './../js/radioAvatarSvg';
 import { readPerFc, writePerFc } from './../js/fcIdentity';
@@ -658,9 +659,9 @@ let radioWizardState = null;
 let radioWizardSetup = null;
 // Assigned knobs and sliders per template (js/radioWizardKnobs.js)
 let radioWizardKnobs = null;
-// RC channels the radio link of this aircraft transmits. fc: FC.CONFIG, a new object with every
+// The radio link of this aircraft (js/radioWizardLink.js). fc: FC.CONFIG, a new object with every
 // connection, so a value that cannot be stored per FC ends with the connection.
-let radioWizardLink = { fc: null, channels: null };
+let radioWizardLink = { fc: null, id: null };
 // Mode ranges the FC has stored, as read when the tab opened or after a confirmed save; null = not known
 let radioWizardStoredRanges = null;
 // Newest save of this tab (beginModesSave) until the FC confirmed it
@@ -1004,13 +1005,13 @@ function radioWizardServoConflictFindings(ranges) {
 
 // Stored per FC; without its unique ID kept for this connection. Never the value of another FC.
 function loadRadioWizardLink() {
-    const session = radioWizardLink.fc === FC.CONFIG ? radioWizardLink.channels : null;
-    radioWizardLink = { fc: FC.CONFIG, channels: normalizeLinkChannels(readPerFc(store, RADIO_WIZARD_LINK_STORE_KEY, FC) ?? session) };
+    const session = radioWizardLink.fc === FC.CONFIG ? radioWizardLink.id : null;
+    radioWizardLink = { fc: FC.CONFIG, id: normalizeLink(readPerFc(store, RADIO_WIZARD_LINK_STORE_KEY, FC) ?? session) };
 }
 
 function setRadioWizardLink(value) {
-    radioWizardLink = { fc: FC.CONFIG, channels: normalizeLinkChannels(Number(value)) };
-    writePerFc(store, RADIO_WIZARD_LINK_STORE_KEY, FC, radioWizardLink.channels);
+    radioWizardLink = { fc: FC.CONFIG, id: normalizeLink(value) };
+    writePerFc(store, RADIO_WIZARD_LINK_STORE_KEY, FC, radioWizardLink.id);
 }
 
 // ---- Radios of the pilot's own: js/radioSetup/customRadios.js, editor js/radioWizardRadio.js and js/radioWizardRadioEditor.js
@@ -1060,23 +1061,22 @@ function radioWizardNoPresetOnCustom() {
 function fillRadioWizardTransmitters() {
     const edit = radioWizardRadioEditor ? radioWizardRadioEditor.edit() : null;
     const changed = edit && edit.savedId && draftUnsaved(edit, radioWizardRadios) ? edit.savedId : null;
-    const listed = RADIOS.map(function (tx) { return [tx.id, tx.label]; });
-    const ethos = ETHOS_RADIOS.map(function (tx) { return [tx.id, tx.label]; });
-    const own = radioWizardRadios.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }); })
+    // EdgeTX and Ethos rows in one list, by maker, then name
+    const byName = function (a, b) { return a.localeCompare(b, 'en', { sensitivity: 'base' }); };
+    const listed = RADIOS.concat(ETHOS_RADIOS)
+        .sort(function (a, b) { return byName(a.maker, b.maker) || byName(a.label, b.label); })
+        .map(function (tx) { return [tx.id, tx.label]; });
+    const own = radioWizardRadios.slice().sort(function (a, b) { return byName(a.name, b.name); })
         .map(function (radio) {
             return [radio.id, radio.id === changed ? radioWizardPlainMessage('auxiliaryRadioWizardCustomChanged', [radio.name]) : radio.name];
         })
         .concat([[NEW_RADIO_VALUE, radioWizardPlainMessage('auxiliaryRadioWizardRadioNew')]]);
     const $transmitter = $('#radio-wizard-transmitter');
-    const options = JSON.stringify([listed, ethos, own]);
+    const options = JSON.stringify([listed, own]);
     if ($transmitter.data('options') !== options) {
         $transmitter.empty().data('options', options);
         listed.forEach(function ([value, label]) {
             $transmitter.append($('<option>').val(value).text(label));
-        });
-        const $ethos = $('<optgroup>').attr('label', i18n.getMessage('auxiliaryRadioWizardEthosGroup')).appendTo($transmitter);
-        ethos.forEach(function ([value, label]) {
-            $ethos.append($('<option>').val(value).text(label));
         });
         const $group = $('<optgroup>').attr('label', i18n.getMessage('auxiliaryRadioWizardRadioGroup')).appendTo($transmitter);
         own.forEach(function ([value, label]) {
@@ -1285,10 +1285,10 @@ function initRadioWizard(tab) {
     });
 
     const $link = $('#radio-wizard-link');
-    LINK_CHANNELS.forEach(function (channels) {
-        $link.append($('<option>').val(channels).text(i18n.getMessage('auxiliaryRadioWizardLink_' + channels)));
+    LINK_IDS.forEach(function (id) {
+        $link.append($('<option>').val(id).text(i18n.getMessage('auxiliaryRadioWizardLink_' + id)));
     });
-    $link.val(radioWizardLink.channels).on('change', function () {
+    $link.val(radioWizardLink.id).on('change', function () {
         setRadioWizardLink($(this).val());
         renderRadioWizard();
     });
@@ -1774,7 +1774,7 @@ const RADIO_WIZARD_FILE_FINDINGS = ['MODULE_NOT_SET', 'VOICE_NO_FILE', 'VOICE_EN
 function radioWizardModelInput(templateId) {
     return {
         transmitter: templateId, servoChannels: radioWizardKnobServoChannels, ...radioWizardConditionChannels(),
-        functions: radioWizardKnobFunctions, linkChannels: radioWizardLink.channels, rcMap: FC.RC_MAP,
+        functions: radioWizardKnobFunctions, linkChannels: radioWizardLink.id, rcMap: FC.RC_MAP,
         // Model name on the radio = craft name of the FC (MSP_NAME), like the Servo Wizard's start dialog sets it;
         // a model with a name takes that one (radioWizardCompute()).
         modelName: FC.CONFIG && FC.CONFIG.name,
@@ -1977,14 +1977,14 @@ async function saveRadioWizardCustom(title) {
     const video = shownVideo();
     // What the file is made of; changed while the save dialog is open (it does not block the window): nothing saved
     const key = function () {
-        return JSON.stringify([editKey(radioWizardAssignment()), name(), radioWizardLink.channels, shownVideo()]);
+        return JSON.stringify([editKey(radioWizardAssignment()), name(), radioWizardLink.id, shownVideo()]);
     };
     const opened = key();
     const saved = saveCustom(radioWizardAssignment(), plan.name);
     // The places moved on this transmitter go with it (js/radioWizardFile.js positions): of a generated template those of
     // its elements in the rows; a radio of the pilot's own carries its places in its definition (transmitter.radio)
     const data = modelFileData(saved, {
-        radios: radioWizardRadios, videoSystem: video, linkChannels: radioWizardLink.channels, version: window.electronAPI.appGetVersion(),
+        radios: radioWizardRadios, videoSystem: video, linkChannels: radioWizardLink.id, version: window.electronAPI.appGetVersion(),
         positions: radioWizardMovablePositions(radioWizardTemplateId()),
     });
     if (!data) {
@@ -2098,7 +2098,7 @@ async function loadRadioWizardFromFile(title) {
     }
     if (file.linkChannels !== null) {
         setRadioWizardLink(file.linkChannels);
-        $('#radio-wizard-link').val(radioWizardLink.channels);
+        $('#radio-wizard-link').val(radioWizardLink.id);
     }
     // Only a video system this FC offers; it is written with the next Apply to FC, as one picked by hand
     const video = radioWizardVideo && file.videoSystem
@@ -2295,7 +2295,6 @@ function radioWizardAvatarTexts(own) {
     return {
         title: i18n.getMessage('auxiliaryRadioWizardAvatar'),
         free: i18n.getMessage('auxiliaryRadioWizardCellFree'),
-        unverified: i18n.getMessage('auxiliaryRadioWizardAvatarUnverified'),
         modeName: radioWizardModeName,
         unplaced: function (list) { return radioWizardPlainMessage('auxiliaryRadioWizardAvatarUnplaced', [list]); },
         ...own,
@@ -2408,7 +2407,7 @@ async function openRadioWizardControl(sw) {
             // the channels the switches leave free, as radioWizardKnobs.js assignmentModel() takes them (avoid)
             const input = radioWizardModelInput(tx);
             const avoid = (input.servoChannels || []).concat(input.conditionChannels || [], radioWizardReservedChannels());
-            channelChoices({ sw: sw, pins: pins, avoid: avoid, lastChannel: radioWizardLink.channels, pair: partner ? [sw, partner] : null }).forEach(function (choice) {
+            channelChoices({ sw: sw, pins: pins, avoid: avoid, lastChannel: linkOf(radioWizardLink.id).channels, pair: partner ? [sw, partner] : null }).forEach(function (choice) {
                 const text = choice.channel === null
                     ? radioWizardPlainMessage('auxiliaryRadioWizardControlChannelAuto', ['CH' + control.channel])
                     : (choice.reason ? radioWizardPlainMessage('auxiliaryRadioWizardControlChannel_' + choice.reason, ['CH' + choice.channel]) : 'CH' + choice.channel);
@@ -3564,7 +3563,7 @@ function radioWizardLoadInput(modelText, radioText) {
             ranges: radioWizardStoredRanges, rcmap: rcMapToString(FC.RC_MAP), rangeLogic: radioWizardRangeLogic,
             conditions: glider.loading ? null : glider.conditions,
         },
-        linkChannels: radioWizardLink.channels,
+        linkChannels: radioWizardLink.id,
         servoChannels: radioWizardKnobServoChannels,
         // The radio of the pilot's own shown first, when the card is of its board (it has no presets, loadRadioModel())
         templateId: isCustomRadio(radioWizardState.transmitter) ? radioWizardState.transmitter : null,
@@ -3650,7 +3649,8 @@ function showRadioWizardLoadPreview($preview, result, board) {
         const $list = $('<ul>').appendTo($preview);
         result.skipped.forEach(function (entry) {
             const params = skippedParams(result.templateId, entry, namesOf, reasonText);
-            $('<li class="note note_spacer">').text(radioWizardPlainMessage('auxiliaryRadioLoadSkipped_' + entry.code, params)).appendTo($list);
+            const key = 'auxiliaryRadioLoadSkipped_' + skippedKey(entry.code, radioWizardLink.id);
+            $('<li class="note note_spacer">').text(radioWizardPlainMessage(key, params)).appendTo($list);
         });
     }
 }

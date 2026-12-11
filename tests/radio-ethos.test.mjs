@@ -260,7 +260,7 @@ function fakeDom() {
 const BUTTONS = ['.radio-wizard-custom-save', '.radio-wizard-load', '.radio-wizard-load-file', '.radio-wizard-apply-fc', '.radio-wizard-apply-radio'];
 
 describe('tab: the Transmitter dropdown', () => {
-    test('the EdgeTX rows as before, then the Ethos rows in a group of their own, then the radios of the pilot\'s own', () => {
+    test('EdgeTX and Ethos rows in one list by maker, then name; then the pilot\'s own radios in their group', () => {
         const { $, els } = fakeDom();
         evaluate([source('fillRadioWizardTransmitters')], {
             $, RADIOS, ETHOS_RADIOS, radioWizardRadioEditor: null, radioWizardRadios: [], draftUnsaved: () => false, NEW_RADIO_VALUE: 'new-radio',
@@ -269,16 +269,18 @@ describe('tab: the Transmitter dropdown', () => {
         const select = els['#radio-wizard-transmitter'];
         const options = select.children.filter((c) => c.tag === 'option');
         const groups = select.children.filter((c) => c.tag === 'optgroup');
-        assert.deepEqual(options.map((o) => o.value), RADIOS.map((r) => r.id));
-        assert.equal(options.length, 45);
-        assert.deepEqual(groups.map((g) => g.attrs.label), ['auxiliaryRadioWizardEthosGroup', 'auxiliaryRadioWizardRadioGroup']);
-        assert.deepEqual(groups[0].children.map((o) => [o.value, o.label]), ETHOS_RADIOS.map((r) => [r.id, r.label]));
-        assert.deepEqual(groups[0].children.map((o) => o.value), IDS);
-        assert.deepEqual(groups[1].children.map((o) => o.value), ['new-radio']);
+        const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+        const expected = RADIOS.concat(ETHOS_RADIOS).sort((a, b) => byName(a.maker, b.maker) || byName(a.label, b.label));
+        assert.deepEqual(options.map((o) => o.value), expected.map((r) => r.id));
+        assert.equal(options.length, RADIOS.length + IDS.length);
+        // FrSky Ethos rows follow the FrSky EdgeTX rows, before Jumper; KAVAN after Jumper
+        const ids = options.map((o) => o.value);
+        const makerOf = new Map(expected.map((r) => [r.id, r.maker]));
+        assert.deepEqual([...new Set(ids.map((id) => makerOf.get(id)))], ['Fatfish', 'FlySky', 'FrSky', 'HelloRadioSky', 'iFlight', 'Jumper', 'KAVAN', 'RadioMaster']);
+        assert.deepEqual(groups.map((g) => g.attrs.label), ['auxiliaryRadioWizardRadioGroup']);
+        assert.deepEqual(groups[0].children.map((o) => o.value), ['new-radio']);
         assert.equal(select.value, 'x20');
-        // the order of the parts: EdgeTX rows, the Ethos group, the pilot's own
-        assert.deepEqual(select.children.slice(44).map((c) => c.tag), ['option', 'optgroup', 'optgroup']);
-        assert.equal(text('auxiliaryRadioWizardEthosGroup'), 'Ethos (beta)');
+        assert.equal(text('auxiliaryRadioWizardRadioGroup'), 'Custom EdgeTX radios');
     });
 });
 
@@ -414,7 +416,7 @@ describe('tab: the actions with an Ethos row', () => {
                 radioWizardStoredRanges: [], planApply, assignmentModel, presetModel, presetUsedSwitches, radioWizardKnobs: normalizeKnobs({}),
                 radioWizardSetup: normalizeWizardSetup({}), radioWizardState: { voice: false, transmitter }, radioWizardCustoms: normalizeCustomModels({}),
                 customModelName, radioModelBoard, presetChangesOf, radioWizardServoChannels: [], radioWizardKnobServoChannels: [],
-                radioWizardConditionChannels: () => ({ conditionChannels: [], triggerChannels: [] }), radioWizardKnobFunctions: {}, radioWizardLink: { channels: 12 },
+                radioWizardConditionChannels: () => ({ conditionChannels: [], triggerChannels: [] }), radioWizardKnobFunctions: {}, radioWizardLink: { id: 12 },
                 radioWizardRangeLogic: 'OR', glider: {}, servoChannelConflicts, FIRST_AUX_CHANNEL: 5, radioWizardPlainMessage: (k) => k,
                 planAdjustments, radioWizardArming: null, radioWizardAdjustments: null, planOsdLayouts, radioWizardOsd: null, radioWizardVideo: null,
                 CONFIGURATOR: { connectionValid: false }, PROFILES, platformProfile, wizardPlatform,
@@ -461,7 +463,7 @@ describe('tab: the actions with an Ethos row', () => {
             isEthosRadio, radioWizardState: { transmitter: 'horus' }, radioWizardRadioEditor: { isOpen: () => false }, TEMPLATES, $,
             readModelFile, parseModelFile, resolveModelFile, applyModelFile, lostChanges, radioWizardRadios: [], radioWizardShown: true,
             radioWizardAssignment: () => state(), movablePositions: () => ({}), filePositionsDiffer: () => false, radioWizardMovablePositions: () => null,
-            setRadioWizardLink: (n) => { h.link = n; }, radioWizardLink: { channels: 12 }, radioWizardVideo: null, GUI: { log() {} },
+            setRadioWizardLink: (n) => { h.link = n; }, radioWizardLink: { id: 12 }, radioWizardVideo: null, GUI: { log() {} },
             window: { electronAPI: { showOpenDialog: async () => ({ canceled: false, filePaths: ['/x/f.inavradio.json'] }), readFile: async () => ({ error: false, data: file }) } },
             radioWizardPlainMessage: text, radioWizardNotice: async (title, what) => { h.notices.push(what); },
             setRadioWizardAssignment: (s) => { h.set = s; },
@@ -477,7 +479,7 @@ test('Save Model in the tab: the file of an Ethos row names it', async () => {
         customNameText, planCustomSave: () => ({ ok: true, name: 'Glider', overwrites: null }), linkedModel: () => null, modelUnsaved: () => true, saveCustom,
         editKey: () => 'k', modelFileData, serializeModelFile, writeModelFile: async (api, w) => { writes.push(JSON.parse(w.text).transmitter); return { status: 'saved', filePath: '/x' }; },
         radioWizardAssignment: () => saveCustom(state({ transmitter: 'x20', setup: { names: { x20: 'Glider' } } }), 'Glider'),
-        radioWizardRadios: [], radioWizardLink: { channels: 12 }, radioWizardVideo: null, radioWizardOsdVideo: () => null,
+        radioWizardRadios: [], radioWizardLink: { id: 12 }, radioWizardVideo: null, radioWizardOsdVideo: () => null,
         window: { electronAPI: { appGetVersion: () => '10.0.0' } }, radioWizardShown: true, radioWizardPlainMessage: text,
         radioWizardMovablePositions: () => ({}), radioWizardTemplateId: () => 'x20', setRadioWizardAssignment: () => { writes.push('set'); }, GUI: { log() {} },
     };

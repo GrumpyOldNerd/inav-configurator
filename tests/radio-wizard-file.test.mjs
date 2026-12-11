@@ -82,6 +82,43 @@ describe('the file of each kind of model', () => {
         assert.equal(modelFileData({ ...s, transmitter: 'nope' }), null);
     });
 
+    test('the radio link: ExpressLRS in linkChannels as ever, FrSky by its id in link', () => {
+        const s = state({ setup: { names: { horus: 'Glider' } } });
+        const written = (linkChannels) => JSON.parse(fileOf(s, { linkChannels }).text);
+        // ExpressLRS: the file as before, no field link
+        [8, 12, 16].forEach((id) => {
+            const data = written(id);
+            assert.deepEqual([data.linkChannels, 'link' in data, Object.keys(data).at(-2)], [id, false, 'linkChannels'], String(id));
+        });
+        // FrSky: linkChannels null, so a reader that does not know the field keeps its own link
+        ['frsky8', 'frsky16', 'frskyR9'].forEach((id) => {
+            const data = written(id);
+            assert.deepEqual([data.linkChannels, data.link], [null, id], id);
+            assert.deepEqual(Object.keys(data).slice(-3), ['linkChannels', 'link', 'positions'], id);
+        });
+        // round trip: the id comes back for every link
+        [8, 12, 16, 'frsky8', 'frsky16', 'frskyR9'].forEach((id) => {
+            assert.equal(parseModelFile(fileOf(s, { linkChannels: id }).text).file.linkChannels, id, String(id));
+        });
+        assert.deepEqual([written('frsky24').linkChannels, 'link' in written('frsky24'), 'link' in written('16')], [null, false, false]);
+    });
+
+    test('reading the link of files old and new', () => {
+        const base = JSON.parse(fileOf(state({ setup: { names: { horus: 'Glider' } } })).text);
+        const read = (fields) => parseModelFile(JSON.stringify({ ...base, ...fields }));
+        const link = (fields) => read(fields).file.linkChannels;
+        // a file from before the FrSky links: ExpressLRS
+        assert.deepEqual([8, 12, 16, null].map((linkChannels) => link({ linkChannels })), [8, 12, 16, null]);
+        const { linkChannels: _, ...without } = base;
+        assert.equal(parseModelFile(JSON.stringify(without)).file.linkChannels, null);
+        // FrSky; an id this configurator does not know counts as none, or as the ExpressLRS link beside it
+        assert.deepEqual([link({ linkChannels: null, link: 'frskyR9' }), link({ linkChannels: null, link: 'crossfire12' }), link({ linkChannels: 16, link: 'nope' })],
+            ['frskyR9', null, 16]);
+        // the ExpressLRS ids are no values of link, a FrSky id none of linkChannels
+        assert.deepEqual([link({ linkChannels: null, link: '12' }), link({ linkChannels: null, link: null })], [null, null]);
+        assert.deepEqual([read({ link: 12 }).code, read({ link: ['frsky8'] }).code, read({ linkChannels: 'frsky8' }).code], ['BROKEN', 'BROKEN', 'BROKEN']);
+    });
+
     test('preset with and without switch changes', () => {
         const plain = state({ model: 'maidenTuning', setup: { presetNames: { horus: 'Maiden' } } });
         assert.deepEqual(JSON.parse(fileOf(plain).text).model, { kind: 'preset', preset: 'maidenTuning', changes: {} });
@@ -347,7 +384,7 @@ describe('Save Model in the tab', () => {
         };
         const scope = {
             customNameText, planCustomSave, linkedModel, modelUnsaved, saveCustom, editKey, modelFileData, serializeModelFile, writeModelFile,
-            radioWizardAssignment: () => current, radioWizardRadios: [], radioWizardLink: { channels: 12 }, radioWizardVideo: null,
+            radioWizardAssignment: () => current, radioWizardRadios: [], radioWizardLink: { id: 12 }, radioWizardVideo: null,
             radioWizardOsdVideo: () => null, window: { electronAPI }, radioWizardShown: true, radioWizardPlainMessage: text,
             radioWizardNotice: async (title, what) => { h.notices.push(what); },
             radioWizardAsk: async (what) => { h.asks.push(what.intro); return answer; },
@@ -428,7 +465,7 @@ describe('Load Model from File in the tab', () => {
         const scope = {
             readModelFile, parseModelFile, resolveModelFile, applyModelFile, lostChanges,
             radioWizardRadioEditor: { isOpen: () => false }, window: { electronAPI }, radioWizardShown: true, radioWizardPlainMessage: text,
-            radioWizardRadios: radios, radioWizardAssignment: () => start, radioWizardVideo: null, radioWizardLink: { channels: 12 },
+            radioWizardRadios: radios, radioWizardAssignment: () => start, radioWizardVideo: null, radioWizardLink: { id: 12 },
             radioWizardNotice: async (title, what) => { h.notices.push(what); },
             radioWizardAsk: async (what) => { h.asks.push(what.intro); return answers.shift() ?? null; },
             setRadioWizardRadios: (list) => { h.added = list; registerCustomRadios(list); }, fillRadioWizardTransmitters: () => {},
@@ -546,7 +583,7 @@ describe('Load Model from File in the tab: the places', () => {
         const scope = {
             readModelFile, parseModelFile, resolveModelFile, applyModelFile, lostChanges,
             radioWizardRadioEditor: { isOpen: () => false }, window: { electronAPI }, radioWizardShown: true, radioWizardPlainMessage: text,
-            radioWizardRadios: [], radioWizardAssignment: () => state(), radioWizardVideo: null, radioWizardLink: { channels: 12 },
+            radioWizardRadios: [], radioWizardAssignment: () => state(), radioWizardVideo: null, radioWizardLink: { id: 12 },
             radioWizardNotice: async () => {}, radioWizardAsk: async (what) => { h.asks.push(what.intro); return answers.shift() ?? null; },
             setRadioWizardRadios: () => {}, fillRadioWizardTransmitters: () => {}, setRadioWizardLink: () => {}, $: () => ({ val: () => {} }),
             setRadioWizardAssignment: (s) => { h.set = s; }, GUI: { log: () => {} },

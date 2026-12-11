@@ -5,12 +5,13 @@
 // changes nothing. Carries "Load Model from Radio" (js/radioWizardLoad.js); the wizard's own models run through
 // the same evaluator (radioSetup/edgetxEval.js), with the switch types of their template.
 //
-// Values are what INAV receives over CRSF, plain and in every ExpressLRS switch mode the chosen link can
-// use (elrs.js). Only a result that is the same in all of them, and EDGE_US away from a range border,
-// counts; anything else has a reason.
+// Values are what INAV receives over the chosen link (radioWizardLink.js): for ExpressLRS over CRSF, plain and in
+// every switch mode the link can use (elrs.js); for FrSky over SBUS. Only a result that is the same in all of them,
+// and EDGE_US away from a range border, counts; anything else has a reason.
 
 import { TEMPLATES, FIRST_AUX_CHANNEL, RC_CHANNEL_COUNT, isRangeActive, isSwitch } from './radioSetup/index.js';
 import { edgetxToCrsf, crsfToInavMicros, elrsReceivedCrsf, ELRS_SWITCH_LAST_CHANNEL } from './radioSetup/elrs.js';
+import { linkOf, frskyReceivedMicros } from './radioWizardLink.js';
 import { EDGETX_SWITCH_TYPES } from './radioSetup/radioSd.js';
 import { parseEdgetxYaml, UnreadableYaml, text } from './radioSetup/edgetxRead.js';
 import { createEvaluator, moduleLink, Unevaluable, KNOB_MIN, KNOB_STATES } from './radioSetup/edgetxEval.js';
@@ -64,16 +65,19 @@ function templateRadio(template) {
     ]);
 }
 
-// Microseconds INAV can receive for the output of CH5 and up, one per way the link may code it
-function receivedMicros(output, channel, linkChannels) {
+// Microseconds INAV can receive for the output of CH5 and up, one per way the link may code it. link: radioWizardLink.js
+function receivedMicros(output, channel, link) {
+    if (link.system === 'frsky') return frskyReceivedMicros(output);
     const crsf = edgetxToCrsf(output);
-    const modes = linkChannels === ELRS_SWITCH_LAST_CHANNEL && channel <= ELRS_SWITCH_LAST_CHANNEL
+    const modes = link.switchModes && channel <= ELRS_SWITCH_LAST_CHANNEL
         ? ['hybrid', 'wide', 'fullRes'] : ['fullRes'];
     return [crsf, ...modes.map((mode) => elrsReceivedCrsf(crsf, channel, mode))].map(crsfToInavMicros);
 }
 
-// One model with one set of ranges: what is on, per channel and output value.
+// One model with one set of ranges: what is on, per channel and output value. linkChannels: id of the radio link
+// (radioWizardLink.js), anything else counts as the default.
 function system({ evaluator, start = 0, ranges, linkChannels, blocked = () => null }) {
+    const link = linkOf(linkChannels);
     const channels = new Map();
     return {
         ranges,
@@ -93,7 +97,7 @@ function system({ evaluator, start = 0, ranges, linkChannels, blocked = () => nu
                     },
                     at(output) {
                         if (!memo.has(output)) {
-                            const us = receivedMicros(output, number, linkChannels);
+                            const us = receivedMicros(output, number, link);
                             const active = (v) => own.filter((r) => isRangeActive(r.range, v)).map((r) => r.id);
                             const key = (v) => [...new Set(active(v))].sort((a, b) => a - b).join();
                             const result = {
@@ -166,10 +170,11 @@ export function cardSystem({ card: { model, radio, board }, fc, ranges, linkChan
     const replaced = (ch) => (taken === null || taken.includes(ch) ? { reason: 'FC_OVERRIDE', detail: `CH${ch}` } : null);
     // With AND a mode needs all of its ranges at once (updateActivatedModes, inav rc_modes.c:254-300)
     const several = (id, list) => fc.rangeLogic !== 'OR' && list.filter((r) => r.id === id).length > 1;
+    const carried = linkOf(linkChannels).channels;
     const actual = system({
         evaluator, start: link.start, ranges, linkChannels,
         blocked: (ch) => {
-            if (ch > linkChannels || ch > RC_CHANNEL_COUNT) return { reason: 'LINK', detail: linkChannels };
+            if (ch > carried || ch > RC_CHANNEL_COUNT) return { reason: 'LINK', detail: carried };
             if (ch === FIRST_AUX_CHANNEL && link.armSwitch) return { reason: 'ARM_SWITCH', detail: '' };
             if (replaced(ch)) return replaced(ch);
             return idsOn(ranges, ch).some((id) => several(id, ranges)) ? { reason: 'RANGE_LOGIC', detail: '' } : null;

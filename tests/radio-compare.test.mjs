@@ -15,6 +15,7 @@ import { parseEdgetxYaml, modelNameFromHead, UnreadableYaml, EDGETX_FILE_MAX } f
 import { createEvaluator, moduleLink, Unevaluable } from '../js/radioSetup/edgetxEval.js';
 import { MAX_EVALUATIONS, cardSystem, eachCombination, overriddenChannels, readCard, usable } from '../js/radioWizardCompare.js';
 import { loadRadioModel } from '../js/radioWizardLoad.js';
+import { frskyReceivedMicros } from '../js/radioWizardLink.js';
 import { assignmentModel, presetModel } from '../js/radioWizardKnobs.js';
 import { stageCells } from './helpers/stageCells.mjs';
 import { withoutBasics } from './helpers/basics.mjs';
@@ -868,6 +869,47 @@ describe('files from the card are foreign data', () => {
         const part = tab.slice(tab.indexOf('function loadRadioWizardRangeLogic'), tab.indexOf('// ---- Camber and Butterfly'));
         assert.equal(part.includes('function showRadioWizardLoadPreview'), true);
         assert.doesNotMatch(part, /\.html\(|innerHTML|\$\(`/);
+    });
+});
+
+describe('FrSky links: what INAV receives over SBUS, F.Port, FBUS', () => {
+    // By hand: SBUS = 993 + output * 4 / 5, rounded down and up (radioWizardLink.js); INAV us = 5 * SBUS / 8 + 880, SBUS
+    // limited to 0..2047 (inav sbus_channels.c:134-145)
+    test('the SBUS value of an output, both roundings', () => {
+        // 0 -> 993 -> 620.6 -> 1500; 512 -> 409.6 -> 1402 / 1403 -> 1756; 1024 -> 819.2 -> 1812 / 1813 -> 2012 / 2013;
+        // -1024 -> -819.2 -> 173 / 174 -> 988; 1536 -> 1228.8 -> 2221 / 2222 -> 2047 -> 2159; -1536 -> below 0 -> 0 -> 880
+        assert.deepEqual([0, 512, 1024, -1024, 1536, -1536].map(frskyReceivedMicros),
+            [[1500, 1500], [1756, 1756], [2012, 2013], [988, 988], [2159, 2159], [880, 880]]);
+    });
+
+    test('CH5 is not one bit, CH6-12 have no Hybrid steps', () => {
+        // ExpressLRS: CH5 plain and one bit (Up 173 -> 989, bit 191 -> 1000; Down 1811 -> 2012, bit 1792 -> 2000)
+        assert.deepEqual(cells(5, { linkChannels: 16 }).map((cell) => cell[1]), [[989, 1000], [2000, 2012]]);
+        ['frsky8', 'frsky16', 'frskyR9'].forEach((link) => {
+            assert.deepEqual(cells(5, { linkChannels: link }).map((cell) => cell[1]), [[988, 988], [2012, 2013]], link);
+            assert.deepEqual(cells(6, { linkChannels: link }).map((cell) => cell[1]), [[988, 988], [1500, 1500], [2012, 2013]], link);
+        });
+        // SA on CH5 with a mode at its middle: over ExpressLRS INAV gets 1500 us (plain) or 1000 us (the bit), with the
+        // mode and without (reason EDGE); over FrSky 1500 us
+        const modelText = replaced(line(4, 'SF'), line(4, 'SA'));
+        // (ARM leaves CH5: its border 1500 us would be there)
+        const ranges = HORUS.ranges.filter((r) => r.auxChannelIndex !== 0).concat({ id: OSD_ALT_1, auxChannelIndex: 0, range: { start: 1300, end: 1700 } });
+        assert.deepEqual(cells(5, { modelText, linkChannels: 16, fc: { ranges } })[1], ['SA Mid', [1000, 1500], [OSD_ALT_1], 'EDGE']);
+        assert.deepEqual(cells(5, { modelText, linkChannels: 'frsky16', fc: { ranges } })[1], ['SA Mid', [1500, 1500], [OSD_ALT_1], null]);
+        // 50 % on CH7: the Hybrid bin of ExpressLRS 12 is 1725 us, at the border of RTH (1750); FrSky 1756 us
+        const half = replaced(line(6, 'SD'), line(6, 'SD').replace('100', '50'));
+        assert.equal(cells(7, { modelText: half })[2][3], 'EDGE');
+        assert.deepEqual(cells(7, { modelText: half, linkChannels: 'frsky8' })[2], ['SD Down', [1756, 1756], [NAV_RTH], null]);
+    });
+
+    test('the channels the link carries', () => {
+        assert.deepEqual([cells(9, { linkChannels: 'frsky8' }), open({ linkChannels: 'frsky8' }).actual.channel(9).detail], ['LINK', 8]);
+        assert.notEqual(cells(9, { linkChannels: 'frsky16' }), 'LINK');
+        const at16 = (link) => open({ linkChannels: link }).actual.channel(16);
+        assert.deepEqual([at16('frskyR9').reason, at16('frskyR9').detail], ['LINK', 15]);
+        assert.notEqual(at16('frsky16').reason, 'LINK');
+        // an ExpressLRS link: its channel count as before
+        assert.deepEqual([open({ linkChannels: 8 }).actual.channel(9).detail, at16(12).detail], [8, 12]);
     });
 });
 

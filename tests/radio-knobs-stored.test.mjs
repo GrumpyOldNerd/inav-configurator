@@ -8,7 +8,8 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BOX, MODES, TEMPLATES, templateKnobs } from '../js/radioSetup/index.js';
-import { assignmentModel, presetModel, checkStoredRanges, normalizeLinkChannels, RADIO_WIZARD_LINK_STORE_KEY } from '../js/radioWizardKnobs.js';
+import { assignmentModel, presetModel, checkStoredRanges, RADIO_WIZARD_LINK_STORE_KEY } from '../js/radioWizardKnobs.js';
+import { RADIO_LINKS, LINK_IDS, ELRS_LINK_IDS, linkOf, normalizeLink } from '../js/radioWizardLink.js';
 import { runFcApply } from '../js/radioWizardApply.js';
 import { planApply } from '../js/radioWizardPanel.js';
 import { logicConditionRcChannels, triggerRcChannels, readTriggers, runTriggerSave, withTimeout } from '../js/gliderTriggers.js';
@@ -79,16 +80,87 @@ describe('nothing above the channels the radio link transmits', () => {
         ], 16);
     });
 
-    test('anything but 8, 12 and 16 counts as 12', () => {
-        assert.deepEqual([8, 12, 16].map(normalizeLinkChannels), [8, 12, 16]);
-        [null, undefined, true, '16', 10, 99, [16], {}].forEach((v) => assert.equal(normalizeLinkChannels(v), 12));
+    test('anything but a link counts as 12; a link also as text (the dropdown)', () => {
+        assert.deepEqual([8, 12, 16].map(normalizeLink), [8, 12, 16]);
+        assert.deepEqual(['8', '12', '16', 'frsky8', 'frsky16', 'frskyR9'].map(normalizeLink), [8, 12, 16, 'frsky8', 'frsky16', 'frskyR9']);
+        [null, undefined, true, 10, 99, '9', '', 'FRSKY16', 'frsky16 ', [16], ['frsky8'], {}].forEach((v) => assert.equal(normalizeLink(v), 12, String(v)));
         const ok = (channel, linkChannels) => own({ knobs: { LS: { channel } }, servoChannels: [channel], linkChannels }).edgetx.ok;
-        assert.deepEqual([ok(12), ok(13), ok(13, '16'), ok(13, 16)], [true, false, false, true]);
+        assert.deepEqual([ok(12), ok(13), ok(13, '16'), ok(13, 16), ok(13, [16])], [true, false, true, true, false]);
     });
 
     test('the note on the positions of Hybrid only with 12 channels', () => {
         const codes = (linkChannels) => own({ knobs: { LS: { channel: 8 } }, servoChannels: [8], linkChannels }).view.findings.map((f) => f.code);
         assert.deepEqual([codes(8), codes(12), codes(16)], [[], ['ELRS_HYBRID'], []]);
+        // no FrSky link has the switch modes of ExpressLRS
+        assert.deepEqual(['frsky8', 'frsky16', 'frskyR9'].map(codes), [[], [], []]);
+    });
+
+    test('FrSky CH1-8: above CH8 what the receiver puts out is not known', () => {
+        locks(own, { transmitter: 'pocket', stage: 'mission' }, 'frsky8', [link('frskyUnknown', 'SE (CH9)', 8)], 'frsky16');
+        locks(preset, { reservedChannels: [8, 9, 10, 11, 12] }, 'frsky8', [link('frskyUnknown', 'OSD (CH13), AdjP (CH14), AdjV (CH15)', 8)], 'frskyR9');
+        const many = { knobs: { LS: { channel: 16 }, RS: { channel: 15 }, S1: { channel: 13 }, S2: { channel: 9 } }, servoChannels: [9, 13, 15, 16] };
+        locks(own, many, 'frsky8', [link('frskyUnknown', 'S2 (CH9), S1 (CH13), RS (CH15), LS (CH16)', 8)], 'frsky16');
+        // the English text of the finding
+        const text = own({ ...many, linkChannels: 'frsky8' }).view.findings.find((f) => f.code === 'LINK_CHANNELS').text;
+        assert.equal(text, 'S2 (CH9), S1 (CH13), RS (CH15), LS (CH16): the radio link transmits only 8 channels; what the receiver puts out on the channel is not known');
+    });
+
+    test('FrSky R9: CH16 carries the RSSI, 15 channels for the model', () => {
+        const many = { knobs: { LS: { channel: 16 }, RS: { channel: 15 }, S1: { channel: 13 }, S2: { channel: 9 } }, servoChannels: [9, 13, 15, 16] };
+        locks(own, many, 'frskyR9', [link('frskyRssi', 'LS (CH16)', 15)], 'frsky16');
+        locks(own, { knobs: { S1: STEPS }, servoChannels: [8, 9, 10, 11, 12, 13, 14, 15] }, 'frskyR9', [link('frskyRssi', 'S1 (CH16)', 15)], 16);
+        assert.equal(own({ knobs: { LS: { channel: 15 } }, servoChannels: [15], linkChannels: 'frskyR9' }).edgetx.ok, true);
+        assert.equal(own({ ...many, linkChannels: 'frskyR9' }).view.findings.find((f) => f.code === 'LINK_CHANNELS').text,
+            'LS (CH16): the radio link transmits only 15 channels; the receiver puts its RSSI on the channel');
+    });
+
+    test('FrSky 16 channels and ExpressLRS 16: the same model, no error, nothing in the files changes with the link', () => {
+        const many = { knobs: { LS: { channel: 16 }, RS: { channel: 15 }, S1: { channel: 13 }, S2: { channel: 9 } }, servoChannels: [9, 13, 15, 16] };
+        const models = [8, 12, 16, 'frsky8', 'frsky16', 'frskyR9'].map((linkChannels) => own({ ...many, linkChannels }));
+        assert.deepEqual(models.map((m) => m.edgetx.ok), [false, false, true, false, true, false]);
+        models.forEach((m) => {
+            assert.equal(m.edgetx.yaml, models[0].edgetx.yaml);
+            assert.deepEqual(m.view.fcRanges, models[0].view.fcRanges);
+        });
+    });
+
+    test('the FrSky texts', () => {
+        const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
+        // and no other: every FrSky key is a link or a row of linkFindings
+        assert.deepEqual(Object.keys(messages).filter((key) => key.startsWith('auxiliaryRadioWizardLink_frsky')).sort(),
+            ['frsky16', 'frsky8', 'frskyR9', 'frskyRssi', 'frskyUnknown'].map((key) => `auxiliaryRadioWizardLink_${key}`));
+        // the ExpressLRS texts as they were
+        assert.deepEqual(['8', '12', '16', 'center', 'arm', 'quality', 'rssi'].map((key) => messages[`auxiliaryRadioWizardLink_${key}`].message), [
+            '8 (ELRS Full Res 8ch)', '12 (ELRS Hybrid, Wide, Full Res 12ch)', '16 (ELRS Full Res 16ch)',
+            '$1: your radio link transmits only $2 channels. With ExpressLRS the channel stays at 1500 µs.',
+            '$1: your radio link transmits only $2 channels. With ExpressLRS the channel follows ARM.',
+            '$1: your radio link transmits only $2 channels. With ExpressLRS the channel follows the link quality.',
+            '$1: your radio link transmits only $2 channels. With ExpressLRS the channel follows the signal strength.',
+        ]);
+        // no FrSky text speaks of ExpressLRS
+        Object.entries(messages).filter(([key]) => /^auxiliaryRadioWizardLink_frsky/.test(key))
+            .forEach(([key, { message }]) => assert.doesNotMatch(message, /ExpressLRS|ELRS/, key));
+    });
+
+    test('preset findings that speak of ExpressLRS: as they are on ExpressLRS, without that on FrSky', () => {
+        // Maiden & Tuning with CH8-12 reserved: OSD CH13, Adj P CH14, Adj V CH15, ExpressLRS sends them in Full Res 16ch only
+        const fullRes = (linkChannels) => preset({ reservedChannels: [8, 9, 10, 11, 12], linkChannels }).edgetx.findings
+            .filter((f) => f.code === 'ELRS_FULL_RES_16').map((f) => f.text);
+        assert.deepEqual(fullRes(16), ['OSD sits on CH13: ExpressLRS sends CH13-CH16 only in Full Res 16ch',
+            'AdjP sits on CH14: ExpressLRS sends CH13-CH16 only in Full Res 16ch', 'AdjV sits on CH15: ExpressLRS sends CH13-CH16 only in Full Res 16ch']);
+        assert.deepEqual([fullRes(8).length, fullRes(12).length], [3, 3]);
+        assert.deepEqual(['frsky8', 'frsky16', 'frskyR9'].map(fullRes), [[], [], []]);
+        // a switch change that needs more levels than a channel has (radio-wizard-edit.test.mjs): the limit stays, its reason
+        // "ELRS Hybrid" only on ExpressLRS
+        const levels = (linkChannels) => preset({ changes: { SC: { 1: BEEPER } }, linkChannels }).edgetx.findings.filter((f) => f.code === 'TOO_MANY_LEVELS');
+        const elrs = levels(12);
+        assert.equal(elrs.length, 1);
+        assert.match(elrs[0].text, / at most fit one channel \(ELRS Hybrid\)$/);
+        ['frsky8', 'frsky16', 'frskyR9'].forEach((link) => {
+            assert.deepEqual(levels(link), [{ ...elrs[0], text: elrs[0].text.slice(0, -' (ELRS Hybrid)'.length) }], link);
+            assert.equal(preset({ changes: { SC: { 1: BEEPER } }, linkChannels: link }).edgetx.ok, false, link);
+        });
+        assert.deepEqual([levels(8), levels(16)], [elrs, elrs]);
     });
 
     test('tab: kept per FC, without its unique ID for the connection, never from the FC before', () => {
@@ -96,9 +168,9 @@ describe('nothing above the channels the radio link transmits', () => {
         const store = { get: (key, fallback) => saved[key] ?? fallback, set: (key, value) => { saved[key] = value; } };
         const FC = { CONFIG: null };
         const { open, choose } = tabFunctions(['loadRadioWizardLink', 'setRadioWizardLink'], {
-            FC, store, readPerFc, writePerFc, normalizeLinkChannels, RADIO_WIZARD_LINK_STORE_KEY,
-        }, 'let radioWizardLink = { fc: null, channels: null };',
-        '{ open: () => { loadRadioWizardLink(); return radioWizardLink.channels; }, choose: (v) => { setRadioWizardLink(v); return radioWizardLink.channels; } }');
+            FC, store, readPerFc, writePerFc, normalizeLink, RADIO_WIZARD_LINK_STORE_KEY,
+        }, 'let radioWizardLink = { fc: null, id: null };',
+        '{ open: () => { loadRadioWizardLink(); return radioWizardLink.id; }, choose: (v) => { setRadioWizardLink(v); return radioWizardLink.id; } }');
         const connect = (...uid) => { FC.CONFIG = { uid, boardIdentifier: 'TEST' }; return open(); };
         assert.equal(connect(1, 2, 3), 12);
         assert.equal(choose('16'), 16);
@@ -111,6 +183,31 @@ describe('nothing above the channels the radio link transmits', () => {
         assert.equal(open(), 16);                // tab opened again
         assert.equal(connect(0, 0, 0), 12);      // another connection
         assert.deepEqual(saved, { radioWizardLinkChannels: { 'TEST-1-2-3': 16, 'TEST-1-2-4': 8 } });
+        // FrSky: the dropdown's text, or the id from a model file; kept as its id
+        assert.equal(connect(1, 2, 3), 16);
+        assert.equal(choose('frskyR9'), 'frskyR9');
+        assert.equal(connect(1, 2, 4), 8);
+        assert.equal(choose('frsky8'), 'frsky8');
+        assert.equal(connect(1, 2, 3), 'frskyR9');
+        assert.deepEqual([choose('FRSKY16'), choose('frsky16 '), choose(''), choose(null), choose(12), choose('frsky16')], [12, 12, 12, 12, 12, 'frsky16']);
+        assert.deepEqual(saved, { radioWizardLinkChannels: { 'TEST-1-2-3': 'frsky16', 'TEST-1-2-4': 'frsky8' } });
+        // a store that says something else: the default
+        saved.radioWizardLinkChannels['TEST-1-2-3'] = 'frsky24';
+        assert.equal(connect(1, 2, 3), 12);
+    });
+
+    test('the dropdown: ExpressLRS first, then FrSky, each with its text', () => {
+        const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
+        assert.deepEqual(LINK_IDS.map((id) => messages[`auxiliaryRadioWizardLink_${id}`].message), [
+            '8 (ELRS Full Res 8ch)', '12 (ELRS Hybrid, Wide, Full Res 12ch)', '16 (ELRS Full Res 16ch)',
+            '8 (FrSky ACCESS/TD/TW CH1-8)', '16 (FrSky ACCESS/TD/TW – SBUS, F.Port, FBUS)', '15 (FrSky R9 900 MHz – CH16 carries RSSI)',
+        ]);
+        // its channels as the text starts with them
+        assert.deepEqual(RADIO_LINKS.map((l) => [l.id, l.system, l.channels, l.switchModes, l.rssi]), [
+            [8, 'elrs', 8, false, null], [12, 'elrs', 12, true, null], [16, 'elrs', 16, false, null],
+            ['frsky8', 'frsky', 8, false, null], ['frsky16', 'frsky', 16, false, null], ['frskyR9', 'frsky', 15, false, 16],
+        ]);
+        assert.deepEqual([ELRS_LINK_IDS, linkOf('frskyR9').channels, linkOf('nope').id, linkOf(undefined).id, linkOf('16').id], [[8, 12, 16], 15, 12, 12, 16]);
     });
 
     test('with a knob only switches with a mode in the stage get a channel: highest channel in use', () => {

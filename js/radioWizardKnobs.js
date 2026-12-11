@@ -11,19 +11,16 @@ import {
 import { CUSTOM_STAGE, buildWizardView, edgetxExport, presetExport, previewRanges } from './radioWizardPanel.js';
 import { presetAvatarView } from './radioWizardPreset.js';
 import { modeRangesChanged } from './radioWizardVideo.js';
+import { linkOf } from './radioWizardLink.js';
 
 // { <TEMPLATES key>: { <knob>: assignment } }, own store key, so a setup stored before knobs could be
 // assigned stays as it is. Read through normalizeKnobs().
 export const RADIO_WIZARD_KNOBS_STORE_KEY = 'radioWizardKnobs';
 
-// { <FC key>: 8 | 12 | 16 }, RC channels the radio link of that aircraft transmits (js/fcIdentity.js).
+// { <FC key>: link id }, the radio link of that aircraft (js/radioWizardLink.js; js/fcIdentity.js). The name of the key
+// and of the values passed around (linkChannels) are those of the time when a link was its channel count, which the ids
+// of the ExpressLRS links still are.
 export const RADIO_WIZARD_LINK_STORE_KEY = 'radioWizardLinkChannels';
-export const LINK_CHANNELS = Object.freeze([8, 12, 16]);
-const DEFAULT_LINK_CHANNELS = 12;
-
-export function normalizeLinkChannels(value) {
-    return LINK_CHANNELS.includes(value) ? value : DEFAULT_LINK_CHANNELS;
-}
 
 // ---- what a channel does ---------------------------------------------------------------------------
 
@@ -121,40 +118,60 @@ function knobRows(plan, functions) {
 // the 11 bit of CRSF = 2159 us), which INAV drops as an invalid pulse and stays at 1500 us
 // (rx.c:274-275, 491-492). Full Res 8ch transmits CH1-8 only (OTA.cpp:243-278, 428 ff., 489-491).
 const NOT_TRANSMITTED = Object.freeze([
-    { key: 'center', first: 1, last: 13, text: 'stays at 1500 us' },
-    { key: 'arm', first: 14, last: 14, text: 'follows ARM' },
-    { key: 'quality', first: 15, last: 15, text: 'follows the link quality' },
-    { key: 'rssi', first: 16, last: RC_CHANNEL_COUNT, text: 'follows the signal strength' },
+    { key: 'center', first: 1, last: 13, text: 'with ExpressLRS the channel stays at 1500 us' },
+    { key: 'arm', first: 14, last: 14, text: 'with ExpressLRS the channel follows ARM' },
+    { key: 'quality', first: 15, last: 15, text: 'with ExpressLRS the channel follows the link quality' },
+    { key: 'rssi', first: 16, last: RC_CHANNEL_COUNT, text: 'with ExpressLRS the channel follows the signal strength' },
 ]);
+
+// FrSky (js/radioWizardLink.js): the receiver's RSSI on its channel; what it puts out on the other channels it is not
+// given is not known. The first row a channel falls in counts.
+function frskyNotTransmitted(link) {
+    return [
+        link.rssi && { key: 'frskyRssi', first: link.rssi, last: link.rssi, text: 'the receiver puts its RSSI on the channel' },
+        { key: 'frskyUnknown', first: 1, last: RC_CHANNEL_COUNT, text: 'what the receiver puts out on the channel is not known' },
+    ].filter(Boolean);
+}
+
+// Findings of the preset generator (radioSetup/presets.js) that speak of ExpressLRS, on another link: the note on Full
+// Res 16ch goes; the limit of levels on a channel stays (the level tables end there on every link), without its reason
+// "(ELRS Hybrid)". On an ExpressLRS link as they are.
+function linkWording(findings, link) {
+    if (link.system === 'elrs') return findings;
+    return findings.filter((f) => f.code !== 'ELRS_FULL_RES_16')
+        .map((f) => (f.code === 'TOO_MANY_LEVELS' ? { ...f, text: f.text.replace(/ \(ELRS Hybrid\)$/, '') } : f));
+}
 
 // Errors for switches, knobs and preset channels that switch a mode or move a servo above the channels
 // of the link: a mode there would be on all the time, or go on with ARM or a weak link.
 // The channels of the in-flight tuning (Adj P / Adj V of a preset) switch no mode but select and step a PID value on the
 // FC: on a channel that follows ARM or the link they would step it all the time.
-function linkFindings(ranges, mixes, linkChannels, tuning = []) {
+function linkFindings(ranges, mixes, link, tuning = []) {
+    const rows = link.system === 'elrs' ? NOT_TRANSMITTED : frskyNotTransmitted(link);
+    const rowOf = (channel) => rows.find((row) => channel >= row.first && channel <= row.last);
     const used = ranges.concat(mixes.filter((m) => !m.weights).map((m) => ({ sw: m.name, channel: m.channel })), tuning)
-        .filter((u) => u.channel > linkChannels)
+        .filter((u) => u.channel > link.channels)
         .sort((a, b) => a.channel - b.channel);
-    return NOT_TRANSMITTED.map(({ key, first, last, text }) => {
-        const list = [...new Set(used.filter((u) => u.channel >= first && u.channel <= last).map((u) => `${u.sw} (CH${u.channel})`))].join(', ');
+    return rows.map((row) => {
+        const list = [...new Set(used.filter((u) => rowOf(u.channel) === row).map((u) => `${u.sw} (CH${u.channel})`))].join(', ');
         return list && {
-            level: 'error', code: 'LINK_CHANNELS', text: `${list}: the radio link transmits only ${linkChannels} channels; with ExpressLRS the channel ${text}`,
-            i18n: { key: `auxiliaryRadioWizardLink_${key}`, params: [list, String(linkChannels)] },
+            level: 'error', code: 'LINK_CHANNELS', text: `${list}: the radio link transmits only ${link.channels} channels; ${row.text}`,
+            i18n: { key: `auxiliaryRadioWizardLink_${row.key}`, params: [list, String(link.channels)] },
         };
     }).filter(Boolean);
 }
 
 // Ranges and findings of the knobs and the radio link added to a view (buildWizardView) or preset
-// (presetExport). The note on Hybrid only concerns a link with 12 channels.
-function withKnobs(model, plan, link) {
-    const linkChannels = normalizeLinkChannels(link);
+// (presetExport). The note on Hybrid only concerns a link that may run it (ExpressLRS with 12 channels).
+function withKnobs(model, plan, linkChannels) {
+    const link = linkOf(linkChannels);
     const ranges = model.ranges.concat(previewRanges(plan.ranges)).sort((a, b) => a.channel - b.channel || a.start - b.start || a.id - b.id);
     const tuning = (model.channels || []).filter((c) => c.role === 'ADJP' || c.role === 'ADJV').map((c) => ({ sw: c.name, channel: c.channel }));
-    const findings = plan.findings.filter((f) => f.code !== 'ELRS_HYBRID' || linkChannels === DEFAULT_LINK_CHANNELS)
-        .concat(linkFindings(ranges, plan.mixes, linkChannels, tuning));
+    const findings = plan.findings.filter((f) => f.code !== 'ELRS_HYBRID' || link.switchModes)
+        .concat(linkFindings(ranges, plan.mixes, link, tuning));
     return {
         ...model,
-        findings: model.findings.concat(findings),
+        findings: linkWording(model.findings, link).concat(findings),
         hasErrors: model.hasErrors || findings.some((f) => f.level === 'error'),
         ranges,
         fcRanges: toFcModeRanges(ranges.map((r) => ({ id: r.id, auxChannelIndex: r.channel - FIRST_AUX_CHANNEL, range: { start: r.start, end: r.end } }))),
@@ -169,7 +186,7 @@ function withKnobs(model, plan, link) {
 //   reservedChannels: RC channels of the Servo Wizard as for presetModel() (servo rules and the Camber /
 //                  Butterfly triggers); null = the servo rules are not read: nothing may be applied or
 //                  written, like a preset. The core on one of them is an error, as with the presets.
-//   linkChannels: LINK_CHANNELS, anything else counts as the default
+//   linkChannels:  id of the radio link (js/radioWizardLink.js), anything else counts as the default
 //   modelName:     name in the radio file (edgetxExport())
 //   board:         board of the chosen row (edgetxExport()), null = the template's
 // Channels (channelMap() with a layout): the core CH5-7, then only the switches that carry a mode in this

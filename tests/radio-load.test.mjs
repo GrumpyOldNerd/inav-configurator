@@ -13,7 +13,7 @@ import { applyLoaded } from '../js/radioWizardEdit.js';
 import { assignmentModel, presetModel } from '../js/radioWizardKnobs.js';
 import { normalizeWizardSetup } from '../js/radioWizardPanel.js';
 import { cardSystem, readCard } from '../js/radioWizardCompare.js';
-import { loadRadioModel, assignmentErrors, confirmAssignment, stageFor, skippedParams } from '../js/radioWizardLoad.js';
+import { loadRadioModel, assignmentErrors, confirmAssignment, stageFor, skippedParams, skippedKey } from '../js/radioWizardLoad.js';
 import { stageCells } from './helpers/stageCells.mjs';
 
 const { ARM, ANGLE, HORIZON, MANUAL, NAV_RTH, NAV_POSHOLD, NAV_CRUISE, NAV_WP, NAV_LAUNCH, BEEPER, BLACKBOX, OSD_ALT_1, OSD_ALT_2, OSD_ALT_3, TURN_ASSIST, NAV_ALTHOLD } = BOX;
@@ -662,7 +662,7 @@ test('every code has its text, and no text is left over', () => {
     const source = readFileSync(new URL('../js/radioWizardLoad.js', import.meta.url), 'utf8');
     const quoted = [...source.matchAll(/'([A-Z][A-Z_]+)'/g)].map((m) => m[1]);
     const skipped = ['CORE_NONE', 'CORE_ALWAYS', 'CORE_COMBINED', 'CORE_OPEN', 'COMBINED', 'ALWAYS', 'NEVER', 'CHANNEL', 'POSITION', 'SWITCH_TYPE',
-        'NOT_IN_WIZARD', 'MODE_UNKNOWN', 'KNOB_STEPS', 'KNOB_MODE', 'KNOB_MULTI', 'KNOB_TRAVEL', 'SERVO_CHANNEL', 'LOGIC_CHANNEL', 'SERVO_UNREAD', 'CHECK', 'PRESET_MISSING', 'PRESET_EXTRA'];
+        'NOT_IN_WIZARD', 'MODE_UNKNOWN', 'KNOB_STEPS', 'KNOB_STEPS_FRSKY', 'KNOB_MODE', 'KNOB_MULTI', 'KNOB_TRAVEL', 'SERVO_CHANNEL', 'LOGIC_CHANNEL', 'SERVO_UNREAD', 'CHECK', 'PRESET_MISSING', 'PRESET_EXTRA'];
     const blocked = ['FC_UNREAD', 'NO_MODES', 'RADIO_UNREADABLE', 'MODEL_UNREADABLE', 'NO_TEMPLATE', 'MODEL_NOT_EVALUABLE', 'CHECK_FAILED'];
     const other = ['OR', 'PULSE', 'RANGE_LOGIC', 'TEMPLATE_TYPE', 'TOO_COMPLEX', 'CORE_', 'RADIO_UNREADABLE', 'MODEL_UNREADABLE', 'MODEL_NOT_EVALUABLE'];
     assert.deepEqual(quoted.filter((code) => !skipped.concat(blocked, other).includes(code)), []);
@@ -742,5 +742,31 @@ describe('own channels and the platform\'s proposal', () => {
     test('the tab hands Load the proposal it shows (radioWizardProfile())', () => {
         const tab = readFileSync(new URL('../tabs/auxiliary.js', import.meta.url), 'utf8');
         assert.match(tab, /profileOf: radioWizardProfile,/);
+    });
+});
+
+describe('FrSky links', () => {
+    test('a model of the wizard comes back over FrSky 16 channels as over ExpressLRS 16', () => {
+        for (const transmitter of ['horus', 'gx12', 'pocket']) {
+            const result = loadGenerated(transmitter, { stage: 'mission' }, { linkChannels: 'frsky16' });
+            assert.deepEqual([result.state, result.model, result.overrides, result.knobs, result.skipped], ['done', 'assignment', stageCells(transmitter, 'mission'), {}, []], transmitter);
+        }
+    });
+    test('stepless knobs only on channels the link carries', () => {
+        const servo = (channels, servoChannels, linkChannels) => { const r = own(channels, [], { servoChannels, linkChannels }); return [r.knobs, left(r)]; };
+        assert.deepEqual(servo({ 14: 'P1' }, [14], 'frsky8'), [{}, []]);
+        assert.deepEqual(servo({ 14: 'P1' }, [14], 'frskyR9'), [{ S1: { channel: 14 } }, []]);
+        assert.deepEqual(servo({ 16: 'P1' }, [16], 'frskyR9'), [{}, []]);
+        assert.deepEqual(servo({ 16: 'P1' }, [16], 'frsky16'), [{ S1: { channel: 16 } }, []]);
+    });
+    test('KNOB_STEPS does not speak of ExpressLRS on a FrSky link', () => {
+        assert.deepEqual([8, 12, 16, undefined, 'frsky8', 'frsky16', 'frskyR9'].map((link) => skippedKey('KNOB_STEPS', link)),
+            ['KNOB_STEPS', 'KNOB_STEPS', 'KNOB_STEPS', 'KNOB_STEPS', 'KNOB_STEPS_FRSKY', 'KNOB_STEPS_FRSKY', 'KNOB_STEPS_FRSKY']);
+        assert.deepEqual(['POSITION', 'CORE_OPEN'].map((code) => skippedKey(code, 'frsky8')), ['POSITION', 'CORE_OPEN']);
+        const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
+        assert.doesNotMatch(messages.auxiliaryRadioLoadSkipped_KNOB_STEPS_FRSKY.message, /ExpressLRS|ELRS/);
+        // the tab takes the text through it, with the link shown
+        const tab = readFileSync(new URL('../tabs/auxiliary.js', import.meta.url), 'utf8');
+        assert.match(tab, /'auxiliaryRadioLoadSkipped_' \+ skippedKey\(entry\.code, radioWizardLink\.id\)/);
     });
 });

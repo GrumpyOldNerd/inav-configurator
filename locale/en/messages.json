@@ -2890,10 +2890,7 @@
         "message": "Discard"
     },
     "auxiliaryRadioWizardRadioGroup": {
-        "message": "Custom radios"
-    },
-    "auxiliaryRadioWizardEthosGroup": {
-        "message": "Ethos (beta)"
+        "message": "Custom EdgeTX radios"
     },
     "auxiliaryRadioWizardRadioNew": {
         "message": "New custom radio…"
@@ -3501,6 +3498,15 @@
     "auxiliaryRadioWizardLink_16": {
         "message": "16 (ELRS Full Res 16ch)"
     },
+    "auxiliaryRadioWizardLink_frsky8": {
+        "message": "8 (FrSky ACCESS/TD/TW CH1-8)"
+    },
+    "auxiliaryRadioWizardLink_frsky16": {
+        "message": "16 (FrSky ACCESS/TD/TW – SBUS, F.Port, FBUS)"
+    },
+    "auxiliaryRadioWizardLink_frskyR9": {
+        "message": "15 (FrSky R9 900 MHz – CH16 carries RSSI)"
+    },
     "auxiliaryRadioWizardLink_center": {
         "message": "$1: your radio link transmits only $2 channels. With ExpressLRS the channel stays at 1500 µs."
     },
@@ -3512,6 +3518,12 @@
     },
     "auxiliaryRadioWizardLink_rssi": {
         "message": "$1: your radio link transmits only $2 channels. With ExpressLRS the channel follows the signal strength."
+    },
+    "auxiliaryRadioWizardLink_frskyUnknown": {
+        "message": "$1: your radio link transmits only $2 channels. What the FrSky receiver puts out on the channel is not known."
+    },
+    "auxiliaryRadioWizardLink_frskyRssi": {
+        "message": "$1: your radio link transmits only $2 channels. The FrSky receiver puts its RSSI on the channel."
     },
     "auxiliaryRadioWizardStoredUnknown": {
         "message": "The modes stored on the flight controller are not known, so the channels of the knobs and sliders cannot be checked. Save the settings to the flight controller first, disarmed."
@@ -3572,9 +3584,6 @@
     },
     "auxiliaryRadioWizardChainNote": {
         "message": "Released after holding, while disarmed with the throttle down; the stick commands reach the flight controller on CH1–4."
-    },
-    "auxiliaryRadioWizardAvatarUnverified": {
-        "message": "not verified"
     },
     "auxiliaryRadioWizardAvatarLocked": {
         "message": "fixed core"
@@ -3884,6 +3893,9 @@
     },
     "auxiliaryRadioLoadSkipped_KNOB_STEPS": {
         "message": "$1 on $2: does not switch in 2 to 6 equal steps, or not at the same place in every ExpressLRS switch mode."
+    },
+    "auxiliaryRadioLoadSkipped_KNOB_STEPS_FRSKY": {
+        "message": "$1 on $2: does not switch in 2 to 6 equal steps."
     },
     "auxiliaryRadioLoadSkipped_KNOB_MODE": {
         "message": "$1 on $2: the wizard does not put this mode on a knob or slider."

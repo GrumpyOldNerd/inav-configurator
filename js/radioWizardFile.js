@@ -18,7 +18,11 @@
 //        | { kind: 'preset', preset, changes }  a preset (RADIO_WIZARD_MODELS key) and the pilot's switch changes on it
 //   knobs,                                  knobs and sliders (js/radioSetup/knobs.js sanitizeKnobs())
 //   videoSystem,                            osd_video_system name as the dropdown showed it, null = none known
-//   linkChannels,                           channels of the radio link (js/radioWizardKnobs.js LINK_CHANNELS), null = none
+//   linkChannels,                           an ExpressLRS radio link by its channel count (js/radioWizardLink.js
+//                                           ELRS_LINK_IDS), null = none or another link
+//   link?,                                  only for another link (FrSky): its id (js/radioWizardLink.js), with linkChannels
+//                                           null, so a reader that does not know it keeps its own link; an id it does
+//                                           not know counts as none
 //   positions }                             version 2: the places the pilot moved the elements of a generated transmitter
 //                                           to ({ <element>: { face, x, y } }, js/radioAvatarPositions.js; the tab hands
 //                                           in only those of its elements in the rows, movablePositions()), null = none
@@ -35,7 +39,7 @@ import {
 import { isObject, canonical, same, normalizeName } from './radioSetup/util.js';
 import { RADIO_WIZARD_MODEL_ASSIGNMENT, wizardModelPreset } from './radioWizard.js';
 import { CUSTOM_NAME_STORE_MAX, sanitizeOverrides, presetCellChanges, sanitizeChannelPins } from './radioWizardPanel.js';
-import { LINK_CHANNELS } from './radioWizardKnobs.js';
+import { ELRS_LINK_IDS, LINK_IDS } from './radioWizardLink.js';
 import { withPresetChanges, presetChangesOf } from './radioWizardEdit.js';
 import { findCustom } from './radioWizardCustom.js';
 import { normalizeAvatarPositions } from './radioAvatarPositions.js';
@@ -58,7 +62,7 @@ export function modelFileName(name) {
 
 // The file of the model shown (state as js/radioWizardCustom.js takes it, after saveCustom() under its name), null
 // without a template. An Ethos row (radios.js ETHOS_RADIOS) is named by its row id, which is also its template's key.
-// radios: the pilot's own radios (store entries); videoSystem, linkChannels as the tab shows them;
+// radios: the pilot's own radios (store entries); videoSystem, linkChannels (the link's id) as the tab shows them;
 // positions: the moved places of this template (js/radioAvatarPositions.js positionsOf()), {} / null = none.
 export function modelFileData(state, { radios = [], videoSystem = null, linkChannels = null, version = null, positions = null } = {}) {
     const id = radioTemplateId(state.transmitter);
@@ -80,10 +84,14 @@ export function modelFileData(state, { radios = [], videoSystem = null, linkChan
             },
         knobs: sanitizeKnobs(TEMPLATES[id], state.knobs[id]),
         videoSystem: typeof videoSystem === 'string' && videoSystem ? videoSystem : null,
-        linkChannels: LINK_CHANNELS.includes(linkChannels) ? linkChannels : null,
+        linkChannels: ELRS_LINK_IDS.includes(linkChannels) ? linkChannels : null,
+        ...(otherLink(linkChannels) ? { link: linkChannels } : {}),
         positions: own ? null : placesOf(positions),
     };
 }
+
+// A link the field linkChannels does not hold
+const otherLink = (id) => LINK_IDS.includes(id) && !ELRS_LINK_IDS.includes(id);
 
 // Places as the file keeps them: valid entries only, null when none is left
 function placesOf(raw) {
@@ -128,7 +136,8 @@ export function parseModelFile(text) {
     }
     if (!(raw.knobs === undefined || isObject(raw.knobs))) return fail('BROKEN');
     if (!(raw.videoSystem === undefined || raw.videoSystem === null || typeof raw.videoSystem === 'string')) return fail('BROKEN');
-    if (!(raw.linkChannels === undefined || raw.linkChannels === null || LINK_CHANNELS.includes(raw.linkChannels))) return fail('BROKEN');
+    if (!(raw.linkChannels === undefined || raw.linkChannels === null || ELRS_LINK_IDS.includes(raw.linkChannels))) return fail('BROKEN');
+    if (!(raw.link === undefined || raw.link === null || typeof raw.link === 'string')) return fail('BROKEN');
     return {
         ok: true,
         file: {
@@ -138,7 +147,8 @@ export function parseModelFile(text) {
                 : { kind: 'preset', preset: model.preset, changes: cells || {} },
             knobs: raw.knobs || {},
             videoSystem: raw.videoSystem || null,
-            linkChannels: raw.linkChannels ?? null,
+            // the link's id
+            linkChannels: otherLink(raw.link) ? raw.link : raw.linkChannels ?? null,
             positions: tx.radio ? null : placesOf(raw.positions),
         },
     };
