@@ -164,6 +164,21 @@ var SerialBackend = (function () {
 
         publicScope.$portOverride.val(store.get('portOverride', ''));
 
+        // Connects once per demo start; a disconnect in between has removed the timeout
+        privateScope.connectDemo = function () {
+            if (timeout.remove('demo_start')) {
+                CONFIGURATOR.connection.connect("127.0.0.1:5760", {}, privateScope.onOpen);
+            }
+        };
+        // The first start of SITL can take several seconds (virus scan), so wait until it reports its port
+        window.electronAPI.onChildProcessStderr(data => {
+            if (data.includes('[SOCKET]')) {
+                privateScope.connectDemo();
+            }
+        });
+        // SITL did not start: connect anyway to get the connection error
+        window.electronAPI.onChildProcessError(privateScope.connectDemo);
+
         privateScope.$port.on('change', function (target) {
             var selected_port = privateScope.$port.find('option:selected');
             if (selected_port.data().isDfuPermission) {
@@ -239,10 +254,7 @@ var SerialBackend = (function () {
                             SITLProcess.start("demo.bin");
                             this.isDemoRunning = true;
 
-                            // Wait 1 sec until SITL is ready
-                            setTimeout(() => {
-                                CONFIGURATOR.connection.connect("127.0.0.1:5760", {}, privateScope.onOpen);
-                            }, 1000);
+                            timeout.add('demo_start', privateScope.connectDemo, 20000);
                         } else {
                             CONFIGURATOR.connection.connect(selected_port, {bitrate: selected_baud}, privateScope.onOpen);
                         }
