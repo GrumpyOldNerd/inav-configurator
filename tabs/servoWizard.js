@@ -58,13 +58,13 @@ import {
     checkDeflections, problemSurfaces, leavePlan, leaveSequence, wizardPreview, mmixLines, directionsFor,
 } from './../js/servoWizardUi';
 import { LAYOUTS } from './../js/vtolMixer.js';
-import { generateBuild, vtolMixers, vtolChecks } from './../js/vtolBuild.js';
+import { generateBuild, vtolMixers, vtolChecks, tiltPositions } from './../js/vtolBuild.js';
 import { createServoWizardViewer } from './../js/servoWizardViewer';
 import { applyFixedWingTuning, fixedWingKind, tuningLog } from './../js/fixedWingTuning.js';
 import { fcKey as fcIdentityKey, readPerFc, writePerFc } from './../js/fcIdentity.js';
 import {
     freshVtol, isVtol, hasTilt, switchStays, loadVtolState, vtolPreflight, vtolSurfaceName, profileName, problemSubject, canSkip,
-    tailRow, surfaceRows, motorRows, tiltSafetyRow, pickButtons, contentTilt, updateTilt, tiltWatchdog, restoreServos,
+    tailRow, surfaceRows, motorRows, tiltSafetyRow, pickButtons, contentTilt, updateTilt, tiltModelDeflections, tiltWatchdog, restoreServos,
     bindVtol, VTOL_ACTIONS, VTOL_CONTENT,
 } from './servoWizardVtol.js';
 import {
@@ -1324,14 +1324,20 @@ function modelState() {
             return { labels, marked: problemSurfaces(errors), markColor: MARK_PROBLEM, deflections: {}, pick: false };
         }
         case 'control': {
-            // the surfaces of the check move to their full deflection and stay, with an arrow each
+            // the surfaces of the check move to their full deflection and stay, with an arrow each;
+            // tilt servos stand where the servos are driven: from the position of that profile.
+            // The arrows show which way each surface moves in this check (a tilt that does not move
+            // in it gets none), not where it stands.
             const cur = runChecks().find((c) => c.id === W.ctrl);
-            return { labels, marked: [], deflections: cur ? checkDeflections(surfaces, cur.expected, SHOW_DEFLECTION) : {},
-                animate: true, arrows: true, pick: false };
+            const moves = cur ? checkDeflections(surfaces, cur.expected, SHOW_DEFLECTION) : {};
+            return { labels, marked: [], deflections: cur ? { ...moves, ...tiltPositions(runGen(), cur) } : {},
+                animate: true, arrows: moves, pick: false };
         }
         case 'motors':
             return motorModelState(labels);
         case 'tilt':
+            // the tilt servos move to the position they are held in
+            return { ...plain, labels, deflections: tiltModelDeflections(), animate: true };
         case 'apply':
             return { ...plain, labels };
         default:

@@ -8090,6 +8090,9 @@
     "servoWizardVtolAirmode": {
         "message": "airmode_type auf STICK_CENTER gestellt: Der Pusher des Quadplanes läuft nur in der Transition, mit THROTTLE_THRESHOLD könnte er vorher anlaufen (INAV-VTOL-Dokumentation)."
     },
+    "servoWizardVtolAutotransition": {
+        "message": "vtol_autotransition_always und mixer_vtol_manualswitch_autotransition_controller ausgeschaltet: Ohne Airspeed-Sensor bringt der Transition-Controller der Firmware einen Tail-Sitter nicht zurück in den Schwebeflug."
+    },
     "servoWizardVtolPos_left": {
         "message": "links"
     },
@@ -8256,25 +8259,34 @@
         "message": "Gier"
     },
     "servoWizardVtolApplySummary": {
-        "message": "$1 Servos, $2 Servoregeln für das Flugzeug, $3 für den Schwebeflug. Übernehmen schreibt beide Mixer-Profile, ihre Einstellungen und den VTOL-Schalter, liest alles zurück, speichert und startet mit dem Flugzeugprofil neu. Geht etwas schief, kommen beide Profile von vor dem Lauf zurück."
+        "message": "$1 Servos, $2 Servoregeln für das Flugzeug, $3 für den Schwebeflug. Übernehmen schreibt beide Mixer-Profile und ihre Einstellungen, stellt einen vorhandenen VTOL-Schalter wieder her, liest alles zurück, speichert und startet mit dem Flugzeugprofil neu. Geht etwas schief, kommen beide Profile von vor dem Lauf zurück."
     },
-    "servoWizardVtolChannel": {
-        "message": "Kanal des VTOL-Schalters"
+    "servoWizardVtolSwitchHint": {
+        "message": "Es gibt keinen VTOL-Schalter: Nach dem Übernehmen bleibt das Modell im Flugzeugprofil und kommt nicht in den Schwebeflug. Den Schalter stellt dieser Wizard nicht ein: Nach dem Übernehmen Kanal und Stellungen im Tab Modi wählen."
     },
-    "servoWizardVtolChannelHelp": {
-        "message": "Dreistufenschalter: Fixed Wing unter $1 µs, Multirotor, ab $2 µs Multirotor mit Positions- und Höhenhaltung. Nur Kanäle, die sonst nichts benutzt. Die Grenzen lassen sich im Tab Modi ändern."
+    "servoWizardVtolSwitchKept": {
+        "message": "Der VTOL-Schalter auf CH $1 bleibt, wie er ist. Ändern im Tab Modi."
     },
-    "servoWizardVtolAccept_motors": {
-        "message": "Jeder Motor hängt am Ausgang aus der Tabelle. Vor dem ersten Flug prüfe ich Reihenfolge und Drehrichtung im Tab Ausgänge, ohne Propeller"
+    "servoWizardVtolSwitchOwn": {
+        "message": "Dein eigener Schalter für das Mixer-Profil auf $1 bleibt, wie er ist. Ändern im Tab Modi."
     },
-    "servoWizardVtolAccept_centre": {
-        "message": "Der Schwerpunkt liegt in der Mitte der Motoren"
+    "servoWizardVtolSwitchOwnDropped": {
+        "message": "Deine eigenen Bereiche für das Mixer-Profil auf $1 fallen weg: Neben dem VTOL-Schalter würden sie das Profil gegen ihn umschalten."
     },
-    "servoWizardVtolAccept_profile": {
-        "message": "Rückkehr, Landung und Failsafe wechseln nicht zwischen Flugzeug und Schwebeflug: Das Modell bleibt in dem Profil, in dem es ist"
+    "servoWizardVtolSwitchSwapped": {
+        "message": "Dein Schalter für das Mixer-Profil auf $1 bedeutet danach das Gegenteil. Vor dem Lauf war Profil 1 der Multirotor und Profil 2 das Flugzeug, der Wizard macht Profil 1 zum Flugzeug und Profil 2 zum Multirotor. Der Schalter behält seine Stellungen: Die fürs Flugzeug schaltet nach dem Übernehmen in den Schwebeflug und umgekehrt. Nach dem Übernehmen im Tab Modi ändern, bevor du fliegst."
+    },
+    "servoWizardVtolSwitchLost": {
+        "message": "Der Flight Controller hat einen Schalter für das Mixer-Profil. Er wird hier entfernt: Der letzte Schreibvorgang kann abgebrochen sein, der Schalter also unvollständig. Gab es vor diesem Schreibvorgang einen Schalter, setzt Übernehmen ihn wieder ein. Hast du seitdem einen gesetzt oder geändert, stelle ihn nach dem Übernehmen im Tab Modi neu ein."
+    },
+    "servoWizardVtolProfileHint": {
+        "message": "Rückkehr, Landung und Failsafe wechseln das Profil nie: Das Modell bleibt im Flugzeug- oder Schwebeprofil, je nachdem, in welchem es gerade ist."
     },
     "servoWizardVtolAccept_experimental": {
         "message": "Dieser Tail-Sitter-Mixer ist experimentell"
+    },
+    "servoWizardVtolAccept_swapped": {
+        "message": "Die Stellungen meines Schalters für das Mixer-Profil auf $1 wählen nach dem Übernehmen das jeweils andere Profil"
     },
     "servoWizardVtolApplyThrows": {
         "message": "Ausschläge der Ruder danach im Throws-Wizard."

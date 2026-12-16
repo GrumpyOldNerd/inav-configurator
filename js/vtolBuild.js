@@ -42,6 +42,10 @@ const TILT_MIN_TRAVEL = 100;        // between two neighbouring positions
 const TILT_START_TRAVEL = 200;      // first guess: short, the user goes on from there
 const HOVER_SHARE = -VTOL_WEIGHTS.TILT_HOVER / 100;
 
+// The positions as the joint of the 3D model and the servo travel show them: -1..1 of the servo,
+// + = thrust to the nose (js/vehicle3dModel.js TILT_RANGE)
+const TILT_POSITIONS = { horizontal: 1, middle: 0, vertical: -HOVER_SHARE, rear: -1 };
+
 const tiltRear = ({ middle, vertical }) => Math.round(middle + (vertical - middle) / HOVER_SHARE);
 
 const frontEnd = (rate) => (rate > 0 ? SERVO_US_MAX : SERVO_US_MIN);
@@ -111,6 +115,8 @@ function vtolProfiles(generated, servoRules) {
             tailsitter_orientation_offset: tailsitter ? 1 : 0,
             mixer_automated_switch: 0,
             mixer_vtol_transition_dynamic_mixer: 0,
+            // why: js/vtolWrite.js writeFinalVtol; a tilt rotor keeps its setting
+            ...(isTailsitter(generated.build) ? { mixer_vtol_manualswitch_autotransition_controller: 0 } : {}),
             motorstop_on_low: i ? 0 : 1, // in hover as every multirotor preset (js/model.js)
             // of the mixer that was there before: 1000 = as without
             transition_pid_mmix_multiplier_roll: 1000,
@@ -136,15 +142,29 @@ const HOVER_CHECKS = [
     { id: 'hoverYawRight', inputs: { [SW_INPUT.STABILIZED_YAW]: -HOVER_YAW } },
 ];
 
+// Sum of the rules of surface s in a pose: weight x input, input MAX always full
+const ruleSum = (s, inputs) => s.rules.reduce((v, r) => v + (ruleActive(r, inputs) ? r.weight * inputValue(r.input, inputs) : 0), 0);
+
 function vtolChecks(generated) {
     const scale = isTailsitter(generated.build) ? 100 / VTOL_WEIGHTS.TAILSITTER_AIRPLANE : 1;
     const airplane = controlChecks({ ...generated, surfaces: generated.surfaces.filter((s) => !isTilt(s)) })
         .map((c) => ({ ...c, profile: 0, inputs: Object.fromEntries(Object.entries(c.inputs)
             .map(([input, v]) => [input, Number(input) <= SW_INPUT.STABILIZED_YAW ? v * scale : v])) }));
-    const sum = (s, inputs) => s.rules.reduce((v, r) => v + (ruleActive(r, inputs) ? r.weight * inputValue(r.input, inputs) : 0), 0);
     const hover = HOVER_CHECKS.map((c) => ({ ...c, profile: 1, expected: Object.fromEntries(hoverSurfaces(generated)
-        .map((s) => [s.id, Math.sign(sum(s, c.inputs) - sum(s, {}))]).filter(([, v]) => v)) }));
+        .map((s) => [s.id, Math.sign(ruleSum(s, c.inputs) - ruleSum(s, {}))]).filter(([, v]) => v)) }));
     return [...airplane, ...hover.filter((c) => Object.keys(c.expected).length)];
 }
 
-export { generateBuild, isTilt, tiltRear, tiltConfig, isTiltOrdered, limitTilt, tiltStart, vtolMixers, vtolProfiles, vtolChecks };
+/*
+ * Where each tilt servo stands in a check (vtolChecks), -1..1 as the joint of the 3D model and the
+ * servo travel (poseTargets in js/servoWizardSession.js): +1 airplane, 0 = 45 degrees, -0.8
+ * vertical. The sum of its rules in the profile of the check, so a hover check starts from the
+ * hover position and yaw only swings the motors a little about it (VTOL_WEIGHTS.TILT_YAW).
+ * Returns { surfaceId: position } of the tilt servos of that profile.
+ */
+function tiltPositions(generated, check) {
+    const surfaces = check.profile ? hoverSurfaces(generated) : generated.surfaces;
+    return Object.fromEntries(surfaces.filter(isTilt).map((s) => [s.id, Math.max(-1, Math.min(1, ruleSum(s, check.inputs) / 100))]));
+}
+
+export { generateBuild, isTilt, TILT_POSITIONS, tiltRear, tiltConfig, isTiltOrdered, limitTilt, tiltStart, vtolMixers, vtolProfiles, vtolChecks, tiltPositions };

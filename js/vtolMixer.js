@@ -80,11 +80,14 @@ const vtolMotorPositions = (layoutId) => LAYOUTS[layoutId].motors.map((m) => ({ 
 const WEIGHTS = {
     // Tilt servo, + = thrust to the nose, middle = 45 degrees: the airplane position is one end
     // point, hover is at 80 % towards the other one, transition brings it back to the middle.
-    // Yaw may use what is left: 25 % of the hover limit 400 (pid.c:2383) = 20 % of 500.
+    // Yaw: 22 % of the hover limit 400 (pid.c:2383) = 88 of 500. That half of the travel spans
+    // 45 / 0.8 = 56.25 degrees, so full yaw swings each motor 88 / 500 x 56.25 = 9.9 degrees about
+    // vertical, one forward, the other back, short of the rear endpoint 11.25 degrees behind
+    // vertical (js/vtolBuild.js tiltRear): lift drops by 1 - cos 9.9 = 1.5 % on both sides alike.
     TILT_AIRPLANE: 100,
     TILT_HOVER: -80,
     TILT_TRANSITION: 80,
-    TILT_YAW: 25,
+    TILT_YAW: 22,
     TILTROTOR_HOVER_SURFACE: 0.5,   // x airplane weight (docs/VTOL.md:163 and its example)
     // Forward motor in hover: off, and abs(-1.5) - 1 = 50 % while MIXER TRANSITION is on, as the
     // 4+1 example of docs/VTOL.md (Screenshots/mixerprofile_4puls1_mix.png)

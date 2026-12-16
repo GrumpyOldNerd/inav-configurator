@@ -18,8 +18,8 @@ test('Y3 gives the motor mixers and the tilt of docs/VTOL.md', () => {
     assert.deepEqual(rows(airplane), [[1, 0, 0, 0], [1, 0, 0, 0], [-1, 0, 0, 0]]);
     assert.deepEqual(rows(hover), [[1, 1, -0.667, 0], [1, -1, -0.667, 0], [1, 0, 1.333, 0]]);
     assert.deepEqual(rulesOf(airplane, 'tilt_frontL'), [[29, 100]]);
-    assert.deepEqual(rulesOf(hover, 'tilt_frontL'), [[29, -80], [38, 80], [2, -25]]);
-    assert.deepEqual(rulesOf(hover, 'tilt_frontR'), [[29, -80], [38, 80], [2, 25]]);
+    assert.deepEqual(rulesOf(hover, 'tilt_frontL'), [[29, -80], [38, 80], [2, -22]]);
+    assert.deepEqual(rulesOf(hover, 'tilt_frontR'), [[29, -80], [38, 80], [2, 22]]);
 });
 
 test('four motors give the Quad X of js/model.js', () => {

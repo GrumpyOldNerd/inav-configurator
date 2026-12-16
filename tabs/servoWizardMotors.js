@@ -4,7 +4,7 @@
  * Motor step of the servo wizard (tabs/servoWizard.js), for every build with motors: after the
  * servos (and on a VTOL the tilt positions), before the checks. As the motor reorder dialog
  * (js/motorReorderDialog.js) and with its twitch engine (js/motorTwitch.js): the firmware twitches
- * one motor output after the other, the user clicks the motor on the model (or its button) and
+ * one motor output after the other, the user clicks the motor on the model (without WebGL its button) and
  * says which way it turns. The build then holds which output drives which motor and the spins
  * (js/servoWizardMotors.js), and the mixers follow both: VTOL in both profiles, two wing motors by
  * their side.
@@ -220,8 +220,10 @@ function foundTable() {
 function locatingHtml() {
     const output = S.found.length + 1;
     const open = motors().filter((m) => !S.found.some((f) => f.id === m.id));
-    const pick = `<p class="servo-wizard-prompt">${t('motorReorderClickSpinning', [output])}</p>
-      <div class="servo-wizard-dirs">${open.map((m) => `<a class="modal__button ${S.picked === m.id ? 'modal__button--main' : ''}" data-motor-id="${m.id}">${nameOf(m.id)}</a>`).join('')}</div>`;
+    // the motor is clicked on the 3D model; buttons only where there is none (no WebGL)
+    const buttons = W.viewer ? '' : `<div class="servo-wizard-dirs">${open.map((m) =>
+        `<a class="modal__button ${S.picked === m.id ? 'modal__button--main' : ''}" data-motor-id="${m.id}">${nameOf(m.id)}</a>`).join('')}</div>`;
+    const pick = `<p class="servo-wizard-prompt">${t('motorReorderClickSpinning', [output])}</p>${buttons}`;
     const dir = S.picked ? `<p>${t(`servoWizardMotorsDirection_${questionOf(S.picked)}`, [nameOf(S.picked)])}</p>
       <div class="servo-wizard-dirs">${SPINS.map(([v, key]) => `<a class="modal__button modal__button--main" data-motor-spin="${v}">${t(key)}</a>`).join('')}</div>` : '';
     return `${pick}${dir}${S.found.length ? foundTable() : ''}

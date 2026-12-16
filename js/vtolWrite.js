@@ -27,11 +27,11 @@
 
 import MSPCodes from './msp/MSPCodes.js';
 import { FIXED_WING_TUNING, tuningChanges } from './fixedWingTuning.js';
-import { SW_INPUT } from './servoWizardGenerator.js';
+import { PLATFORM, SW_INPUT } from './servoWizardGenerator.js';
 import { sameConfig, sameLogicCondition, sameMotorRule, sameRule, usedRules } from './servoWizardSession.js';
 import { isTiltOrdered } from './vtolBuild.js';
 import { reorderMotorRulesByIndex } from './motorReorder.js';
-import { applyVtolSwitch, changesProfile, differs, isUsedRange, planVtolSwitch, readVtolSwitch, refuse, sameSwitch, selectProfile,
+import { applyVtolSwitch, changesProfile, differs, isHoverPlatform, isUsedRange, planVtolSwitch, readVtolSwitch, refuse, sameSwitch, selectProfile,
     writeConditions } from './vtolSwitch.js';
 
 const AIRPLANE = 0;
@@ -124,8 +124,10 @@ async function writeAllConditions(list, io) {
 }
 
 /*
- * The FC without a VTOL switch, as computed from the backup: logic conditions without those of the
- * switch and the mode ranges without its own and without any other that changes the profile.
+ * The FC without any switch for the mixer profile: logic conditions and mode ranges without those
+ * of the VTOL switch (current, readVtolSwitch) and without own: other ranges of MIXER PROFILE 2 and
+ * MIXER TRANSITION, a switch of the user's own from the Modes tab (e.g. a plain two position
+ * switch, docs/VTOL.md).
  */
 function withoutSwitch({ logicConditions, ranges }) {
     const used = ranges.filter(isUsedRange);
@@ -133,7 +135,25 @@ function withoutSwitch({ logicConditions, ranges }) {
     const off = planVtolSwitch(null, { conditions: logicConditions, ranges: used, current });
     const conditions = logicConditions.map((c) => ({ ...c }));
     off.conditions.forEach(({ index, ...c }) => { conditions[index] = c; });
-    return { current, conditions, ranges: off.ranges.filter((r) => !changesProfile(r)) };
+    return { current, own: off.ranges.filter(changesProfile), conditions, ranges: off.ranges.filter((r) => !changesProfile(r)) };
+}
+
+/*
+ * The profile switch the last write leaves on the FC, as withoutSwitch(): what the FC holds now
+ * ({ logicConditions, ranges }) wins, the user has set it since the first write took the old one
+ * off; then what a last write that was cut off had found (backup.later), then the backup.
+ * backup: null before the run. conditions, ranges: of the FC now.
+ * since: set since the first write. swapped: from before the run, when profile 1 was the
+ * multirotor and profile 2 the airplane (docs/MixerProfile.md): its positions mean the opposite now.
+ */
+function latestSwitch(now, backup) {
+    const fc = withoutSwitch(now);
+    if (!backup) return { ...fc, since: false, swapped: false };
+    const since = [fc, backup.later].find((s) => s?.current || s?.own.length);
+    const { current, own } = since ?? withoutSwitch(backup);
+    const [first, second] = (backup.profiles ?? []).map((p) => p.settings.platform_type);
+    const swapped = !since && !!(current || own.length) && isHoverPlatform(first) && second === PLATFORM.AIRPLANE;
+    return { ...fc, current, own, since: !!since, swapped };
 }
 
 // What can be read without a profile change; profiles and controls follow in readProfiles()
@@ -200,6 +220,8 @@ async function orRestore(backup, io, fn) {
  * provisional servo rules, without a VTOL switch. After the reboot the outputs are the final ones.
  * backup: of this run if it is being continued, else null; keep(backup): puts it into the
  * configurator store, throws if it cannot.
+ * Continued, a profile switch on the FC is taken off and not kept: the run only comes back here when
+ * the write before may have been cut off, so the FC may hold a part of a switch. The page says so.
  */
 async function writeProvisionalVtol({ backup, profiles, keep }, io) {
     if (await io.isArmed()) throw refuse([{ code: 'ARMED' }]);
@@ -224,23 +246,33 @@ async function writeProvisionalVtol({ backup, profiles, keep }, io) {
 /*
  * Last write: both profiles as checked, servo configs [{ index, ... }], logic conditions
  * [{ index, ... }], flight values in the control profiles of airplane and hover that are still at
- * the other kind's default (js/fixedWingTuning.js; kind: of the airplane), and the VTOL switch
- * { channel, low, high }.
- * radio: { channelCount, adjustments, rssi } for the helper channel of the switch.
+ * the other kind's default (js/fixedWingTuning.js; kind: of the airplane), and the profile switch
+ * of latestSwitch(): a VTOL switch is written anew, the ranges of the user's own come back as they
+ * were, once both profiles are written. Without one none is made up.
+ * The firmware's transition controller does not bring a tail sitter back to hover without an
+ * airspeed sensor (mixer_profile.c mixerATReadyForHotSwitch), whatever switch it has or gets later:
+ * off, its setting per profile in vtolProfiles().
+ * radio: { channelCount, adjustments, rssi } for the helper channel of the switch. keep(backup): as
+ * for writeProvisionalVtol, with a switch set since in backup.later, before the first write.
  * Ends saved in the airplane profile. Returns { tuning: the changed flight values [[kind, changes]],
- * airmode: true if airmode_type was changed to STICK_CENTER }.
+ * airmode: true if airmode_type was changed to STICK_CENTER, autotransition: true if the controller
+ * of a tail sitter was on }.
  */
-async function writeFinalVtol({ backup, profiles, servoConfigs, conditions, kind, vtolSwitch, radio }, io) {
+async function writeFinalVtol({ backup, profiles, servoConfigs, conditions, kind, radio, keep }, io) {
     if (await io.isArmed()) throw refuse([{ code: 'ARMED' }]);
     const turnsMotor = (index) => profiles[HOVER].servoRules.some((r) => r.target === index && r.input === SW_INPUT.MIXER_TRANSITION);
     if (!servoConfigs.every((c) => isTiltOrdered(c) || !turnsMotor(c.index))) throw differs('servoConfig');
+    const { current, own, since, conditions: all, ranges: others } = latestSwitch({ logicConditions: await io.readConditions(), ranges: await io.readRanges() }, backup);
+    if (since) {
+        backup.later = { current, own };
+        keep(backup);
+    }
     const tuning = [];
     let airmode = false;
+    let autotransition = false;
     await orRestore(backup, io, async () => {
-        const others = (await io.readRanges()).filter((r) => isUsedRange(r) && !changesProfile(r));
         await io.writeRanges(others);
         await writeServoConfigs(servoConfigs, io);
-        const all = await io.readConditions();
         conditions.forEach(({ index, ...c }) => { all[index] = c; });
         await writeAllConditions(all, io);
         await writeProfiles(profiles, AIRPLANE, io);
@@ -254,16 +286,23 @@ async function writeFinalVtol({ backup, profiles, servoConfigs, conditions, kind
             await writeSettings({ airmode_type: AIRMODE.STICK_CENTER }, io);
             airmode = true;
         }
-        await applyVtolSwitch(vtolSwitch, {
-            conditions: await io.readConditions(), current: null, others, ranges: others, maxRanges: (await io.readRanges()).length,
+        if (profiles[HOVER].settings.tailsitter_orientation_offset) {
+            const always = !!await io.getSetting('vtol_autotransition_always');
+            if (always) await writeSettings({ vtol_autotransition_always: 0 }, io);
+            autotransition = always || backup.profiles.some((p) => p.settings.mixer_vtol_manualswitch_autotransition_controller);
+        }
+        // without a switch of ours applyVtolSwitch only writes these ranges and saves
+        const wanted = current ? others : [...others, ...own];
+        await applyVtolSwitch(current, {
+            conditions: await io.readConditions(), current: null, others: wanted, ranges: wanted, maxRanges: (await io.readRanges()).length,
             profile: AIRPLANE, rules: profiles.flatMap((p) => p.servoRules), ...radio,
         }, io);
-        if (!sameSwitch(readVtolSwitch(await io.readConditions(), (await io.readRanges()).filter(isUsedRange)), vtolSwitch)) throw differs('modes');
+        if (!sameSwitch(readVtolSwitch(await io.readConditions(), (await io.readRanges()).filter(isUsedRange)), current)) throw differs('modes');
         // From here on the radio may have selected the hover profile, and select it again at once:
         // saved is the airplane, what is active does not matter
         if ((await io.readProfiles()).mixer !== AIRPLANE) await io.selectProfile(AIRPLANE);
     });
-    return { tuning, airmode };
+    return { tuning, airmode, autotransition };
 }
 
 /*
@@ -334,4 +373,4 @@ const mixerIo = (call) => ({
     },
 });
 
-export { writeProvisionalVtol, writeFinalVtol, restoreVtol, reorderVtolMotors, withoutSwitch, vtolSwitchProblems, mixerIo };
+export { writeProvisionalVtol, writeFinalVtol, restoreVtol, reorderVtolMotors, latestSwitch, vtolSwitchProblems, mixerIo };

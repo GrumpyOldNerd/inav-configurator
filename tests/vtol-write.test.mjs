@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EMPTY_LOGIC_CONDITION, provisionalMixer, startBuild, presetFor } from '../js/servoWizardGenerator.js';
-import { VTOL_BOX, planVtolSwitch, readVtolSwitch } from '../js/vtolSwitch.js';
+import { VTOL_BOX, applyVtolSwitch, planVtolSwitch, readVtolSwitch } from '../js/vtolSwitch.js';
 import { LAYOUTS } from '../js/vtolMixer.js';
 import { generateBuild, tiltRear, tiltConfig, isTiltOrdered, limitTilt, tiltStart, vtolMixers, vtolProfiles, vtolChecks } from '../js/vtolBuild.js';
 import dialogEntries from '../js/defaults_dialog_entries.js';
 import { FIXED_WING_TUNING, fixedWingKind } from '../js/fixedWingTuning.js';
 import { poseTargets } from '../js/servoWizardSession.js';
 import { loadMixerModel } from './helpers/mixerModel.mjs';
-import { writeProvisionalVtol, writeFinalVtol, restoreVtol, reorderVtolMotors, vtolSwitchProblems, mixerIo } from '../js/vtolWrite.js';
+import { firmwareServo } from './helpers/firmwareServo.mjs';
+import { writeProvisionalVtol, writeFinalVtol, restoreVtol, reorderVtolMotors, latestSwitch, vtolSwitchProblems, mixerIo } from '../js/vtolWrite.js';
 
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const RANGES = 40;
@@ -103,7 +104,18 @@ function usedFc(ram) {
     assert.ok(readVtolSwitch(ram.conditions, ram.ranges), 'the fixture has a switch');
 }
 
-const SWITCH = { channel: 8, low: 1300, high: 1700 };
+// A plain two position switch of the user's own on CH 7 (aux 2), as docs/VTOL.md, next to another mode
+const MINE = [range(VTOL_BOX.MIXER_PROFILE_2, 2, 1700, 2100), range(VTOL_BOX.MIXER_TRANSITION, 2, 1300, 1700)];
+const ARM = range(0, 0, 1700, 2100);
+const setRanges = (...ranges) => (ram) => { ranges.forEach((r, i) => { ram.ranges[i] = r; }); };
+const handMade = setRanges(ARM, ...MINE);
+// The same with everything else of usedFc
+function usedOwnFc(ram) {
+    usedFc(ram);
+    ram.conditions = ram.conditions.map((c, i) => (i === 40 ? c : { ...EMPTY_LOGIC_CONDITION }));
+    ram.ranges = Array.from({ length: RANGES }, emptyRange);
+    handMade(ram);
+}
 const RADIO = { channelCount: 16, adjustments: [], rssi: 0 };
 
 // A finished run: every servo identified in order, the second one the wrong way round
@@ -118,12 +130,14 @@ function runOf(build) {
     return { gen, mixers, provisional: vtolProfiles(gen, [provisional, provisional]), profiles: vtolProfiles(gen, mixers.map((m) => m.rules)) };
 }
 
-async function wizard(fc, run, kept = {}) {
+// between: what the user does on the FC after the first write
+async function wizard(fc, run, kept = {}, between = () => {}) {
     const keep = (b) => { kept.backup = clone(b); };
     await writeProvisionalVtol({ backup: kept.backup ?? null, profiles: run.provisional, keep }, fc.io);
     fc.powerCycle();
+    await between(fc);
     return writeFinalVtol({ backup: clone(kept.backup), profiles: run.profiles, servoConfigs: run.mixers[0].servos,
-        conditions: [], kind: fixedWingKind(run.gen.build.tail), vtolSwitch: SWITCH, radio: RADIO }, fc.io);
+        conditions: [], kind: fixedWingKind(run.gen.build.tail), radio: RADIO, keep }, fc.io);
 }
 
 const plane = startBuild(null, 38);
@@ -147,17 +161,77 @@ test('tilt rotor: both profiles, settings and switch as docs/VTOL.md and the con
     const of = (p, target) => p.servos.filter((r) => r.target === target).map((r) => [r.input, r.rate, r.speed]);
     assert.deepEqual(of(airplane, 5), [[29, 100, 0]]);
     assert.deepEqual(of(airplane, 6), [[29, 100, 0]]);
-    assert.deepEqual(of(hover, 5), [[29, -80, 0], [38, 80, 0], [2, -25, 0]]);
-    assert.deepEqual(of(hover, 6), [[29, -80, 0], [38, 80, 0], [2, 25, 0]]);
+    assert.deepEqual(of(hover, 5), [[29, -80, 0], [38, 80, 0], [2, -22, 0]]);
+    assert.deepEqual(of(hover, 6), [[29, -80, 0], [38, 80, 0], [2, 22, 0]]);
     assert.deepEqual(servoConfig[5], { min: 1000, middle: 1500, max: 2000, rate: 100 });
     assert.equal(servoConfig[2].rate, -100);
     assert.deepEqual(controls.map((c) => c.tpa_on_yaw), [0, 1, 0]);
     assert.equal(shared.vtol_autotransition_always, 1);
     const own = readVtolSwitch(conditions, ranges);
-    assert.deepEqual([own.channel, own.low, own.high, own.controller, own.slots.length], [8, 1300, 1700, true, 5]);
+    assert.deepEqual([own.channel, own.low, own.high, own.controller, own.slots.length], [9, 1300, 1700, true, 5]);
     assert.equal(conditions.filter((c) => c.enabled).length, 6, 'the old switch is gone, the condition of the user is not');
     assert.deepEqual(ranges.filter((r) => isUsed(r) && r.id === VTOL_BOX.MIXER_TRANSITION), []);
     assert.deepEqual(ranges[0], range(0, 0, 1700, 2100));
+});
+
+test('apply keeps the VTOL switch the FC had, and makes none up without one', async () => {
+    // the switch of usedFc: CH 9, positions at the defaults 1300 / 1700
+    const fc = new Fc(usedFc);
+    await wizard(fc, runOf(plane));
+    const after = readVtolSwitch(fc.rom.conditions, fc.rom.ranges);
+    assert.deepEqual([after.channel, after.low, after.high, after.controller], [9, 1300, 1700, true]);
+
+    // without a switch: no switch, no range of its modes, the range of the user stays
+    const bare = new Fc(setRanges(ARM));
+    await wizard(bare, runOf(plane));
+    assert.equal(bare.rom.mixers[0].settings.model_preview_type, 38);
+    assert.equal(readVtolSwitch(bare.rom.conditions, bare.rom.ranges), null);
+    assert.deepEqual(bare.rom.ranges.filter(isUsed), [range(0, 0, 1700, 2100)]);
+    assert.deepEqual(bare.rom.conditions.filter((c) => c.enabled), [], 'no logic condition of a switch');
+    assert.equal(bare.rom.mixers[1].settings.platform_type, 3, 'the profiles are written all the same');
+});
+
+test('a profile switch of the user\'s own (Modes tab) survives apply, also when apply fails', async () => {
+    const fc = new Fc(handMade);
+    await wizard(fc, runOf(plane));
+    assert.deepEqual(fc.rom.ranges.filter(isUsed), [ARM, ...MINE]);
+    assert.equal(readVtolSwitch(fc.rom.conditions, fc.rom.ranges), null, 'none of ours made up');
+    assert.deepEqual([fc.rom.mixer, fc.rom.mixers[1].settings.platform_type], [0, 3]);
+
+    // next to a switch of ours only the foreign range counts as the user's own
+    const used = new Fc(usedFc).ram;
+    const found = (ranges) => latestSwitch({ logicConditions: used.conditions, ranges }, null);
+    assert.equal(found(used.ranges).current.channel, 9);
+    assert.deepEqual(found(used.ranges).own, [range(VTOL_BOX.MIXER_TRANSITION, 5, 1200, 1500)]);
+    assert.deepEqual([found([ARM]).current, found([ARM]).own, found([ARM]).ranges], [null, [], [ARM]]);
+
+    // the last write fails at its end: everything back, the switch of the user too
+    const { count } = await (async () => { const f = new Fc(handMade); await wizard(f, runOf(plane)); return { count: f.calls }; })();
+    const failing = new Fc(handMade);
+    failing.fail = (i) => i === count && 'before';
+    const e = await wizard(failing, runOf(plane)).then(() => null, (x) => x);
+    assert.ok(e?.restored, e?.message);
+    assert.deepEqual(failing.rom.ranges.filter(isUsed), [ARM, ...MINE]);
+});
+
+test('with the switch in the hover position while apply writes the modes, the airplane profile is the one saved', async () => {
+    // the radio selects the hover profile as soon as a range for it is there (mixer_profile.c
+    // outputProfileHotSwitch, RAM only), here at once, before the save that follows
+    class HoverRadio extends Fc {
+        get io() {
+            const io = super.io;
+            return { ...io, writeRanges: async (list) => {
+                await io.writeRanges(list);
+                if (this.ram.ranges.some((r) => r.id === VTOL_BOX.MIXER_PROFILE_2 && isUsed(r))) this.ram.mixer = 1;
+            } };
+        }
+    }
+    for (const [name, change] of [['our switch', usedFc], ['a switch of the user\'s own', handMade]]) {
+        const fc = new HoverRadio(change);
+        await wizard(fc, runOf(plane));
+        assert.equal(fc.rom.ranges.some((r) => r.id === VTOL_BOX.MIXER_PROFILE_2 && isUsed(r)), true, `${name}: written`);
+        assert.equal(fc.rom.mixer, 0, `${name}: saved in the airplane profile`);
+    }
 });
 
 test('tail sitter on a board without the controller: timed switch, offset in hover only', async () => {
@@ -172,22 +246,23 @@ test('tail sitter on a board without the controller: timed switch, offset in hov
 });
 
 // Number of calls of an uninterrupted run
-async function countCalls(build) {
-    const fc = new Fc(usedFc);
+async function countCalls(build, used) {
+    const fc = new Fc(used);
     await wizard(fc, runOf(build));
     return { count: fc.calls, end: fc.rom };
 }
 
-for (const [name, build] of [['tilt rotor', plane], ['tail sitter', wing]]) {
+for (const [name, build, used] of [['tilt rotor', plane, usedFc], ['tail sitter', wing, usedFc],
+    ['tilt rotor, a switch of the user\'s own', plane, usedOwnFc], ['tail sitter, a switch of the user\'s own', wing, usedOwnFc]]) {
     const run = runOf(build);
 
     test(`${name}: an error at any call brings both profiles and everything else back`, async () => {
-        const { count } = await countCalls(build);
+        const { count } = await countCalls(build, used);
         assert.ok(count > 200, `${count} calls`);
-        const before = new Fc(usedFc).rom;
+        const before = new Fc(used).rom;
         for (const when of ['before', 'after']) {
             for (let n = 1; n <= count; n++) {
-                const fc = new Fc(usedFc);
+                const fc = new Fc(used);
                 fc.fail = (i) => i === n && when;
                 const kept = {};
                 const e = await wizard(fc, run, kept).then(() => null, (x) => x);
@@ -204,12 +279,12 @@ for (const [name, build] of [['tilt rotor', plane], ['tail sitter', wing]]) {
     });
 
     test(`${name}: after a lost connection at any call the kept backup restores, or the run goes on`, async () => {
-        const { count, end } = await countCalls(build);
-        const before = new Fc(usedFc).rom;
+        const { count, end } = await countCalls(build, used);
+        const before = new Fc(used).rom;
         for (let n = 1; n <= count; n++) {
             for (const restarted of [true, false]) {
                 for (const next of ['restore', 'continue']) {
-                    const fc = new Fc(usedFc);
+                    const fc = new Fc(used);
                     fc.fail = (i) => i >= n && 'before';
                     const kept = {};
                     await assert.rejects(wizard(fc, run, kept));
@@ -229,6 +304,112 @@ for (const [name, build] of [['tilt rotor', plane], ['tail sitter', wing]]) {
         }
     });
 }
+
+/* ---------------- whose switch, and what it means afterwards ---------------- */
+
+// As the Modes tab of this branch sets it (tabs/vtolSwitch.js write)
+const modesTab = (wanted) => async (fc) => {
+    const ranges = (await fc.io.readRanges()).filter(isUsed);
+    await applyVtolSwitch(wanted, { conditions: await fc.io.readConditions(), current: null, others: ranges, ranges, maxRanges: RANGES, profile: 0, rules: [], ...RADIO }, fc.io);
+};
+const SET_SINCE = [
+    ['made by hand', async (fc) => { await fc.io.writeRanges([ARM, ...MINE]); await fc.io.save(); }, (rom) => {
+        assert.deepEqual(rom.ranges.filter(isUsed), [ARM, ...MINE]);
+        assert.equal(readVtolSwitch(rom.conditions, rom.ranges), null);
+        assert.equal(rom.conditions.filter((c) => c.enabled && c !== rom.conditions[40]).length, 0, 'no condition of the old switch');
+    }],
+    ['of the Modes tab', modesTab({ channel: 10, low: 1250, high: 1650 }), (rom) => {
+        const { channel, low, high, slots } = readVtolSwitch(rom.conditions, rom.ranges);
+        assert.deepEqual([channel, low, high], [10, 1250, 1650]);
+        assert.equal(rom.conditions.filter((c, i) => c.enabled && i !== 40).length, slots.length, 'its conditions once, none left behind');
+        assert.equal(rom.ranges.filter((r) => isUsed(r) && r.id !== 0).length, 5, 'ranges of the controller variant once, none left behind');
+    }],
+];
+
+for (const [name, between, check] of SET_SINCE) {
+    for (const [before, used] of [['none', setRanges(ARM)], ['ours', usedFc], ['one of the user\'s own', usedOwnFc]]) {
+        test(`a switch ${name}, set between the two writes, before the run ${before}: apply keeps it`, async () => {
+            const fc = new Fc(used);
+            await wizard(fc, runOf(plane), {}, between);
+            assert.deepEqual(fc.rom, fc.ram, 'everything is saved');
+            check(fc.rom);
+        });
+    }
+
+    test(`a switch ${name}, set between the two writes: an apply cut off at any call goes on with it, a restore with the one before`, async () => {
+        const run = runOf(plane);
+        let start;
+        const whole = new Fc(usedFc);
+        await wizard(whole, run, {}, async (f) => { await between(f); start = f.calls; });
+        const before = new Fc(usedFc).rom;
+        for (let n = start + 1; n <= whole.calls; n++) {
+            for (const restarted of [true, false]) {
+                for (const next of ['restore', 'continue']) {
+                    const fc = new Fc(usedFc);
+                    const kept = {};
+                    await assert.rejects(wizard(fc, run, kept, async (f) => { await between(f); f.fail = (i) => i >= n && 'before'; }));
+                    fc.fail = () => false;
+                    if (restarted) fc.powerCycle();
+                    if (next === 'restore') {
+                        await restoreVtol(kept.backup, fc.io);
+                        assert.deepEqual(fc.rom, before, `call ${n}, restore`);
+                    } else if (kept.backup.later) {
+                        await wizard(fc, run, kept);
+                        assert.deepEqual(fc.rom, whole.rom, `call ${n}, continue`);
+                    } else {
+                        // cut off before anything was written: the page only applies again
+                        assert.ok(n <= start + 3, `call ${n}: the switch is in the backup before the first write`);
+                        check(Object.assign(clone(fc.rom), {}));
+                    }
+                }
+            }
+        }
+    });
+}
+
+test('profiles the other way round before the run: the switch from then means the opposite, one set since does not', () => {
+    const { conditions } = new Fc().ram;
+    const backupOf = (first, second, ranges = MINE, logicConditions = conditions) => ({ logicConditions, ranges, profiles: [first, second].map((platform_type) => ({ settings: { platform_type } })) });
+    const swapped = (backup, now = []) => latestSwitch({ logicConditions: conditions, ranges: now }, backup).swapped;
+    const [MULTIROTOR, AIRPLANE, TRICOPTER] = [0, 1, 3];
+    assert.equal(swapped(backupOf(MULTIROTOR, AIRPLANE)), true);
+    assert.equal(swapped(backupOf(TRICOPTER, AIRPLANE)), true);
+    assert.equal(swapped(backupOf(AIRPLANE, MULTIROTOR)), false, 'the order of the wizard');
+    assert.equal(swapped(backupOf(MULTIROTOR, MULTIROTOR)), false, 'defaults');
+    assert.equal(swapped(backupOf(AIRPLANE, AIRPLANE)), false);
+    assert.equal(swapped(backupOf(MULTIROTOR, AIRPLANE, [ARM])), false, 'no switch');
+    assert.equal(swapped(backupOf(MULTIROTOR, AIRPLANE), MINE), false, 'set after the profiles were written');
+    assert.equal(swapped({ ...backupOf(MULTIROTOR, AIRPLANE), later: { current: null, own: MINE } }), false, 'the same, continued after a cut off apply');
+    const used = new Fc(usedFc).ram;
+    assert.equal(swapped(backupOf(MULTIROTOR, AIRPLANE, used.ranges, used.conditions)), true, 'ours');
+    assert.deepEqual([swapped(null, MINE), swapped({ logicConditions: conditions, ranges: MINE })], [false, false], 'profiles not known yet');
+});
+
+test('tail sitter: the transition controller of the firmware ends off whatever switch it has, and a restore brings it back', async () => {
+    const ALWAYS = 'vtol_autotransition_always';
+    const MANUAL = 'mixer_vtol_manualswitch_autotransition_controller';
+    const on = (used) => (ram) => { used(ram); ram.shared[ALWAYS] = 1; };
+    const values = ({ shared, mixers }) => [shared[ALWAYS], ...mixers.map((m) => m.settings[MANUAL])];
+    for (const [name, used] of [['own switch', handMade], ['no switch', () => {}], ['ours', usedFc]]) {
+        const fc = new Fc(on(used));
+        const kept = {};
+        const { autotransition } = await wizard(fc, runOf(wing), kept);
+        assert.deepEqual([values(fc.rom), autotransition], [[0, 0, 0], true], name);
+        await restoreVtol(kept.backup, fc.io);
+        assert.deepEqual(fc.rom, new Fc(on(used)).rom, name);
+    }
+    // each of the two alone is told, none is not
+    const alone = (always, manual) => new Fc((ram) => { ram.shared[ALWAYS] = always; ram.mixers[1].settings[MANUAL] = manual; ram.mixers[0].settings[MANUAL] = 0; });
+    for (const [always, manual] of [[1, 0], [0, 1], [0, 0]]) {
+        assert.equal((await wizard(alone(always, manual), runOf(wing))).autotransition, !!(always || manual), `${always} ${manual}`);
+    }
+    const old = new Fc(handMade, { controller: false });
+    assert.equal((await wizard(old, runOf(wing))).autotransition, false);
+    assert.ok(!(MANUAL in old.rom.mixers[0].settings) && !(ALWAYS in old.rom.shared), 'a board without them gets none');
+    const tilt = new Fc(on(handMade));
+    assert.equal((await wizard(tilt, runOf(plane))).autotransition, false);
+    assert.deepEqual(values(tilt.rom), [1, 1, 1], 'a tilt rotor keeps its values');
+});
 
 /* ---------------- motor reorder of a finished VTOL ---------------- */
 
@@ -398,7 +579,7 @@ test('a tilt servo whose endpoints are not on both sides of its middle is never 
         const fc = new Fc(usedFc);
         const before = clone(fc.rom);
         const servoConfigs = run.mixers[0].servos.map(({ tilt, ...c }) => (c.index === 5 ? { ...c, ...wrong } : c));
-        await assert.rejects(writeFinalVtol({ backup: null, profiles: run.profiles, servoConfigs, conditions: [], kind: 'tail', vtolSwitch: SWITCH, radio: RADIO }, fc.io),
+        await assert.rejects(writeFinalVtol({ backup: null, profiles: run.profiles, servoConfigs, conditions: [], kind: 'tail', radio: RADIO }, fc.io),
             (e) => e.part === 'servoConfig');
         assert.deepEqual([fc.ram, fc.rom], [before, before]);
     }
@@ -543,13 +724,7 @@ test('the presets of js/model.js and the builds of the wizard fit each other', a
 
 /* ---------------- tilt servos ---------------- */
 
-// servos.c:155-156, :843-874: input 500 = full, scaled on each side of the middle, then limited
-function firmwareServo({ min, middle, max, rate }, rules, inputs) {
-    const sum = rules.reduce((v, [input, weight]) => v + (inputs[input] ?? 0) * weight / 100, 0) * rate / 100;
-    const us = middle + sum * (sum > 0 ? max - middle : middle - min) / 500;
-    return Math.max(min, Math.min(max, us));
-}
-const LEFT = [[29, -80], [38, 80], [2, -25]];
+const LEFT = [[29, -80], [38, 80], [2, -22]];
 
 test('tilt: the rear endpoint is a quarter of the way to vertical behind it', () => {
     assert.equal(tiltRear({ middle: 1500, vertical: 1100 }), 1000);
@@ -560,15 +735,17 @@ test('tilt: the rear endpoint is a quarter of the way to vertical behind it', ()
 });
 
 for (const [name, positions, rate] of [['normal', { horizontal: 1980, middle: 1600, vertical: 1100 }, 100], ['reversed', { horizontal: 1020, middle: 1400, vertical: 1900 }, -100]]) {
-    test(`tilt ${name}: the firmware reaches the three positions, yaw ends at the rear endpoint`, () => {
+    test(`tilt ${name}: the firmware reaches the three positions, yaw stays short of the rear endpoint`, () => {
         const cfg = tiltConfig(positions, rate);
         const at = (rules, inputs) => Math.round(firmwareServo(cfg, rules, { 29: 500, ...inputs }));
         assert.equal(at([[29, 100]], {}), positions.horizontal);
         assert.equal(at(LEFT, {}), positions.vertical);
         assert.equal(at(LEFT, { 38: 500 }), positions.middle);
-        assert.equal(at(LEFT, { 2: 400 }), tiltRear(positions));
+        // full yaw: 400 x 22 % = 88 more of 500 on the rear half of 625 us, 110 us past vertical,
+        // 15 us before the rear endpoint (975 / 2025)
+        assert.equal(at(LEFT, { 2: 400 }), { normal: 990, reversed: 2010 }[name]);
         const forward = Math.abs(at(LEFT, { 2: -400 }) - positions.vertical);
-        assert.ok(Math.abs(forward - Math.abs(tiltRear(positions) - positions.vertical)) <= 1, 'as far forward as back');
+        assert.equal(forward, 110, 'as far forward as back');
         const servos = [{ index: 1, ...cfg, tilt: true }];
         const rules = LEFT.map(([input, r]) => ({ target: 1, input, rate: r }));
         assert.equal(poseTargets({ rules, servos }, {}, 100)[0].us, positions.vertical, 'the check page shows the same');

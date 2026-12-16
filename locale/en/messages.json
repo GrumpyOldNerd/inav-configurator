@@ -9099,6 +9099,9 @@
     "servoWizardVtolAirmode": {
         "message": "airmode_type set to STICK_CENTER: the quadplane pusher runs only in the transition, THROTTLE_THRESHOLD would let it spin up early (INAV VTOL documentation)."
     },
+    "servoWizardVtolAutotransition": {
+        "message": "vtol_autotransition_always and mixer_vtol_manualswitch_autotransition_controller turned off: without an airspeed sensor the transition controller of the firmware does not bring a tail sitter back to hover."
+    },
     "servoWizardVtolPos_left": {
         "message": "left"
     },
@@ -9265,25 +9268,34 @@
         "message": "yaw"
     },
     "servoWizardVtolApplySummary": {
-        "message": "$1 servos, $2 servo rules for the airplane, $3 for hover. Apply writes both mixer profiles, their settings and the VTOL switch, reads everything back, saves and reboots with the airplane profile. If anything fails, both profiles go back to what they were before the run."
+        "message": "$1 servos, $2 servo rules for the airplane, $3 for hover. Apply writes both mixer profiles and their settings, puts back a VTOL switch the flight controller had, reads everything back, saves and reboots with the airplane profile. If anything fails, both profiles go back to what they were before the run."
     },
-    "servoWizardVtolChannel": {
-        "message": "Channel of the VTOL switch"
+    "servoWizardVtolSwitchHint": {
+        "message": "There is no VTOL switch: after Apply the model stays in the airplane profile and cannot reach hover. This wizard does not set it: after Apply, choose its channel and positions in the Modes tab."
     },
-    "servoWizardVtolChannelHelp": {
-        "message": "Three-position switch: fixed wing below $1 µs, multirotor, from $2 µs on multirotor holding position and altitude. Only channels nothing else uses. The limits can be changed in the Modes tab."
+    "servoWizardVtolSwitchKept": {
+        "message": "The VTOL switch on CH $1 stays as it is. Change it in the Modes tab."
     },
-    "servoWizardVtolAccept_motors": {
-        "message": "Every motor is on the output of the table. Before the first flight I check order and rotation in the Outputs tab, without propellers"
+    "servoWizardVtolSwitchOwn": {
+        "message": "Your own mixer profile switch on $1 stays as it is. Change it in the Modes tab."
     },
-    "servoWizardVtolAccept_centre": {
-        "message": "The center of gravity is in the middle of the motors"
+    "servoWizardVtolSwitchOwnDropped": {
+        "message": "Your own mixer profile ranges on $1 are removed: next to the VTOL switch they would change the profile against it."
     },
-    "servoWizardVtolAccept_profile": {
-        "message": "Return to home, landing and failsafe do not change between airplane and hover: the aircraft stays in the profile it is in"
+    "servoWizardVtolSwitchSwapped": {
+        "message": "Your mixer profile switch on $1 will mean the opposite. Before the run profile 1 was the multirotor and profile 2 the airplane, the wizard makes profile 1 the airplane and profile 2 the multirotor. The switch keeps its positions: the one that selected the airplane selects hover after Apply, and the other way round. Change it in the Modes tab after Apply, before you fly."
+    },
+    "servoWizardVtolSwitchLost": {
+        "message": "The flight controller has a mixer profile switch. It is removed here: the last write may have been cut off, so it may be incomplete. If there was a switch before that write, Apply puts it back. If you have set or changed one since, set it again in the Modes tab after Apply."
+    },
+    "servoWizardVtolProfileHint": {
+        "message": "Return to home, landing and failsafe never change the profile: the aircraft stays in airplane or hover, whichever it is in."
     },
     "servoWizardVtolAccept_experimental": {
         "message": "This tail sitter mixer is experimental"
+    },
+    "servoWizardVtolAccept_swapped": {
+        "message": "The positions of my mixer profile switch on $1 select the opposite profile after Apply"
     },
     "servoWizardVtolApplyThrows": {
         "message": "Throws of the control surfaces afterwards in the Throws Wizard."

@@ -22,6 +22,7 @@ import { createVehicleModel } from '../js/vehicle3dScene.js';
 import {
     wizardMotors, motorOrderOf, withFcWiring, motorPartId, motorOfPart, spinFromSeen, motorViewDirection, withMotorResult, spinReversals, twinSameSpin,
 } from '../js/servoWizardMotors.js';
+import { stepStates } from '../js/servoWizardUi.js';
 import { createMotorTwitch, probeMotorWizard, RESTART_MS } from '../js/motorTwitch.js';
 
 const PRESET_OF = { tiltY3: 38, tiltQuad: 39, tail2: 40, tail3Top: 41, xwing: 44, quadPusher: 45 };
@@ -483,7 +484,7 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
         const log = [];
         const env = { W, refusePlanErrors, hasMotorStep: () => true, hasTilt: () => false, toControl: async () => log.push('control'),
             motorsToApply: () => log.push('apply'), releasePose: async () => log.push('release'), endSession: async () => log.push('end'),
-            wantedSwitch: () => ({}), canApply: () => true };
+            canApply: () => true };
         const vtol = cutLoose(read('tabs/servoWizardVtol.js'), 'const VTOL_ACTIONS = {', env, '\n};');
         const airplane = cutLoose(wizardSrc, 'const ACTIONS = {', env, '\n};');
         const vtolApply = cutLoose(read('tabs/servoWizardVtol.js'), 'async function apply() {', env);
@@ -568,6 +569,39 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
         log.length = 0;
         await airplane['to-control']();
         assert.deepEqual(log, ['apply']);
+    });
+
+    test('motors are clicked on the 3D model, buttons only without it', () => {
+        const S = { phase: 'locating', found: [], picked: null, list: [{ id: 'topL' }, { id: 'topR' }] };
+        const html = (viewer) => cutLoose(page, 'function locatingHtml() {', { S, W: { viewer }, motors: () => S.list, t: (key, args) => (args ? `${key} ${args.join(' ')}` : key), nameOf: (id) => id,
+            foundTable: () => '', button: (a) => `[${a}]` })();
+        assert.doesNotMatch(html({}), /data-motor-id/);
+        assert.match(html({}), /motorReorderClickSpinning 1/);
+        assert.deepEqual([...html(null).matchAll(/data-motor-id="(\w+)"/g)].map((m) => m[1]), ['topL', 'topR'], 'no WebGL: the buttons');
+    });
+
+    test('cancelling in the motor step stays in the motor box, as before the sub-step', async () => {
+        const before = { vtol: { layout: 'xwing' } };
+        const W = { page: 'motors', build: before };
+        const S = { phase: 'locating', propsOff: true, found: [{ id: 'topL', spin: 'cw' }], picked: 'topR', cancelProbe: null, buildBefore: before };
+        const env = { S, W, twitch: { repeatingNow: true, stop: () => {} }, render: () => {}, $: () => ({ off: () => {} }), document: {} };
+        env.stopTwitch = cut(page, 'function stopTwitch() {', env);
+        env.stopMotorStep = cut(page, 'function stopMotorStep() {', env);
+        const emergencyStop = cut(page, 'function emergencyStop() {', env);
+        const state = () => ({ page: W.page, build: W.build, phase: S.phase, propsOff: S.propsOff, found: S.found, picked: S.picked });
+        const asBefore = { page: 'motors', build: before, phase: 'warning', propsOff: false, found: [], picked: null };
+        emergencyStop(); // STOP and any key
+        assert.deepEqual(state(), asBefore);
+
+        // start over after every motor was found: the build of before the step
+        Object.assign(S, { phase: 'done', found: [{ id: 'topL' }], list: [] });
+        W.build = { vtol: { layout: 'xwing', motors: { topL: { spin: 'ccw' } } } };
+        const actions = cutLoose(page, 'const MOTOR_ACTIONS = {', { ...env, wizardMotors: () => [], generateForFc: (b) => ({ for: b }), saveBuild: () => {} }, '\n};');
+        await actions['motors-start-over']();
+        assert.deepEqual(state(), { ...asBefore, propsOff: false });
+        assert.equal(W.gen.for, before);
+        // the box of the motor step stays the active one (X-wing: no tilt step, box 5)
+        assert.deepEqual(stepStates(W.page, { servos: true, motors: true }).find((s) => s.state === 'active'), { id: 'motors', number: 5, state: 'active' });
     });
 });
 

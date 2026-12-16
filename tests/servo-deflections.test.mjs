@@ -14,6 +14,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, SW_INPUT } from '../js/servoWizardGenerator.js';
 import { servoBoxes, limitValue, sliderRange, changedServos, beyondAutotrim, surfaceDeflection, rampToward, RAMP_MS, RAMP_STEP_US } from '../js/servoDeflections.js';
+import { firmwareServo } from './helpers/firmwareServo.mjs';
 
 const BUILD = { ailerons: 2, aileronFactors: [80, 100], flaps: 1, tail: 'conventional', spoilers: 'wing', drive: 'nose' };
 
@@ -141,14 +142,7 @@ describe('the 3D model follows the unlocked value', () => {
 // Why endpoints and not weights: the endpoint is the output of a full mix on that side,
 // whatever the rule weights (independent firmware mix, servos.c:840-871)
 describe('the three values and the firmware mix', () => {
-    function firmware(cfg, rate, stick) {
-        const f32 = Math.fround;
-        let s = Math.trunc(500 * stick * rate / 100);
-        s = Math.trunc(cfg.rate * s / 100);
-        const scale = s > 0 ? f32((cfg.max - cfg.middle) / 500) : f32((cfg.middle - cfg.min) / 500);
-        s = Math.trunc(f32(s * scale));
-        return Math.max(cfg.min, Math.min(cfg.max, s + cfg.middle));
-    }
+    const firmware = (cfg, weight, stick) => firmwareServo(cfg, [[0, weight]], { 0: 500 * stick });
 
     test('full stick reaches each endpoint, the centred stick the neutral point, also beyond 1000..2000; weight 50 half the throw', () => {
         const cfg = cfgOf({ min: 900, middle: 1540, max: 2100 });

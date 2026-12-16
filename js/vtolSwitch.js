@@ -43,7 +43,7 @@ const BOX = { ANGLE: 1, NAV_ALTHOLD: 3, NAV_POSHOLD: 11, MIXER_PROFILE_2: 62, MI
 
 const RANGE_MAX = 2100;
 const HOVER_PROFILE = 2;    // operand ACTIVE_MIXER_PROFILE counts from 1
-const HOVER_PLATFORMS = [PLATFORM.MULTIROTOR, PLATFORM.TRICOPTER];
+const isHoverPlatform = (platform) => [PLATFORM.MULTIROTOR, PLATFORM.TRICOPTER].includes(platform);
 const TRANSITION_TIMER = 50;    // mixer_switch_trans_timer in 0.1 s; at its default 0 the profile changes at once
 
 // Helper channel: value of each state and the edges of its mode ranges (25 us grid)
@@ -239,7 +239,7 @@ const sameSwitch = (a, b) => (a && b ? ['channel', 'low', 'high'].every((k) => a
  * { hover, profile: from 1, channel: of the switch or null }, else null.
  */
 function vtolMixerView({ platformType, vtolPreset, mixerProfile, vtolSwitch }) {
-    const hover = HOVER_PLATFORMS.includes(Number(platformType));
+    const hover = isHoverPlatform(Number(platformType));
     const locked = !!vtolPreset && hover;
     const mode = (vtolPreset || vtolSwitch) && mixerProfile >= 0 ? { hover, profile: mixerProfile + 1, channel: vtolSwitch?.channel ?? null } : null;
     return { platform: locked ? PLATFORM.AIRPLANE : Number(platformType), locked, mode };
@@ -352,7 +352,7 @@ async function prepareProfiles(profile, io, setSetting) {
             timer: await io.getSetting('mixer_switch_trans_timer'),
         };
     }
-    if (profiles[0].platform !== PLATFORM.AIRPLANE || !HOVER_PLATFORMS.includes(profiles[1].platform)) throw refuse([{ code: 'PROFILES' }]);
+    if (profiles[0].platform !== PLATFORM.AIRPLANE || !isHoverPlatform(profiles[1].platform)) throw refuse([{ code: 'PROFILES' }]);
     const supported = await io.getSetting('vtol_autotransition_always') !== undefined; // boards with the controller
     const controller = supported && !profiles[1].tailsitter;
     for (const index of [0, 1]) {
@@ -366,5 +366,5 @@ async function prepareProfiles(profile, io, setSetting) {
     return { controller, toFixedWing: profiles[1].timer * 100 || DEFAULTS.toFixedWing, toHover: profiles[0].timer * 100 || DEFAULTS.toHover };
 }
 
-export { BOX as VTOL_BOX, DEFAULTS as VTOL_SWITCH_DEFAULTS, modeRanges as vtolModeRanges, isUsedRange, changesProfile, sameRange,
+export { BOX as VTOL_BOX, DEFAULTS as VTOL_SWITCH_DEFAULTS, modeRanges as vtolModeRanges, isHoverPlatform, isUsedRange, changesProfile, sameRange,
     readVtolSwitch, planVtolSwitch, freeChannels, helperChannel, sameSwitch, vtolMixerView, applyVtolSwitch, selectProfile, writeConditions, differs, refuse };
