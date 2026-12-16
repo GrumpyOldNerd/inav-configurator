@@ -6,7 +6,7 @@ import jBox from 'jbox';
 // the calibration dialogs), instead of the OS message box. Text goes in via jQuery text(), never as HTML.
 // Options: title, intro, rows ([label, value] pairs, [label, path, 'path'] for a wrapping file path),
 // body (jQuery element between the rows and the notes), notes (paragraphs), warning (paragraph in the
-// Configurator's .note box), findings (texts, each in a .note box), buttons, width, onClose (called first).
+// Configurator's .note box), findings (texts, one list in a .note box), buttons, width, onClose (called first).
 //   buttons: [{ label, value, main }], left to right.
 // Returns { closed, $content, enable(value, on), close() }: closed resolves with the value of the button,
 // null for Esc, a click beside the dialog and close().
@@ -35,10 +35,11 @@ export function radioWizardDialog(options) {
     if (options.warning) {
         $('<p class="modal__text note note_spacer">').text(options.warning).appendTo($content);
     }
-    if (options.findings && options.findings.length > 0) {
-        const $list = $('<ul class="radio-wizard-dialog__list">').appendTo($content);
-        options.findings.forEach(function (finding) {
-            $('<li class="note note_spacer">').text(finding).appendTo($list);
+    const findings = options.findings || [];
+    if (findings.length > 0) {
+        const $list = $('<ul class="radio-wizard-dialog__list radio-wizard-dialog__findings note note--big">').appendTo($content);
+        findings.forEach(function (finding) {
+            $('<li>').text(finding).appendTo($list);
         });
     }
     const buttons = options.buttons || [];
@@ -52,7 +53,8 @@ export function radioWizardDialog(options) {
     const links = new Map();
     const closed = new Promise(function (resolve) {
         modal = new jBox('Modal', {
-            width: options.width || 460,
+            // Wider with more than one row, finding or note, so they do not become a tall, narrow column
+            width: options.width || ((options.rows || []).length + findings.length + (options.notes || []).length > 1 ? 640 : 460),
             animation: false,
             closeButton: false,
             // Without a button the dialog only tells that something is running; the caller closes it.

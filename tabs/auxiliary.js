@@ -2678,7 +2678,25 @@ async function applyRadioWizardToFc(title) {
     if (progress) {
         progress.close();
     }
-    finishRadioWizardFcApply(title, result, computed.outdated, video, { adjust: computed.adjust, osd: osd });
+    await finishRadioWizardFcApply(title, result, computed.outdated, video, { adjust: computed.adjust, osd: osd });
+}
+
+// After a complete save to the FC, so the radio is not forgotten. title: the text of the radio button
+async function askRadioWizardRadioToo(title) {
+    const answer = await radioWizardAsk({
+        title: radioWizardPlainMessage('auxiliaryRadioWizardRadioTooTitle'),
+        buttons: radioWizardCancelOr('auxiliaryRadioWizardApplyRadio'),
+    });
+    if (answer !== true) {
+        return;
+    }
+    try {
+        await applyRadioWizardToRadio(title);
+    } catch (err) {
+        // Told under the radio's title, the save to the FC was complete
+        console.error(err);
+        radioWizardNotice(title, { error: radioWizardSdText('FAILED') });
+    }
 }
 
 // The adjustment ranges of the in-flight tuning, after the modes (js/radioWizardApply.js writeAdjustmentRanges())
@@ -2753,7 +2771,7 @@ function radioWizardFcConfirmation(title, computed, video, videoLocks, writeVide
 }
 
 // plans: { adjust, osd } of the Apply (planAdjustments(), planOsdLayouts()), for what the result says about them
-function finishRadioWizardFcApply(title, result, outdated, video, plans = {}) {
+async function finishRadioWizardFcApply(title, result, outdated, video, plans = {}) {
     if (result.status === 'cancelled' || result.told) {
         return;
     }
@@ -2795,7 +2813,12 @@ function finishRadioWizardFcApply(title, result, outdated, video, plans = {}) {
     }
     notes.unshift(...before);
     if (!result.video) {
-        radioWizardNotice(title, { intro: saved, notes: notes });
+        // All stored and the tab stays: the question replaces the note, unless the radio button is not usable
+        const $radio = $('.tab-auxiliary .radio-wizard-apply-radio:not(.disabled):visible');
+        await radioWizardNotice(title, { intro: saved, notes: $radio.length > 0 ? before : notes });
+        if ($radio.length > 0 && radioWizardShown) {
+            await askRadioWizardRadioToo($radio.text());
+        }
         return;
     }
     if (result.video.status !== 'saved') {

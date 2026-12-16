@@ -398,7 +398,7 @@ export function butterflyActive(value, low, high) {
  * channel null = not chosen (auto detect). modes: [{ name, channel }] of the mode ranges in the
  * sliders (channel 1-based). auxChannelCount: AUX channels the receiver delivers.
  * Returns findings [{ level: 'error' | 'warn', code, trigger, params }]; an error blocks Save.
- *   ARM on a trigger channel blocks: a flap or crow switch must never arm or disarm.
+ *   ARM on a trigger channel blocks: a flap or butterfly switch must never arm or disarm.
  *   Camber and Butterfly on one channel block: the contract gives Butterfly its own channel and
  *   the Servo Wizard lets Butterfly override Camber, so a shared switch would lose a zone.
  *   Another mode on the channel, a core channel (CH5-7) or a channel the receiver does not

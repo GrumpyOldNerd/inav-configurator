@@ -93,7 +93,7 @@ describe('failure 2: modes stored, video system not', () => {
     const told = (result, more = {}) => {
         const seen = [];
         const scope = {
-            radioWizardPlainMessage: text, GUI: { log() {}, tab_switch_cleanup: () => seen.push('reboot') }, radioWizardNotice: (_, o) => seen.push(o),
+            $: () => ({ length: 0 }), radioWizardPlainMessage: text, GUI: { log() {}, tab_switch_cleanup: () => seen.push('reboot') }, radioWizardNotice: (_, o) => seen.push(o),
             radioWizardShown: false, CONFIGURATOR: { connectionValid: false }, loadRadioWizardVideoSystems: () => {}, ...more,
         };
         new Function(...Object.keys(scope), `${['radioWizardVideoLockText', 'radioWizardVideoFailureText', 'finishRadioWizardFcApply'].map(source).join('\n')}; return finishRadioWizardFcApply;`)(...Object.values(scope))('title', result, false, { comparison: { wizardName: 'HDZERO' } });

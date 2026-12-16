@@ -3786,6 +3786,9 @@
     "auxiliaryRadioWizardApplyRadioToo": {
         "message": "Put the model on the radio as well: its switches must match the new modes."
     },
+    "auxiliaryRadioWizardRadioTooTitle": {
+        "message": "Save settings to radio?"
+    },
     "auxiliaryRadioWizardVideoReboot": {
         "message": "The flight controller reboots afterwards, because the OSD takes the video system only at startup."
     },

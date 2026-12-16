@@ -56,15 +56,18 @@ function videoSelect() {
 }
 
 // The tab connected to an FC with this video system. sent: every MSP write
-function fcTab({ video = 0, displayPort = false, types = VIDEO_TYPES, blocked = [], glider = false, eeprom = { unsupported: 0 } } = {}) {
+function fcTab({ video = 0, displayPort = false, types = VIDEO_TYPES, blocked = [], glider = false, eeprom = { unsupported: 0 }, radio = true, outdated = false } = {}) {
     const select = videoSelect();
     const sent = [];
     const seen = [];
+    const asked = [];
+    const notes = [];
     const fc = { video };
     const other = new Proxy(() => other, { get: () => () => other });
     const $ = (what) => {
         if (what === select) return select;
         if (what === '#radio-wizard-video-system') return select;
+        if (String(what).includes('radio-wizard-apply-radio')) return { length: radio ? 1 : 0, text: () => 'Save Settings to Radio' };
         if (what !== '<option>') return other;
         const option = { val(v) { option.value = v; return option; }, text: () => option, prop(_, off) { option.disabled = off; return option; } };
         return option;
@@ -85,11 +88,12 @@ function fcTab({ video = 0, displayPort = false, types = VIDEO_TYPES, blocked = 
             setSetting: async (_, value) => { sent.push(`video ${types[value]}`); fc.video = value; return true; },
         },
         radioWizardShown: true, showRadioWizardVideo: () => {}, radioWizardPlainMessage: text, modeRangesChanged: () => false, radioWizardSliderRanges: () => [],
-        radioWizardEthosShown: () => false, gliderChanged: () => glider, glider: { busy: false }, radioWizardCompute: () => ({ plan: { ok: true, ranges: [] }, preset: 'flightNav', outdated: false, fcFindings: [] }),
+        radioWizardEthosShown: () => false, gliderChanged: () => glider, glider: { busy: false }, radioWizardCompute: () => ({ plan: { ok: true, ranges: [] }, preset: 'flightNav', outdated, fcFindings: [] }),
         radioWizardTab: { knownIds: [], saveModes: (done) => { sent.push('modes'); done({ status: 'saved' }); } },
         radioWizardProgress: () => ({ close() {} }), setRadioWizardSliders: () => {}, radioWizardFindingTexts: () => [],
         radioWizardAsk: async (o) => { seen.push({ rows: o.rows.map((r) => r[1]), findings: o.findings }); return true; },
-        radioWizardNotice: (_, o) => { seen.push(o.error || o.intro); },
+        radioWizardNotice: (_, o) => { seen.push(o.error || o.intro); notes.push(o.notes); },
+        askRadioWizardRadioToo: async (title) => { asked.push(title); },
         GUI: { log() {}, tab_switch_cleanup: () => seen.push('reboot') }, console: { error() {} },
     };
     const api = evaluate([
@@ -99,7 +103,7 @@ function fcTab({ video = 0, displayPort = false, types = VIDEO_TYPES, blocked = 
             'finishRadioWizardFcApply', 'radioWizardCancelOr'].map(source),
         block(/^ {4}\$\('#radio-wizard-video-system'\)\.on\('change'[\s\S]*?^ {4}}\);/m),
     ], scope, '{ open: loadRadioWizardVideoSystems, apply: () => applyRadioWizardToFc("Apply") }');
-    return { ...api, select, sent, seen, fc };
+    return { ...api, select, sent, seen, asked, notes, fc };
 }
 
 describe('the video system is the one of this aircraft', () => {
@@ -120,6 +124,40 @@ describe('the video system is the one of this aircraft', () => {
             await t.apply();
             assert.deepEqual([t.sent, t.seen], [['modes'], [{ rows: [], findings: [] }, text('auxiliaryRadioWizardFcSaved')]], JSON.stringify(options));
         }
+    });
+
+    test('"Save settings to radio?" follows a complete save where the tab stays, else the note stands for it', async () => {
+        const apply = async (options, choice) => {
+            const t = fcTab({ video: 2, outdated: true, ...options });
+            t.open();
+            await settled();
+            if (choice) {
+                t.select.choose(choice);
+            }
+            await t.apply();
+            return [t.asked, t.notes.at(-1).includes(text('auxiliaryRadioWizardApplyRadioToo')), t.seen.at(-1)];
+        };
+        const saved = text('auxiliaryRadioWizardFcSaved');
+        assert.deepEqual(await apply(), [['Save Settings to Radio'], false, saved]);
+        assert.deepEqual(await apply({ radio: false }), [[], true, saved]);
+        assert.deepEqual(await apply({}, 'PAL'), [[], true, 'reboot']);
+        const [asked, noted] = await apply({ eeprom: { unsupported: 1 } }, 'PAL');
+        assert.deepEqual([asked, noted], [[], true], 'the video system was not stored');
+    });
+
+    test('yes to "Save settings to radio?" takes the radio button\'s way and tells its failure under its title', async () => {
+        const run = async (answer, applyRadioWizardToRadio = async () => {}) => {
+            const ran = [];
+            await evaluate([source('askRadioWizardRadioToo')], {
+                radioWizardPlainMessage: text, radioWizardCancelOr: (key) => key, radioWizardAsk: async () => answer, radioWizardSdText: (code) => code, console: { error() {} },
+                applyRadioWizardToRadio: async (title) => { ran.push(title); await applyRadioWizardToRadio(); },
+                radioWizardNotice: (title, o) => ran.push([title, o.error]),
+            }, 'askRadioWizardRadioToo')('Radio');
+            return ran;
+        };
+        assert.deepEqual(await run(true), ['Radio']);
+        assert.deepEqual(await run(null), []);
+        assert.deepEqual(await run(true, async () => { throw new Error(); }), ['Radio', ['Radio', 'FAILED']]);
     });
 
     test('a choice is written after the modes, with the reboot; the FC\'s own value is not', async () => {
@@ -244,6 +282,7 @@ describe('the OSD layouts ALT 1-3 of a preset', () => {
             radioWizardProgress: () => ({ close() {} }), setRadioWizardSliders: () => {},
             radioWizardAsk: async (o) => { seen.push({ rows: o.rows, findings: o.findings }); return true; },
             radioWizardNotice: (_, o) => { seen.push(o); },
+            askRadioWizardRadioToo: async () => {},
             GUI: { log() {}, tab_switch_cleanup: () => seen.push('reboot') }, console: { error() {} },
         };
         // A preset with these modes; its OSD plan as radioWizardCompute() makes it
@@ -328,7 +367,7 @@ describe('the OSD layouts ALT 1-3 of a preset', () => {
         const told = (cleared) => {
             const seen = [];
             const scope = {
-                radioWizardPlainMessage: text, GUI: { log() {} }, radioWizardNotice: (_, o) => seen.push(o), radioWizardShown: false, CONFIGURATOR: { connectionValid: false },
+                radioWizardPlainMessage: text, $: () => ({ length: 0 }), GUI: { log() {} }, radioWizardNotice: (_, o) => seen.push(o), radioWizardShown: false, CONFIGURATOR: { connectionValid: false },
             };
             evaluate(['radioWizardVideoLockText', 'radioWizardVideoFailureText', 'finishRadioWizardFcApply'].map(source), scope, 'finishRadioWizardFcApply')(
                 'Apply', { status: 'saved', adjust: { status: 'saved', reason: null }, video: null }, false, null, { adjust: { cleared }, osd: null });

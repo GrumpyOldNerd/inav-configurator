@@ -769,15 +769,15 @@
 .radio-wizard-dialog__rows th {
     font-weight: normal;
     color: grey;               /* .mode .info, auxiliary.css:84 */
+    white-space: nowrap;       /* a long value wraps itself, never the label letter by letter */
+    vertical-align: top;
 }
 
 .radio-wizard-dialog__rows td {
-    white-space: nowrap;
     font-family: 'open_sanssemibold', Arial, serif;   /* main.css:26 */
 }
 
 .radio-wizard-dialog__rows td.radio-wizard-dialog__path {
-    white-space: normal;
     overflow-wrap: anywhere;
 }
 
@@ -790,6 +790,19 @@
 
 .radio-wizard-dialog__buttons .modal__button {
     white-space: nowrap;
+}
+
+/* The findings of a dialog: one .note--big box (main.css:1315), a bullet per finding */
+.radio-wizard-dialog__findings {
+    padding-left: 2em;
+}
+
+.radio-wizard-dialog__findings li {
+    list-style: circle;        /* .tab-osd ul li, osd.css:93 */
+}
+
+.radio-wizard-dialog__findings li + li {
+    margin-top: 0.4em;
 }
 
 /* Long lists (notes of an action, preview of a loaded model) scroll inside the dialog. */
