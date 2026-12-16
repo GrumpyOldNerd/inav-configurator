@@ -8,6 +8,8 @@ const tcp = {
     connect: function(host, port, window, setNoDelay = true) {
         return new Promise(resolve => {     
             try {
+                // A reloaded renderer leaves its socket open, and the SITL serves one client per UART
+                this._socket?.removeAllListeners().destroy();
                 this._socket = net.connect({host: host, port: port}, () => {    
                     this._socket.setNoDelay(setNoDelay); 
                 });
