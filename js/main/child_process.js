@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import path from 'node:path'
 
 const child_process = {
     _processes: [],
@@ -34,10 +35,15 @@ const child_process = {
     },
 
     stop: function() {
-        for (const process of this._processes) {
-            if (process) {
+        for (const child of this._processes) {
+            if (child) {
                 try {
-                    process.kill();
+                    if (process.platform === 'win32' && child.exitCode === null) {
+                        // After a reboot SITL runs on as a child of the process started here
+                        const taskkill = path.join(process.env.SYSTEMROOT || 'C:\\Windows', 'System32', 'taskkill.exe');
+                        spawnSync(taskkill, ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 5000 });
+                    }
+                    child.kill();
                 } catch (err) {
                     console.log(err);
                 }
