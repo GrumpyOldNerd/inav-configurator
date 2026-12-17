@@ -260,7 +260,8 @@ async function writeConditions(list, io) {
 }
 
 /*
- * Writes all mode ranges with the switch (wanted: { channel, low, high } or null) and saves.
+ * Writes all mode ranges with the switch (wanted: { channel, low, high }, a switch as of
+ * readVtolSwitch() to write again, or null) and saves.
  * state: { conditions, ranges, current } as read from the FC, others: the ranges of all other
  * modes to save, maxRanges, profile: the active mixer profile from 0, and what helperChannel needs.
  * io: isArmed(), selectProfile(index), readProfiles() -> { mixer } (active one from 0),
@@ -316,6 +317,8 @@ async function applyVtolSwitch(wanted, state, io) {
             }
             written.profile = true;
             variant = await prepareProfiles(profile, io, setSetting);
+            // the times of a timed switch that is written again (js/vtolWrite.js writeFinalVtol)
+            if (wanted.controller === false) Object.assign(variant, { toFixedWing: wanted.toFixedWing, toHover: wanted.toHover });
         }
         await setSetting('vtol_autotransition_always', variant.controller ? 1 : 0);
         await write(plan({ ...wanted, ...variant, helper }));

@@ -5,7 +5,7 @@ import { stepStates, directionsFor, profileLines } from '../js/servoWizardUi.js'
 import { EMPTY_LOGIC_CONDITION, isTailsitter, startBuild } from '../js/servoWizardGenerator.js';
 import { isProvisionalMixer, resumePlan, usedRules } from '../js/servoWizardSession.js';
 import { helperChannel, planVtolSwitch, readVtolSwitch } from '../js/vtolSwitch.js';
-import { latestSwitch } from '../js/vtolWrite.js';
+import { latestSwitch, hadAutotransition } from '../js/vtolWrite.js';
 import { LAYOUTS } from '../js/vtolMixer.js';
 import { isTiltOrdered, tiltConfig, tiltStart } from '../js/vtolBuild.js';
 
@@ -144,7 +144,7 @@ const withProfiles = (state, ...platforms) => ({ ...state, profiles: platforms.m
 // The apply page for what the FC holds now and the backup of the run
 function applyPage(now, backup, { preset = 38, problems = [], accepted = {} } = {}) {
     const W = { build: startBuild(null, preset), gen: { problems }, backup, vtol: { fc: now, accepted, hover: { rules: [] } }, mixer: { servos: [], rules: [] }, lcWrites: [] };
-    const env = { W, t, latestSwitch, isTailsitter, SW_LIMITS: { RC_CHANNEL_MIN: 5 }, ACCEPT: ['SPIN_NO_YAW'], problemText: (p) => p.code,
+    const env = { W, t, latestSwitch, hadAutotransition, isTailsitter, SW_LIMITS: { RC_CHANNEL_MIN: 5 }, ACCEPT: ['SPIN_NO_YAW'], problemText: (p) => p.code,
         noteP: (text) => `<note>${text}</note>`, warningP: (text) => `<warning>${text}</warning>`,
         profileLines: () => [], servoLines: () => [], logicLines: () => [], finalProfiles: () => [], runServoConfigs: () => [], motorTable: () => '',
         button: (action, label, cls, disabled) => `[${action}${disabled ? ' disabled' : ''}]`, cliBlock: () => '' };
@@ -175,6 +175,10 @@ test('apply page: what stays and what goes of the switch from before the run, or
     assert.deepEqual(notes(OWN, oursOn(9)), ['note servoWizardVtolSwitchOwn CH 7, CH 9']);
     assert.deepEqual(notes(oursOn(10), OWN), ['note servoWizardVtolSwitchKept 10']);
     assert.deepEqual(notes(oursOn(10), NONE), ['note servoWizardVtolSwitchKept 10']);
+    // MIXER TRANSITION alone never changes the profile
+    const transition = { ...NONE, ranges: [OWN.ranges[1]] };
+    assert.deepEqual(notes(NONE, transition), ['warning servoWizardVtolSwitchHint']);
+    assert.deepEqual(notes(transition, oursOn(9)), ['note servoWizardVtolSwitchKept 9', 'note servoWizardVtolSwitchOwnDropped CH 9']);
 });
 
 test('apply page: a switch from before the run with the profiles the other way round: warned, and no apply without the tick', async () => {
@@ -202,13 +206,55 @@ test('ticks for the experimental tail sitter and for warnings of the plan', () =
     assert.deepEqual(keys(38, [{ code: 'SPIN_NO_YAW', severity: 'warning' }, { code: 'OTHER' }]), ['SPIN_NO_YAW-']);
 });
 
-test('the reboot page says that continuing takes the profile switch off the FC', () => {
-    const lost = (now, backup) => cut(page, 'function switchLost() {', { W: { vtol: { fc: now }, backup }, latestSwitch, warningP: (x) => x, t })();
-    assert.equal(lost(OWN, null), '', 'a new run: the backup is taken now, nothing is lost');
-    assert.equal(lost(NONE, NONE), '');
-    assert.equal(lost(OWN, NONE), 'servoWizardVtolSwitchLost');
-    assert.equal(lost(oursOn(9), NONE), 'servoWizardVtolSwitchLost');
-    assert.match(page, /const contentReboot = \(\) => switchLost\(\) \+ rebootHtml\(/);
+test('continued or restored: the page says what becomes of the modes and logic conditions', () => {
+    const reboot = (backup) => cut(page, 'const contentReboot = ', { W: { backup, gen: { servoCount: 1, vtol: { motors: [] } } }, t,
+        warningP: (x) => `${x} `, rebootHtml: () => 'reboot', profileLines: () => [], provisionalProfiles: () => [] }, ';\n')();
+    assert.equal(reboot(null), 'reboot', 'a new run: the backup is taken now, nothing is lost');
+    assert.equal(reboot(NONE), 'servoWizardVtolContinued reboot');
+    const interrupted = (vtol) => cut(wizard, 'function contentInterrupted() {', { t, isVtol: () => vtol, noteP: (x) => x, button: () => '' })();
+    assert.match(interrupted(true), /servoWizardVtolRestoreModes/);
+    assert.doesNotMatch(interrupted(false), /servoWizardVtolRestoreModes/);
+});
+
+test('apply page: an own switch of a tail sitter that will change the profile at once', () => {
+    const ALWAYS = { vtol_autotransition_always: 1 };
+    const atOnce = (state, settings, manual, preset = 40) => applyPage(NONE, { ...state, settings,
+        profiles: [0, manual].map((on) => ({ settings: { platform_type: 1, mixer_vtol_manualswitch_autotransition_controller: on } })) }, { preset })
+        .html.match(/<warning>servoWizardVtolSwitchAtOnce ?([^<]*)/)?.[1];
+    assert.equal(atOnce(OWN, ALWAYS, 0), 'CH 7, CH 9');
+    assert.equal(atOnce(OWN, {}, 1), 'CH 7, CH 9');
+    assert.equal(atOnce(OWN, {}, 0), undefined, 'it did so before the run too');
+    assert.equal(atOnce(OWN, ALWAYS, 1, 38), undefined, 'a tilt rotor keeps the settings');
+    assert.equal(atOnce(oursOn(9), ALWAYS, 1), undefined, 'ours runs the transition itself');
+});
+
+test('apply: refused before anything is sent if there is no room for a switch set since', async () => {
+    const W = { provisionalBoot: { uptime: 5 }, backup: NONE };
+    const env = { W, canApply: () => true, refusePlanErrors: () => {}, problemTexts: (list) => list.map((p) => p.code),
+        switchProblems: () => [{ code: 'NO_FREE_CHANNEL' }], releasePose: () => assert.fail('goes on') };
+    await assert.rejects(cutLoose(page, 'async function apply() {', env)(), /NO_FREE_CHANNEL/);
+    assert.deepEqual(W.provisionalBoot, { uptime: 5 });
+});
+
+test('apply: until the first write the run continues from the provisional mixer on the FC, then before it', async () => {
+    const boot = { uptime: 5 };
+    const W = { provisionalBoot: boot, backup: NONE, gen: {}, build: {}, vtol: { fc: {} } };
+    const saved = [];
+    const env = { W, canApply: () => true, refusePlanErrors: () => {}, problemTexts: () => [], switchProblems: () => [], releasePose: async () => {}, endSession: async () => {},
+        saveRun: (phase) => saved.push([phase, W.provisionalBoot, W.backup]), vtolTask: (fn) => fn({}), finalProfiles: () => [], runServoConfigs: () => [], fixedWingKind: () => '',
+        writeFailed: async () => {}, writeFinalVtol: async ({ keep }) => {
+            assert.deepEqual([W.provisionalBoot, saved], [boot, []], 'still reading');
+            keep(OWN);
+            throw new Error('cut off');
+        } };
+    await cutLoose(page, 'async function apply() {', env)();
+    assert.deepEqual(saved, [['control', null, OWN]]);
+
+    // written: what was turned off is told
+    const log = [];
+    await cutLoose(page, 'async function apply() {', { ...env, t, GUI: { log: (m) => log.push(m) }, runApplied: () => {}, rebootFc: () => {},
+        writeFinalVtol: async () => ({ tuning: [], airmode: false, autotransition: true }) })();
+    assert.deepEqual(log, ['servoWizardVtolAutotransition']);
 });
 
 test('the room for the switch is only checked when one of ours is written back; its channel may have other modes', () => {

@@ -8196,7 +8196,7 @@
         "message": "Dieser Aufbau hat $2 Motoren und $1 Servos, und der FC richtet seine Ausgänge nur beim Start ein. Der Wizard sichert beide Mixer-Profile, schreibt Motoren, Einstellungen und einen vorläufigen Servo-Mixer in beide, speichert und startet neu. Die Sicherung bleibt im Configurator: Bis der Wizard fertig ist, bringt <b>Abbrechen und wiederherstellen</b> alles zurück, auch nach einem Verbindungsabbruch. Bis dahin folgt kein Ruder den Knüppeln, und es gibt keinen VTOL-Schalter."
     },
     "servoWizardVtolNotWritten": {
-        "message": "Nicht geschrieben: $1 Beide Mixer-Profile sind wie vor dem Lauf. Der FC startet jetzt neu."
+        "message": "Nicht geschrieben: $1 Beide Mixer-Profile, Modi und Logic Conditions sind wie vor dem Lauf. Der FC startet jetzt neu."
     },
     "servoWizardVtolRestoreFailed": {
         "message": "Angehalten: $1 Wiederherstellen fehlgeschlagen: $2 Nicht fliegen. Hier fortsetzen oder wiederherstellen, oder nach dem erneuten Verbinden."
@@ -8276,8 +8276,17 @@
     "servoWizardVtolSwitchSwapped": {
         "message": "Dein Schalter für das Mixer-Profil auf $1 bedeutet danach das Gegenteil. Vor dem Lauf war Profil 1 der Multirotor und Profil 2 das Flugzeug, der Wizard macht Profil 1 zum Flugzeug und Profil 2 zum Multirotor. Der Schalter behält seine Stellungen: Die fürs Flugzeug schaltet nach dem Übernehmen in den Schwebeflug und umgekehrt. Nach dem Übernehmen im Tab Modi ändern, bevor du fliegst."
     },
-    "servoWizardVtolSwitchLost": {
-        "message": "Der Flight Controller hat einen Schalter für das Mixer-Profil. Er wird hier entfernt: Der letzte Schreibvorgang kann abgebrochen sein, der Schalter also unvollständig. Gab es vor diesem Schreibvorgang einen Schalter, setzt Übernehmen ihn wieder ein. Hast du seitdem einen gesetzt oder geändert, stelle ihn nach dem Übernehmen im Tab Modi neu ein."
+    "servoWizardVtolSwitchAtOnce": {
+        "message": "Dein Schalter für das Mixer-Profil auf $1 wechselt das Profil danach sofort, ohne Transition durch die Firmware: Übernehmen schaltet vtol_autotransition_always und mixer_vtol_manualswitch_autotransition_controller aus, weil sie einen Tail-Sitter ohne Airspeed-Sensor nicht zurück in den Schwebeflug bringen."
+    },
+    "servoWizardVtolContinued": {
+        "message": "Dieser Lauf geht nach einem Schreibvorgang weiter, der abgebrochen sein kann. Modi und Logic Conditions, auch ARM und PREARM, kommen auf den Stand vor dem letzten Übernehmen, ohne ein solches auf den vor dem Lauf; einen Schalter für das Mixer-Profil setzt Übernehmen wieder ein. Hast du seitdem etwas davon geändert, stelle es nach dem Übernehmen neu ein."
+    },
+    "servoWizardVtolRestoreModes": {
+        "message": "Das Wiederherstellen setzt auch Modi und Logic Conditions, auch ARM und PREARM, auf den Stand vor dem Lauf zurück."
+    },
+    "servoWizardVtolRestored": {
+        "message": "Servo-Wizard: Beide Mixer-Profile, Modi und Logic Conditions sind wie vor dem Lauf."
     },
     "servoWizardVtolProfileHint": {
         "message": "Rückkehr, Landung und Failsafe wechseln das Profil nie: Das Modell bleibt im Flugzeug- oder Schwebeprofil, je nachdem, in welchem es gerade ist."

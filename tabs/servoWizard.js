@@ -1187,6 +1187,7 @@ function contentApply() {
 
 function contentInterrupted() {
     return `<p>${t('servoWizardInterrupted')}</p>
+    ${isVtol() ? noteP(t('servoWizardVtolRestoreModes')) : ''}
     <div class="servo-wizard-buttons">
       ${button('abort', t('servoWizardAbortRestore'), 'modal__button--warning')}
       ${button('resume', t('servoWizardResume'), 'modal__button--main')}

@@ -25,7 +25,7 @@ import { sliderRange } from './../js/servoDeflections';
 import { fixedWingKind, tuningLog } from './../js/fixedWingTuning.js';
 import { PROP, SPIN, TILT, LAYOUTS, MIN_MOTORS_TO_DROP } from './../js/vtolMixer.js';
 import { isTilt, isTiltOrdered, TILT_POSITIONS, tiltRear, limitTilt, tiltStart, vtolProfiles, vtolChecks } from './../js/vtolBuild.js';
-import { writeProvisionalVtol, writeFinalVtol, restoreVtol, latestSwitch, vtolSwitchProblems, mixerIo } from './../js/vtolWrite.js';
+import { writeProvisionalVtol, writeFinalVtol, restoreVtol, latestSwitch, hadAutotransition, vtolSwitchProblems, mixerIo } from './../js/vtolWrite.js';
 import { differs, helperChannel, readVtolSwitch } from './../js/vtolSwitch.js';
 import { hasHoverProfile, vtolSwitchIo, problemTexts, reasonText } from './vtolSwitch.js';
 import { lockedRow, newHolder } from './servoDeflections';
@@ -212,13 +212,8 @@ function provisionalProfiles() {
     return vtolProfiles(W.gen, [rules, rules]);
 }
 
-// Continuing a run takes a profile switch off the FC (js/vtolWrite.js writeProvisionalVtol)
-function switchLost() {
-    const { current, own } = latestSwitch(W.vtol.fc);
-    return W.backup && (current || own.length) ? warningP(t('servoWizardVtolSwitchLost')) : '';
-}
-
-const contentReboot = () => switchLost() + rebootHtml(t('servoWizardVtolRebootIntro', [W.gen.servoCount, W.gen.vtol.motors.length]),
+// Continuing a run, modes and logic conditions on the FC are replaced (js/vtolWrite.js writeProvisionalVtol)
+const contentReboot = () => (W.backup ? warningP(t('servoWizardVtolContinued')) : '') + rebootHtml(t('servoWizardVtolRebootIntro', [W.gen.servoCount, W.gen.vtol.motors.length]),
     [...profileLines(provisionalProfiles()), 'save']);
 
 // A write went wrong. Restored: the run is over, the FC boots with its former outputs. Not
@@ -457,11 +452,14 @@ function confirmations() {
 // model cannot reach hover. A new one is set in the Modes tab, never here.
 function switchNotes() {
     const sw = switchAfter();
-    const { current, own, swapped } = sw;
-    if (!current && !own.length) return warningP(t('servoWizardVtolSwitchHint'));
+    const { current, own, found, swapped } = sw;
+    if (!found) return warningP(t('servoWizardVtolSwitchHint'));
     const kept = swapped ? warningP(t('servoWizardVtolSwitchSwapped', [channelsOfSwitch(sw)]))
         : noteP(current ? t('servoWizardVtolSwitchKept', [current.channel]) : t('servoWizardVtolSwitchOwn', [channelsOf(own)]));
-    return kept + (current && own.length ? noteP(t('servoWizardVtolSwitchOwnDropped', [channelsOf(own)])) : '');
+    // one of ours runs the transition itself
+    const atOnce = !current && isTailsitter(W.build) && hadAutotransition(W.backup);
+    return kept + (current && own.length ? noteP(t('servoWizardVtolSwitchOwnDropped', [channelsOf(own)])) : '')
+        + (atOnce ? warningP(t('servoWizardVtolSwitchAtOnce', [channelsOf(own)])) : '');
 }
 
 const canApply = () => confirmations().every(({ key }) => W.vtol.accepted[key]);
@@ -488,14 +486,15 @@ function contentApply() {
 async function apply() {
     if (!canApply()) return;
     refusePlanErrors();
+    const problems = problemTexts(switchProblems()); // of a switch set since the first write
+    if (problems.length) throw new Error(problems.join(' '));
     await releasePose();
     await endSession();
-    W.provisionalBoot = null; // interrupted from here on: "continue" starts with the provisional mixer
     const keep = (backup) => {
         W.backup = backup;
+        W.provisionalBoot = null; // interrupted from here on: "continue" starts with the provisional mixer
         saveRun('control');
     };
-    keep(W.backup);
     try {
         const { tuning, airmode, autotransition } = await vtolTask((io) => writeFinalVtol({ backup: W.backup, profiles: finalProfiles(), servoConfigs: runServoConfigs(), conditions: W.lcWrites,
             kind: fixedWingKind(W.build.tail), radio: W.vtol.fc.radio, keep }, io));
@@ -532,7 +531,7 @@ async function abort() {
     });
     endRun();
     hideView();
-    GUI.log(t('servoWizardRestored'));
+    GUI.log(t('servoWizardVtolRestored'));
     rebootFc();
 }
 

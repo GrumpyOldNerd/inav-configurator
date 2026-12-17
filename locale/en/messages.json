@@ -9205,7 +9205,7 @@
         "message": "This build has $2 motors and $1 servos, and the flight controller sets up its outputs only at boot. The wizard backs up both mixer profiles, writes the motors, the settings and a provisional servo mixer into both, saves and reboots. The backup stays in the configurator: until the wizard has finished, <b>Abort and restore</b> brings everything back, also after a lost connection. Until then no surface follows the sticks and there is no VTOL switch."
     },
     "servoWizardVtolNotWritten": {
-        "message": "Not written: $1 Both mixer profiles are as before the run. The flight controller reboots now."
+        "message": "Not written: $1 Both mixer profiles, modes and logic conditions are as before the run. The flight controller reboots now."
     },
     "servoWizardVtolRestoreFailed": {
         "message": "Stopped: $1 Restoring failed: $2 Do not fly. Continue or restore here, or after reconnecting."
@@ -9285,8 +9285,17 @@
     "servoWizardVtolSwitchSwapped": {
         "message": "Your mixer profile switch on $1 will mean the opposite. Before the run profile 1 was the multirotor and profile 2 the airplane, the wizard makes profile 1 the airplane and profile 2 the multirotor. The switch keeps its positions: the one that selected the airplane selects hover after Apply, and the other way round. Change it in the Modes tab after Apply, before you fly."
     },
-    "servoWizardVtolSwitchLost": {
-        "message": "The flight controller has a mixer profile switch. It is removed here: the last write may have been cut off, so it may be incomplete. If there was a switch before that write, Apply puts it back. If you have set or changed one since, set it again in the Modes tab after Apply."
+    "servoWizardVtolSwitchAtOnce": {
+        "message": "Your mixer profile switch on $1 will change the profile at once, without a transition run by the firmware: Apply turns off vtol_autotransition_always and mixer_vtol_manualswitch_autotransition_controller, because without an airspeed sensor they do not bring a tail sitter back to hover."
+    },
+    "servoWizardVtolContinued": {
+        "message": "This run continues after a write that may have been cut off. Modes and logic conditions, ARM and PREARM included, go back to what they were before the last Apply, or before the run if there was none; Apply puts a mixer profile switch back. If you have changed any of them since, set them again after Apply."
+    },
+    "servoWizardVtolRestoreModes": {
+        "message": "Restoring also puts modes and logic conditions, ARM and PREARM included, back to what they were before the run."
+    },
+    "servoWizardVtolRestored": {
+        "message": "Servo wizard: both mixer profiles, modes and logic conditions are as before the run."
     },
     "servoWizardVtolProfileHint": {
         "message": "Return to home, landing and failsafe never change the profile: the aircraft stays in airplane or hover, whichever it is in."
