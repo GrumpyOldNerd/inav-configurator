@@ -34,6 +34,8 @@ const STATIC_IMPORT = /^import\s+(?:\*\s+as\s+(\w+)|(\{[^}]*\})|(\w+))\s+from\s+
 const { default: MSPChainerClass } = await import(pathToFileURL(join(repoRoot, 'js/msp/MSPchainer.js')).href);
 const { default: MSPCodes } = await import(pathToFileURL(join(repoRoot, 'js/msp/MSPCodes.js')).href);
 
+const craftName = await import(pathToFileURL(join(repoRoot, 'js/craftName.js')).href);
+
 // ---- recording stubs -------------------------------------------------------------------
 const events = [];           // ordered log of everything observable
 const state = { refuse: false, profile: '1', battery: '2', clickHandler: null, appliedDefaults: 0 };
@@ -51,7 +53,8 @@ const presetData = [{
 
 function chainable(extra = {}) {
     const el = { ...extra };
-    for (const m of ['html', 'addClass', 'appendTo', 'text']) el[m] = () => el;
+    for (const m of ['html', 'addClass', 'toggleClass', 'appendTo', 'text', 'off', 'trigger']) el[m] = () => el;
+    el.val = () => 'PLANE';   // the craft name field
     el.find = () => chainable();
     el.data = (k, v) => (v === undefined ? el._data?.[k] : ((el._data ??= {})[k] = v, el));
     el.on = (ev, fn) => { if (ev === 'click') state.clickHandler = fn; return el; };
@@ -74,13 +77,16 @@ const send = (code, data, _x, cb) => {
 const stubs = {
     './../js/gui': { log() {}, tab_switch_cleanup: (cb) => cb(), handleReconnect() {} },
     './fc': {
+        CONFIG: {},
         isControlProfileParameter: (k) => k === 'ctl_setting',
         isBatteryProfileParameter: (k) => k === 'bat_setting',
         MIXER_CONFIG: {},
         SERVO_RULES: { cleanup() {}, inflate() {} },
         MOTOR_RULES: { cleanup() {}, inflate() {} },
     },
-    './msp': { send_message: send },
+    './msp': { send_message: send, promise: async () => ({ error: false }) },
+    './craftName': craftName,
+    './dialog': {},
     './../js/msp/MSPCodes': MSPCodes,
     './msp/MSPHelper': {
         getSetting: async () => ({ value: state.appliedDefaults }),
@@ -97,6 +103,7 @@ const stubs = {
     './msp/MSPchainer': MSPChainerClass,
     './feature_framework': { reset() {}, set() {}, unset() {}, execute: (cb) => cb() },
     './periodicStatusUpdater': {
+        updateCraftName() {},
         stop: () => events.push('updater.stop'),
         resume: () => events.push('updater.resume'),
     },
@@ -138,7 +145,8 @@ async function applyPreset({ refuse }) {
     state.clickHandler = null;
     await defaultsDialog.init();
     assert.ok(state.clickHandler, 'init() should render a clickable preset');
-    state.clickHandler({ currentTarget: {} });
+    state.clickHandler({ currentTarget: {}, preventDefault() {} });
+    await new Promise(setImmediate); // the craft name is written before the preset
 }
 
 const selectSetting = (p) => `msp:${MSPCodes.MSP_SELECT_SETTING}:[${p}]`;
@@ -164,6 +172,14 @@ test('refused servo mixer: never reaches finalize (no motor mixer, EEPROM save o
     assert.ok(!events.includes('sendMotorMixer'));
     assert.ok(!events.includes('saveToEeprom'));
     assert.ok(!events.includes(`msp:${MSPCodes.MSP_SET_REBOOT}:false`));
+});
+
+test('refused servo mixer: the dialog that comes back takes the next click', async () => {
+    await applyPreset({ refuse: true });
+    events.length = 0;
+    state.clickHandler({ currentTarget: {}, preventDefault() {} });
+    await new Promise(setImmediate);
+    assert.ok(events.includes('sendServoMixer'));
 });
 
 test('refused servo mixer: restores whatever profiles were selected before', async () => {

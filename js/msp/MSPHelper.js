@@ -32,6 +32,7 @@ import { resolveMspWrite, guardMspCallback } from './../mspWriteOutcome';
 import settingsCache from './../settingsCache';
 import {Geozone, GeozoneVertex, GeozoneShapes } from './../geozone';
 import { parseDronecanAsyncRequestResponse } from './../dronecanAsyncRequestParse';
+import { parseServoTesterReply } from './../servoTester';
 
 var mspHelper = (function () {
     var self = {};
@@ -113,7 +114,36 @@ var mspHelper = (function () {
             }
         }
 
+        reportRejectedWrite(dataHandler);
         completeRequest(dataHandler, new DataView(dataHandler.message_buffer, 0));
+    };
+
+    var lastRejectedWriteNotice = new Map();
+
+    /**
+     * The FC answers a write it refuses with '!' (MSP_RESULT_ERROR): nothing was
+     * stored. Tell the user and the console - once per command per burst, as an
+     * FC that lacks a handler refuses every repeat of a periodic write (the motor
+     * wizard sends MSP_SET_MOTOR every 10 ms).
+     * @param {MSP} dataHandler
+     */
+    var reportRejectedWrite = function (dataHandler) {
+        if (!dataHandler.unsupported || !MSP.isWriteCode(dataHandler.code)) {
+            return;
+        }
+        // Its senders name the refused rule themselves (sendServoMixer, the servo wizard)
+        if (dataHandler.code === MSPCodes.MSP2_INAV_SET_SERVO_MIXER) {
+            return;
+        }
+        const now = Date.now();
+        if (now - (lastRejectedWriteNotice.get(dataHandler.code) || 0) < 3000) {
+            return;
+        }
+        lastRejectedWriteNotice.set(dataHandler.code, now);
+
+        const name = MSP.getCodeName(dataHandler.code);
+        console.error('Flight controller refused MSP write ' + name);
+        GUI.log(i18n.getMessage('mspWriteRejectedByFc', [name]));
     };
 
     /**
@@ -166,6 +196,10 @@ var mspHelper = (function () {
                 let mixer_profile = profile_byte & 0x0F;
                 if (mixer_profile !== FC.CONFIG.mixer_profile && FC.CONFIG.mixer_profile !== -1) {
                     profile_changed |= GUI.PROFILES_CHANGED.MIXER;
+                }
+                if (FC.CONFIG.mixer_profile === -1) {
+                    // The Setup tab reads the mixer config before the first status
+                    FC.MIXER_CONFIG.mixerProfile = mixer_profile;
                 }
                 FC.CONFIG.mixer_profile = mixer_profile;
                 GUI.updateStatusBar();
@@ -857,6 +891,10 @@ var mspHelper = (function () {
                     buff.push(data.getUint8(offset++));
                 }
                 FC.CONFIG.buildInfo = String.fromCharCode.apply(null, buff);
+                FC.CONFIG.buildRevision = '';
+                while (offset < data.byteLength) {
+                    FC.CONFIG.buildRevision += String.fromCharCode(data.getUint8(offset++));
+                }
                 break;
 
             case MSPCodes.MSP_BOARD_INFO:
@@ -1504,12 +1542,14 @@ var mspHelper = (function () {
                 FC.MIXER_CONFIG.yawJumpPreventionLimit = data.getUint8(1, true);
                 FC.MIXER_CONFIG.motorStopOnLow = data.getUint8(2, true);
                 FC.MIXER_CONFIG.platformType = data.getInt8(3);
+                FC.MIXER_CONFIG.mixerProfile = FC.CONFIG.mixer_profile;
                 FC.MIXER_CONFIG.hasFlaps = data.getInt8(4);
                 FC.MIXER_CONFIG.appliedMixerPreset = data.getInt16(5, true);
                 FC.MIXER_CONFIG.numberOfMotors = data.getInt8(7);
                 FC.MIXER_CONFIG.numberOfServos = data.getInt8(8);
                 FC.MOTOR_RULES.setMotorCount(FC.MIXER_CONFIG.numberOfMotors);
                 FC.SERVO_RULES.setServoCount(FC.MIXER_CONFIG.numberOfServos);
+                FC.SERVO_RULES.setServoRulesCount(data.byteLength > 9 ? data.getUint8(9) : null);
                 break;
             case MSPCodes.MSP2_INAV_SET_MIXER:
                 console.log('Mixer config saved');
@@ -1975,6 +2015,25 @@ var mspHelper = (function () {
             case MSPCodes.MSP2_INAV_ESC_SRXL2_CALIBRATE:
                 break;
 
+            case MSPCodes.MSP2_INAV_MOTOR_WIZARD_START:
+            case MSPCodes.MSP2_INAV_MOTOR_WIZARD_STOP:
+                break;
+
+            case MSPCodes.MSP2_INAV_SERVO_TESTER:
+                if (!dataHandler.unsupported) {
+                    FC.SERVO_TESTER = { supported: true, ...parseServoTesterReply(data) };
+                }
+                break;
+
+            case MSPCodes.MSP2_INAV_SET_SERVO_TESTER:
+                if (dataHandler.unsupported) {
+                    console.log('Servo tester refused the pulses');
+                }
+                break;
+
+            case MSPCodes.MSP2_INAV_SERVO_TESTER_REBOOT:
+                break;
+
             default:
                 console.log('Unknown code detected: 0x' + dataHandler.code.toString(16));
         } else {
@@ -2012,7 +2071,7 @@ var mspHelper = (function () {
                     // remove object from array
                     dataHandler.callbacks.splice(i, 1);
 
-                    // fire callback
+                    // fire callback; unsupported marks an '!' reply (MSP_RESULT_ERROR)
                     if (callback) {
                         callback({ 'command': dataHandler.code, 'data': data, 'length': dataHandler.message_length_expected, 'error': dataHandler.unsupported === 1 });
                     }
@@ -2797,19 +2856,47 @@ var mspHelper = (function () {
         }
     };
 
+    /*
+     * Slot i of the list is condition i only if every reply arrived, one per request. A lost reply
+     * leaves a gap, a late one is appended: every later condition then stands in the wrong slot.
+     * False until a load ended without either; such a list is never written. 64 conditions are no
+     * proof, a late reply can fill the list. More than 64 prove that a request was answered twice.
+     */
+    let logicLoad = {};
+    self.logicConditionsComplete = () =>
+        logicLoad.complete === true && FC.LOGIC_CONDITIONS.getCount() <= FC.LOGIC_CONDITIONS.getMaxLogicConditionCount();
+
+    /** callback(complete): false if the list has a gap or a condition in the wrong slot. */
     self.loadLogicConditions = function (callback) {
+        let complete = true;
+        // Timers of a load survive a tab change: it stops as soon as a newer one has started
+        const load = {};
+        logicLoad = load;
+
+        function checkReply(reply, index) {
+            if (!reply || reply.error || FC.LOGIC_CONDITIONS.getCount() !== index + 1) complete = false;
+        }
+
+        function finish() {
+            load.complete = complete;
+            if (!complete) GUI.log(i18n.getMessage('logicConditionsIncomplete'));
+            if (callback) callback(complete);
+        }
+
         // Helper function for legacy path: fetch all 64 conditions one by one
         function loadAllConditionsLegacy() {
             FC.LOGIC_CONDITIONS.flush();
             let idx = 0;
             MSP.send_message(MSPCodes.MSP2_INAV_LOGIC_CONDITIONS_SINGLE, [idx], false, nextLogicCondition);
 
-            function nextLogicCondition() {
+            function nextLogicCondition(reply) {
+                if (load !== logicLoad) return;
+                checkReply(reply, idx);
                 idx++;
-                if (idx < FC.LOGIC_CONDITIONS.getMaxLogicConditionCount() - 1) {
+                if (idx < FC.LOGIC_CONDITIONS.getMaxLogicConditionCount()) {
                     MSP.send_message(MSPCodes.MSP2_INAV_LOGIC_CONDITIONS_SINGLE, [idx], false, nextLogicCondition);
                 } else {
-                    MSP.send_message(MSPCodes.MSP2_INAV_LOGIC_CONDITIONS_SINGLE, [idx], false, callback);
+                    finish();
                 }
             }
         }
@@ -2820,14 +2907,14 @@ var mspHelper = (function () {
 
         // Set up timeout fallback - if no response in 500ms, use legacy path
         const fallbackTimeout = setTimeout(function() {
-            if (!maskResponseReceived) {
+            if (!maskResponseReceived && load === logicLoad) {
                 maskResponseReceived = true;
                 loadAllConditionsLegacy();
             }
         }, 500);
 
         MSP.send_message(MSPCodes.MSP2_INAV_LOGIC_CONDITIONS_CONFIGURED, false, false, function() {
-            if (maskResponseReceived) return; // Timeout already triggered legacy path
+            if (maskResponseReceived || load !== logicLoad) return; // Timeout already triggered legacy path
             maskResponseReceived = true;
             clearTimeout(fallbackTimeout);
 
@@ -2852,16 +2939,17 @@ var mspHelper = (function () {
                             // disconnect, which discards queued callbacks
                             // outright) can't stall this loop forever.
                             let conditionResponseReceived = false;
-                            const advance = function() {
-                                if (conditionResponseReceived) return;
+                            const advance = function(reply) {
+                                if (conditionResponseReceived || load !== logicLoad) return;
                                 conditionResponseReceived = true;
                                 clearTimeout(conditionTimeout);
+                                checkReply(reply, idx);
                                 idx++;
                                 processNextCondition();
                             };
                             const conditionTimeout = setTimeout(function() {
                                 console.warn('MSP2_INAV_LOGIC_CONDITIONS_SINGLE: timed out waiting for condition ' + idx);
-                                advance();
+                                advance(false);
                             }, 1000);
                             MSP.send_message(MSPCodes.MSP2_INAV_LOGIC_CONDITIONS_SINGLE, [idx], false, advance);
                             return; // Wait for async MSP response
@@ -2881,7 +2969,7 @@ var mspHelper = (function () {
                         }
                     }
                     // All conditions processed
-                    if (callback) callback();
+                    finish();
                 }
 
                 processNextCondition();
@@ -2893,6 +2981,12 @@ var mspHelper = (function () {
     }
 
     self.sendLogicConditions = function (onCompleteCallback) {
+        // By position: never a list with a gap. The save chain stops here
+        if (!self.logicConditionsComplete()) {
+            GUI.log(i18n.getMessage('logicConditionsIncomplete'));
+            return;
+        }
+
         let nextFunction = sendCondition,
             conditionIndex = 0;
 
@@ -3001,13 +3095,19 @@ var mspHelper = (function () {
         }
     }
 
+    self.loadModeRanges = function (callback) {
+        MSP.send_message(MSPCodes.MSP_MODE_RANGES, false, false, callback);
+    };
+
+    // onCompleteCallback gets true when the FC accepted every range
     self.sendModeRanges = function (onCompleteCallback) {
         var nextFunction = send_next_mode_range;
 
         var modeRangeIndex = 0;
+        var accepted = true;
 
         if (FC.MODE_RANGES.length == 0) {
-            onCompleteCallback();
+            onCompleteCallback(accepted);
         } else {
             send_next_mode_range();
         }
@@ -3029,7 +3129,10 @@ var mspHelper = (function () {
                 nextFunction = onCompleteCallback;
 
             }
-            MSP.send_message(MSPCodes.MSP_SET_MODE_RANGE, buffer, false, nextFunction);
+            MSP.send_message(MSPCodes.MSP_SET_MODE_RANGE, buffer, false, function (response) {
+                accepted = accepted && Boolean(response) && !response.unsupported;
+                nextFunction(accepted);
+            });
         }
     };
 

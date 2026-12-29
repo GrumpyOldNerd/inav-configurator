@@ -122,12 +122,8 @@ const serial = {
       const ports = await SerialPort.list();
       var devices = [];
       ports.forEach(port => {
-        if (process.platform == 'Linux') {
-          /* Limit to: USB serial, RFCOMM (BT), 6 legacy devices */
-          if (port.pnpId || port.path.match(/rfcomm\d*/) || port.path.match(/ttyS[0-5]$/)) {
-            devices.push(port.path);
-          }
-        } else {
+        // Linux lists 32 legacy ports, most of them do not exist
+        if (process.platform !== 'linux' || !/ttyS([6-9]|\d{2,})$/.test(port.path)) {
           devices.push(port.path);
         }
       });
