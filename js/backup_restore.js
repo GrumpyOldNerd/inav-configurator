@@ -6,12 +6,20 @@ import FC from './fc';
 import i18n from './localization';
 import semver from 'semver';
 import MigrationHandler from './migration/migration_handler';
+import { isBetaFirmware } from './unofficialBeta';
 
 const BACKUP_TIMEOUT_MS = 15000;
 const CLI_ENTER_TIMEOUT_MS = 3000;
 const LINE_DELAY_MS = 50;
 const PROFILE_SWITCH_DELAY_MS = 100;
 const REBOOT_WAIT_MS = 1500;
+// The answer to 'diff all' of the servo tester only firmware, which cannot back up the settings
+const NO_DIFF_COMMAND = /ERROR: unknown command/i;
+
+// The prompt '# ' alone does not end the answer to 'diff all', every section heading starts like it.
+// The second form is from F3 boards (up to INAV 5): no headings and no 'save'.
+const DIFF_COMPLETE = /diff all([\s\S]*\n(save|### ERROR.*)|\r?\n# \S+\/[\s\S]*\ndefaults noreboot)\r?\n/;
+const DIFF_VERSION = /INAV\/\S+\s+(\d+\.\d+\.\d+)/;
 
 let lastAutoBackup = null;
 
@@ -35,7 +43,7 @@ const BackupRestore = {
     },
 
     /**
-     * Enter CLI mode by sending '#' and waiting for 'CLI' prompt.
+     * Enter CLI mode by sending '#' and waiting for the greeting and its prompt.
      * Returns a Promise that resolves when CLI is ready.
      */
     _enterCli() {
@@ -54,7 +62,7 @@ const BackupRestore = {
                     this._cliBuffer += ch;
                 }
 
-                if (this._cliBuffer.includes('CLI')) {
+                if (this._cliBuffer.includes('CLI') && this._cliBuffer.endsWith('\n# ')) {
                     this._cliReady = true;
                     if (timeoutHandle) {
                         clearTimeout(timeoutHandle);
@@ -79,7 +87,7 @@ const BackupRestore = {
 
     /**
      * Send a CLI command and wait for the prompt to return.
-     * The prompt is detected by a line ending with '# ' pattern.
+     * The prompt is a line that is just '# '.
      */
     _sendCommand(command) {
         return new Promise((resolve, reject) => {
@@ -102,7 +110,7 @@ const BackupRestore = {
                     }
                 }
 
-                if (this._cliBuffer.endsWith('# ') || this._cliBuffer === '# ') {
+                if (this._cliBuffer === '# ' && (command !== 'diff all' || DIFF_COMPLETE.test(this._outputHistory))) {
                     if (timeoutHandle) {
                         clearTimeout(timeoutHandle);
                     }
@@ -167,7 +175,7 @@ const BackupRestore = {
     generateBackupFilename(prefix) {
         const date = new Date();
         const pad = (n) => String(n).padStart(2, '0');
-        const version = FC.CONFIG.flightControllerVersion || 'unknown';
+        const version = (isBetaFirmware(FC.CONFIG) ? 'Grumpys-Unofficial-Beta_' : '') + (FC.CONFIG.flightControllerVersion || 'unknown');
         const board = (FC.CONFIG.target || FC.CONFIG.boardIdentifier || 'unknown').replace(/\s+/g, '_');
         const timestamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
         return `${prefix || ''}inav_backup_${version}_${board}_${timestamp}.txt`;
@@ -226,7 +234,8 @@ const BackupRestore = {
             throw new Error('Not connected to flight controller');
         }
 
-        const version = FC.CONFIG.flightControllerVersion;
+        this._ensureConfig();
+
         const backupDir = await window.electronAPI.getBackupDir();
         const filename = this.generateBackupFilename();
 
@@ -249,11 +258,16 @@ const BackupRestore = {
         if (onProgress) onProgress('backupRestoreStatusReadingConfig');
 
         const diffOutput = await this._sendCommand('diff all');
+        if (NO_DIFF_COMMAND.test(diffOutput)) {
+            await this._exitCli();
+            throw new Error('The firmware has no diff command');
+        }
+        const version = DIFF_VERSION.exec(diffOutput)?.[1] || FC.CONFIG.flightControllerVersion;
         const cleanedOutput = this._cleanDiffOutput(diffOutput);
 
         if (onProgress) onProgress('backupRestoreStatusSavingFile');
 
-        const header = `# INAV Backup\n# Version: ${version}\n# Board: ${FC.CONFIG.target || FC.CONFIG.boardIdentifier}\n# Date: ${new Date().toISOString()}\n# Craft: ${FC.CONFIG.name || ''}\n#\n`;
+        const header = `# INAV Backup\n# Version: ${version}\n# Board: ${FC.CONFIG.target || FC.CONFIG.boardIdentifier || 'unknown'}\n# Date: ${new Date().toISOString()}\n# Craft: ${FC.CONFIG.name || ''}\n#\n`;
         const fileContent = header + cleanedOutput;
 
         const err = await window.electronAPI.writeFile(result.filePath, fileContent);
@@ -377,12 +391,17 @@ const BackupRestore = {
         return true;
     },
 
-    _cleanDiffOutput(raw) {
-        let lines = raw.split('\n');
-
-        if (lines.length > 0 && lines[0].includes('diff all')) {
-            lines.shift();
+    /** FC.CONFIG is null until the first connect */
+    _ensureConfig() {
+        if (!FC.CONFIG) {
+            FC.resetState();
         }
+    },
+
+    _cleanDiffOutput(raw) {
+        // Up to the echoed command it is the rest of the CLI greeting
+        let lines = raw.slice(raw.indexOf('diff all')).split('\n');
+        lines.shift();
 
         while (lines.length > 0) {
             const last = lines[lines.length - 1].trim();
@@ -424,10 +443,12 @@ const BackupRestore = {
      *
      * @param {object} connection - The active serial connection
      * @param {function} onProgress - Optional progress callback: onProgress(messageKey)
-     * @param {function} done - Called when capture is complete
+     * @param {function} done - Called when the backup is saved
+     * @param {function} onNoBackup - Called with done when the backup failed, and with true when the firmware has no 'diff' command
      */
-    captureCliDiffAll(connection, onProgress, done) {
+    captureCliDiffAll(connection, onProgress, done, onNoBackup) {
         const self = this;
+        self._ensureConfig();
         let outputBuffer = '';
         let lineBuffer = '';
         let receiveCallback = null;
@@ -448,16 +469,19 @@ const BackupRestore = {
                 }
             }
 
-            if (lineBuffer.endsWith('# ') && outputBuffer.length > 20) {
+            if (lineBuffer === '# ' && DIFF_COMPLETE.test(outputBuffer)) {
                 if (timeoutHandle) {
                     clearTimeout(timeoutHandle);
                 }
                 connection.removeOnReceiveCallback(receiveCallback);
 
-                const versionMatch = outputBuffer.match(/INAV\/\S+\s+(\d+\.\d+\.\d+)/);
+                const versionMatch = DIFF_VERSION.exec(outputBuffer);
                 if (versionMatch) {
                     FC.CONFIG.flightControllerVersion = versionMatch[1];
                     console.log('FC version detected from diff output: ' + versionMatch[1]);
+                } else if (NO_DIFF_COMMAND.test(outputBuffer)) {
+                    onNoBackup(done, true);
+                    return;
                 }
 
                 const cleanedOutput = self._cleanDiffOutput(outputBuffer);
@@ -471,7 +495,8 @@ const BackupRestore = {
                     done();
                 }).catch(function(err) {
                     console.error('Auto-backup failed to save:', err);
-                    done();
+                    GUI.log(i18n.getMessage('backupRestoreBackupFailed'));
+                    onNoBackup(done);
                 });
             }
         };
@@ -479,9 +504,10 @@ const BackupRestore = {
         connection.addOnReceiveCallback(receiveCallback);
 
         timeoutHandle = setTimeout(function() {
-            console.warn('Auto-backup timed out, proceeding with flash');
+            console.warn('Auto-backup timed out');
+            GUI.log(i18n.getMessage('backupRestoreBackupFailed'));
             connection.removeOnReceiveCallback(receiveCallback);
-            done();
+            onNoBackup(done);
         }, BACKUP_TIMEOUT_MS);
 
         const cmd = 'diff all\n';
@@ -537,10 +563,10 @@ const BackupRestore = {
         }
     },
 
-    createOnCliReadyHandler(onProgress) {
+    createOnCliReadyHandler(onProgress, onNoBackup) {
         const self = this;
         return function(connection, done) {
-            self.captureCliDiffAll(connection, onProgress, done);
+            self.captureCliDiffAll(connection, onProgress, done, onNoBackup);
         };
     },
 

@@ -54,6 +54,8 @@ import advancedTuningTab from './../tabs/advanced_tuning';
 import onboardLoggingTab from  './../tabs/onboard_logging';
 import cliTab from './../tabs/cli';
 import searchTab from './../tabs/search';
+import { BETA_NAME, BETA_VERSION } from './unofficialBeta';
+import servoTesterTab from './../tabs/servo_tester';
 import dialog from './dialog'
 
 window.$ = $;
@@ -214,7 +216,8 @@ $(function() {
         SerialBackend.init();
 
         GUI.updateActivatedTab = function() {
-            if (!GUI.tab_switch_in_progress) {
+            // A profile change means nothing to the servo tester, a reload would lose its positions
+            if (!GUI.tab_switch_in_progress && GUI.active_tab !== servoTesterTab) {
                 const activeTab = $('#tabs > ul li.active');
                 activeTab.removeClass('active');
                 $('a', activeTab).trigger('click');
@@ -247,10 +250,11 @@ $(function() {
         const runtimeVersion = navigator.userAgent.match(/Electron\/([\d.]+)/)?.[1] || 'browser';
         GUI.log(i18n.getMessage('getRunningOS') + GUI.operating_system + '</strong>, ' +
             'Electron: <strong>' + runtimeVersion + '</strong>, ' +
-            i18n.getMessage('getConfiguratorVersion') + version + '</strong>');
+            i18n.getMessage('getConfiguratorVersion') + `${BETA_NAME} ${BETA_VERSION} (${version})</strong>`);
+        GUI.log(i18n.getMessage('unofficialBetaNotice'));
 
-        $('#status-bar .version').text(version);
-        $('#logo .version').text(version);
+        $('#status-bar .version').text(`${BETA_NAME} ${BETA_VERSION}`);
+        $('#logo .version').text(`${BETA_NAME} ${BETA_VERSION}`);
         update.firmwareVersion();
 
         if (store.get('logopen', false)) {
@@ -430,6 +434,9 @@ $(function() {
                        case 'javascript_programming':
                            javascriptProgrammingTab.initialize(content_ready);
                            break;
+                        case 'servo_tester':
+                            servoTesterTab.initialize(content_ready);
+                            break;
                         default:
                             console.log('Tab not found:' + tab);
                     }
@@ -777,11 +784,30 @@ $(function() {
 
         });
 
+        // A tab that holds RAM state on the FC (servo wizard: MANUAL slot, held servos) keeps the
+        // profile selects disabled: every profile change writes the EEPROM (fc_msp.c:2236-2238,
+        // :3843-3848, :3877-3882) and would save that state.
+        const $profileSelects = $('#mixerprofilechange, #profilechange, #batteryprofilechange');
+        const tabHoldsFc = () => !!(GUI.active_tab && typeof GUI.active_tab.holdsConnection === 'function'
+            && GUI.active_tab.holdsConnection());
+        let profilesLocked = false;
+        setInterval(() => {
+            const lock = tabHoldsFc();
+            if (lock !== profilesLocked) {
+                profilesLocked = lock;
+                $profileSelects.prop('disabled', lock);
+            }
+        }, 250);
+
         var mixerprofile_e = $('#mixerprofilechange');
 
         mixerprofile_e.on('change', async function () {
             const mixerprofile = parseInt($(this).val());
             const previousMixerProfile = FC.CONFIG.mixer_profile;
+            if (tabHoldsFc()) {
+                $(this).val(previousMixerProfile);
+                return;
+            }
             // Stop poller before the confirm dialog: a status poll arriving during
             // the async await would reset the dropdown back to the old value.
             interval.remove('global_data_refresh');
@@ -806,6 +832,10 @@ $(function() {
 
         profile_e.on('change', function () {
             var profile = parseInt($(this).val());
+            if (tabHoldsFc()) {
+                $(this).val(FC.CONFIG.profile);
+                return;
+            }
             MSP.send_message(MSPCodes.MSP_SELECT_SETTING, [profile], false, function () {
                 GUI.log(i18n.getMessage('setControlProfile', [profile + 1]));
             });
@@ -815,6 +845,10 @@ $(function() {
 
         batteryprofile_e.on('change', function () {
             var batteryprofile = parseInt($(this).val());
+            if (tabHoldsFc()) {
+                $(this).val(FC.CONFIG.battery_profile);
+                return;
+            }
             MSP.send_message(MSPCodes.MSP2_INAV_SELECT_BATTERY_PROFILE, [batteryprofile], false, function () {
                 GUI.log(i18n.getMessage('setBatteryProfile', [batteryprofile + 1]));
             });

@@ -16,7 +16,7 @@ export function loadOsdUnits() {
             if (finished) return;
             finished = true;
             clearTimeout(timer);
-            const data = response && !response.unsupported && response.data;
+            const data = response && !response.error && response.data;
             globalSettings.osdUnits = data && data.byteLength >= 8 ? data.getUint8(7) : null;
             resolve();
         }

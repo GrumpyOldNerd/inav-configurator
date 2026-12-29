@@ -31,7 +31,7 @@ appUpdater.checkRelease = function (currVersion) {
                 GUI.log(i18n.getMessage('newVersionAvailable'));
                 modalStart = new jBox('Modal', {
                     width: 400,
-                    height: 200,
+                    height: 300,
                     animation: false,
                     closeOnClick: false,
                     closeOnEsc: true,

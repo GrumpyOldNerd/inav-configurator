@@ -23,14 +23,16 @@ export class FlashRestoreFlow {
      * @param {string}        originalPort       Port to reconnect to after flash
      * @param {number}        originalBaud       Baud rate for reconnect
      * @param {string|null}   targetVersion      Semver of firmware being flashed, or null if unknown
+     * @param {boolean}       [settingsReset]    The firmware resets settings even without a full chip erase
      * @param {function}      disconnectSafely   Cleanly close the serial port and call back
      */
-    constructor({ options, skipAutoRestore, originalPort, originalBaud, targetVersion, disconnectSafely }) {
+    constructor({ options, skipAutoRestore, originalPort, originalBaud, targetVersion, settingsReset, disconnectSafely }) {
         this._options = options;
         this._skipAutoRestore = skipAutoRestore;
         this._originalPort = originalPort;
         this._originalBaud = originalBaud;
         this._targetVersion = targetVersion;
+        this._settingsReset = settingsReset;
         this._disconnectSafely = disconnectSafely;
     }
 
@@ -64,7 +66,7 @@ export class FlashRestoreFlow {
             GUI.log(i18n.getMessage('backupRestoreDowngradeNoAutoRestore'));
             this._showBackupSavedMessage('backupRestoreDowngradeNoAutoRestore');
             BackupRestore.clearLastAutoBackup();
-        } else if (this._options.erase_chip && !this._skipAutoRestore) {
+        } else if ((this._options.erase_chip || this._settingsReset) && !this._skipAutoRestore) {
             this._offerAutoRestore(backup);
         } else {
             this._showBackupSavedMessage('backupRestoreFlashCompleteBackupSaved');
