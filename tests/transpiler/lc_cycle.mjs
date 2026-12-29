@@ -12,9 +12,10 @@ export const toLcs = (commands) => commands.map(c => {
  * @param {string[]} commands - `logic ...` CLI lines
  * @param {number[]} gvars - gvar values at the start of the cycle
  * @param {{rc?: Object, flight?: Object}} inputs - rc channel and flight operand values
+ * @param {Object} overrides - gets what each override operation is set to at the end of the cycle
  * @returns {number[]} gvar values at the end of the cycle
  */
-export function runCycle(commands, gvars, inputs = {}) {
+export function runCycle(commands, gvars, inputs = {}, overrides = {}) {
     const g = [...gvars];
     const value = [];
     const operand = (type, v) => {
@@ -38,6 +39,8 @@ export function runCycle(commands, gvars, inputs = {}) {
         19: (a, b) => { g[a] += b; return g[a]; },
         20: (a, b) => { g[a] -= b; return g[a]; },
     };
+    for (const op of [23, 25, 29, 30, 31, 32, 39, 52, 53, 55]) ops[op] = (a) => { overrides[op] = a; return 1; };
+    for (const op of [45, 46]) ops[op] = (axis, a) => { overrides[`${op}.${axis}`] = a; return 1; };
     for (const lc of toLcs(commands)) {
         const active = lc.enabled && (lc.activatorId === -1 || value[lc.activatorId]);
         if (!active) { value[lc.index] = 0; continue; }

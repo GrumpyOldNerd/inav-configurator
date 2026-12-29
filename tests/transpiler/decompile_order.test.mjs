@@ -235,3 +235,37 @@ describe('decompile -> compile does the same thing', () => {
         assert.ok(decompiled.indexOf('inav.gvar[2] = 5') < decompiled.indexOf('inav.gvar[3] = '), decompiled);
     });
 });
+
+// The last override of a cycle wins, so two of the same kind must not change places
+describe('decompile -> compile keeps the order of overrides', () => {
+    const roundTrip = (lcs, inputs) => {
+        const decompiled = new Decompiler().decompile(toLcs(lcs), null);
+        assert.deepEqual(decompiled.warnings, []);
+        const overrides = {};
+        const commands = transpile(decompiled.code);
+        runCycle(commands, [0, 0, 0, 0], inputs, overrides);
+        return { overrides, commands };
+    };
+    // [operation, operands of the first, operands of the second, what the first sets, what the second sets]
+    for (const [operation, first, second, before, after] of [
+        ...[23, 25, 29, 30, 31, 32, 39, 52, 55].map(op => [op, '0 1 0 0', '0 2 0 0', { [op]: 1 }, { [op]: 2 }]),
+        [53, '0 0 0 0', '0 1 0 0', { 53: 0 }, { 53: 1 }],
+        [45, '0 1 0 1', '0 1 0 2', { '45.1': 1 }, { '45.1': 2 }],
+        [46, '0 1 0 1', '0 1 0 2', { '46.1': 1 }, { '46.1': 2 }],
+    ]) {
+        test(`operation ${operation}`, () => {
+            const lcs = ['logic 0 1 -1 6 1 1 0 0 0', 'logic 1 1 -1 4 1 2 0 0 0', `logic 2 1 1 ${operation} ${first} 0`,
+                `logic 3 1 0 ${operation} ${second} 0`];
+            assert.deepEqual(roundTrip(lcs, { rc: { 1: 2000, 2: 1000 } }).overrides, after);
+            assert.deepEqual(roundTrip(lcs, { rc: { 1: 1000, 2: 1000 } }).overrides, before);
+        });
+    }
+
+    test('different overrides and different axes do not split an if', () => {
+        const lcs = ['logic 0 1 -1 6 1 1 0 0 0', 'logic 1 1 0 45 0 0 0 5 0', 'logic 2 1 0 29 0 1500 0 0 0'];
+        for (const between of ['45 0 1 0 7', '46 0 0 0 7', '23 0 50 0 0']) {
+            const { commands } = roundTrip([lcs[0], lcs[1], `logic 2 1 -1 ${between} 0`, lcs[2].replace('logic 2', 'logic 3')], RC_HIGH);
+            assert.equal(commands.length, 4, commands.join('\n'));
+        }
+    });
+});

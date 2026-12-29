@@ -19,6 +19,14 @@ const FLIGHT_WRITES = new Map([
   [OPERATION.OVERRIDE_MIN_GROUND_SPEED, FLIGHT_PARAM.MIN_GROUND_SPEED],
 ]);
 
+// Actions that set a value the last one of a cycle decides
+const OVERRIDES = [
+  OPERATION.OVERRIDE_THROTTLE_SCALE, OPERATION.OVERRIDE_THROTTLE, OPERATION.SET_VTX_POWER_LEVEL,
+  OPERATION.SET_VTX_BAND, OPERATION.SET_VTX_CHANNEL, OPERATION.SET_OSD_LAYOUT, OPERATION.SET_HEADING_TARGET,
+  OPERATION.PINIO_PWM, OPERATION.DISABLE_GPS_FIX, OPERATION.SET_GIMBAL_SENSITIVITY,
+];
+const AXIS_OVERRIDES = [OPERATION.FLIGHT_AXIS_ANGLE_OVERRIDE, OPERATION.FLIGHT_AXIS_RATE_OVERRIDE];
+
 /**
  * @param {Array} conditions - enabled LCs (gap markers allowed)
  * @returns {Map<number, Object>} LC index -> LC
@@ -117,7 +125,7 @@ export function isStaleAt(inlined, at, byIndex) {
 
 /**
  * @returns {Set<string>} 'g<n>', or 'g*' when the gvar index is not a constant; 'rc' for an RC override;
- *   'f<n>' for an action that changes flight operand n
+ *   'f<n>' for an action that changes flight operand n; 'o<operation>' for other overrides, with the axis if they have one
  */
 export function writesOf(lc) {
   if (GVAR_WRITE_OPS.includes(lc.operation)) {
@@ -125,6 +133,8 @@ export function writesOf(lc) {
   }
   if (lc.operation === OPERATION.RC_CHANNEL_OVERRIDE) return new Set(['rc']);
   if (FLIGHT_WRITES.has(lc.operation)) return new Set([`f${FLIGHT_WRITES.get(lc.operation)}`]);
+  if (OVERRIDES.includes(lc.operation)) return new Set([`o${lc.operation}`]);
+  if (AXIS_OVERRIDES.includes(lc.operation)) return new Set([`o${lc.operation}.${lc.operandAValue}`]);
   return new Set();
 }
 
