@@ -58,10 +58,12 @@ class ConditionDecompiler {
    * @param {Object} context - Context object containing dependencies
    * @param {Function} context.decompileOperand - Function to decompile operands
    * @param {Function} context.addWarning - Function to add warnings
+   * @param {Function} context.markInexpressible - Reports an LC the returned code does not contain
    */
   constructor(context) {
     this.decompileOperand = context.decompileOperand;
     this.addWarning = context.addWarning;
+    this.markInexpressible = context.markInexpressible;
     this.isBooleanOperation = context.isBooleanOperation;
     this.isHoisted = context.isHoisted || (() => false);
   }
@@ -130,6 +132,7 @@ class ConditionDecompiler {
       case OPERATION.DELAY:
         return this.handleDelay(left, right);
       case OPERATION.TIMER:
+        this.markInexpressible(lc);
         return this.handleTimer(left, right);
       case OPERATION.DELTA:
         return this.handleDelta(left, right);
@@ -141,8 +144,12 @@ class ConditionDecompiler {
         return this.handleMapOutput(left, right);
 
       default:
-        this.addWarning(`Unknown operation ${lc.operation} (${getOperationName(lc.operation)}) in condition`);
-        return 'true';
+        if (lc.operation !== null) { // see Decompiler.withoutOperation
+          this.addWarning(`Unknown operation ${lc.operation} (${getOperationName(lc.operation)}) in condition`);
+        }
+        this.markInexpressible(lc);
+        // Does not compile: a placeholder that did would run what this LC gates all the time
+        return `logicCondition[${lc.index}]`;
     }
   }
 

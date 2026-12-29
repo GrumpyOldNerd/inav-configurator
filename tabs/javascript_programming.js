@@ -13,10 +13,11 @@ import FC from './../js/fc.js';
 import i18n from './../js/localization.js';
 import interval from './../js/intervals.js';
 import { Transpiler } from './../js/transpiler/index.js';
-import { Decompiler } from './../js/transpiler/transpiler/decompiler.js';
+import { Decompiler, isConfigured } from './../js/transpiler/transpiler/decompiler.js';
 import * as MonacoLoader from './../js/transpiler/editor/monaco_loader.js';
 import * as LCHighlighting from './../js/transpiler/lc_highlighting.js';
 import * as GvarDisplay from './../js/transpiler/gvar_display.js';
+import { LOGIC_OPERATORS } from './../js/logicConditionOperators.js';
 import examples from './../js/transpiler/examples/index.js';
 import settingsCache from './../js/settingsCache.js';
 import dialog from './../js/dialog.js';
@@ -50,6 +51,9 @@ const javascriptProgrammingTab = {
 
     // Gvar display state
     gvarWidgets: [],
+
+    // LCs on the FC that the code does not contain, so saving deletes them
+    lostLcs: [],
 
     analyticsChanges: {},
 
@@ -547,6 +551,20 @@ if (inav.flight.homeDistance > 100) {
     },
 
     /**
+     * Text naming the LCs that saving deletes, or '' if there are none
+     */
+    lostLcsMessage: function() {
+        if (this.lostLcs.length === 0) {
+            return '';
+        }
+        const list = this.lostLcs
+            .map(lc => `LC ${lc.index} (${LOGIC_OPERATORS[lc.operation]?.name ?? lc.operation}` +
+                `${lc.enabled ? '' : ', ' + i18n.getMessage('javascriptDisabledLogicCondition')})`)
+            .join(', ');
+        return i18n.getMessage('javascriptLostLogicConditions', { 1: list, interpolation: { escapeValue: false } });
+    },
+
+    /**
      * Escape HTML to prevent XSS
      */
     escapeHtml: function(text) {
@@ -592,6 +610,8 @@ if (inav.flight.homeDistance > 100) {
 
         // Get logic conditions from FC object
         const logicConditions = self.getLogicConditionsArray();
+        // All of them, until the decompiler has shown which ones the code contains
+        self.lostLcs = logicConditions.filter(isConfigured);
 
         if (!logicConditions || logicConditions.length === 0) {
             GUI.log(i18n.getMessage('noLogicConditions') || 'No logic conditions found on FC');
@@ -609,16 +629,6 @@ if (inav.flight.homeDistance > 100) {
         }
 
         GUI.log(`Found ${logicConditions.length} logic conditions, decompiling...`);
-
-        // Track which slots were occupied before we modify them
-        // This is used when saving to clear stale conditions
-        self.previouslyOccupiedSlots = new Set();
-        const conditions = FC.LOGIC_CONDITIONS.get();
-        for (let i = 0; i < conditions.length; i++) {
-            if (conditions[i].getEnabled() !== 0) {
-                self.previouslyOccupiedSlots.add(i);
-            }
-        }
 
         // Retrieve variable map for name preservation
         const variableMap = settingsCache.get('javascript_variables') || {
@@ -639,6 +649,7 @@ if (inav.flight.homeDistance > 100) {
 
                 // Store LC-to-line mapping for active highlighting
                 self.lcToLineMapping = result.lcToLineMapping || {};
+                self.lostLcs = result.lostLcs;
 
                 // Show stats
                 if (result.stats) {
@@ -649,8 +660,9 @@ if (inav.flight.homeDistance > 100) {
                 }
 
                 // Show warnings if any
-                if (result.warnings && result.warnings.length > 0) {
-                    self.showDecompilerWarnings(result.warnings);
+                const warnings = [self.lostLcsMessage(), ...result.warnings].filter(Boolean);
+                if (warnings.length > 0) {
+                    self.showDecompilerWarnings(warnings);
                 } else {
                     $('#transpiler-warnings').hide();
                 }
@@ -752,8 +764,9 @@ if (inav.flight.homeDistance > 100) {
         }
 
         // Confirm save
-        const confirmMsg = i18n.getMessage('confirmSaveLogicConditions', [result.logicConditionCount]) ||
+        const saveMsg = i18n.getMessage('confirmSaveLogicConditions', [result.logicConditionCount]) ||
             `Save ${result.logicConditionCount} logic conditions to flight controller?`;
+        const confirmMsg = [self.lostLcsMessage(), saveMsg].filter(Boolean).join('\n\n');
         // The dialog is non-modal: the tab may have been left or the script edited meanwhile
         if (!await dialog.confirm(confirmMsg) || self.editor !== editor || editor.getValue() !== code) {
             return;
@@ -824,20 +837,9 @@ if (inav.flight.homeDistance > 100) {
             }
         }
 
-        // Add empty conditions for previously-occupied slots that aren't in the new script
-        if (self.previouslyOccupiedSlots) {
-            for (const oldSlot of self.previouslyOccupiedSlots) {
-                if (!conditionMap.has(oldSlot)) {
-                    // This slot was occupied before but isn't in new script - clear it
-                    conditionMap.set(oldSlot, createEmptyCondition());
-                }
-            }
-        }
-
-        // Sort by slot index and add to FC.LOGIC_CONDITIONS in order
-        const sortedSlots = Array.from(conditionMap.keys()).sort((a, b) => a - b);
-        for (const slotIndex of sortedSlots) {
-            FC.LOGIC_CONDITIONS.put(conditionMap.get(slotIndex));
+        // Every slot is sent, so nothing that was there before stays active
+        for (let slotIndex = 0; slotIndex < FC.LOGIC_CONDITIONS.getMaxLogicConditionCount(); slotIndex++) {
+            FC.LOGIC_CONDITIONS.put(conditionMap.get(slotIndex) ?? createEmptyCondition());
         }
 
         const saveChainer = new MSPChainerClass();
@@ -850,6 +852,7 @@ if (inav.flight.homeDistance > 100) {
         saveChainer.setExitPoint(function() {
             GUI.log(i18n.getMessage('logicConditionsSaved') || 'Logic conditions saved successfully');
             self.isDirty = false;
+            self.lostLcs = [];
             self.updateSaveButtonState();
 
             // Optionally reboot (commented out for safety - user can reboot manually)

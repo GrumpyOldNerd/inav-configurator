@@ -79,6 +79,7 @@ controller and generates readable JavaScript:
 - Main decompiler class
 - Builds tree structure from flat LC array (using activator relationships)
 - Detects special patterns (sticky, edge, timer)
+- Reports the LCs that the code does not contain (`lostLcs`); the tab names them before a save deletes them
 - Delegates to helpers:
   - `condition_decompiler.js` - Decompiles conditions back to JS expressions
   - `action_decompiler.js` - Decompiles actions back to JS statements

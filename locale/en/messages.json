@@ -7606,6 +7606,12 @@
     "confirmSaveLogicConditions": {
         "message": "Save $1 logic conditions to flight controller?"
     },
+    "javascriptDisabledLogicCondition": {
+        "message": "disabled"
+    },
+    "javascriptLostLogicConditions": {
+        "message": "JavaScript cannot show these logic conditions of the flight controller: $1. Saving in this tab deletes them. To keep them, make your changes in the Programming tab."
+    },
     "sensorProfileTitle": {
         "message": "Control profile — stores PID tuning, rates, and filtering settings"
     },
