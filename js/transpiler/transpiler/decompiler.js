@@ -1636,6 +1636,7 @@ class Decompiler {
 
           const referencedLC = allConditions.find(lc => lc.index === value);
           if (referencedLC) {
+            visited = new Set([...visited, value]);
             // Check if this LC was hoisted to a variable (has activator, referenced as operand)
             const hoistedVarName = this.hoistingManager?.getHoistedVarName(value);
             if (hoistedVarName) {
@@ -1678,7 +1679,7 @@ class Decompiler {
               // UNLESS we're already inside the same activator context
               if (referencedLC.activatorId !== -1 && referencedLC.activatorId !== this._currentActivatorContext &&
                   !this.isActivatorInContext(referencedLC, allConditions)) {
-                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set([...visited, value]));
+                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, visited);
                 return `(${activatorExpr} ? ${edgeExpr} : 0)`;
               }
               return edgeExpr;
@@ -1691,7 +1692,7 @@ class Decompiler {
               // UNLESS we're already inside the same activator context
               if (referencedLC.activatorId !== -1 && referencedLC.activatorId !== this._currentActivatorContext &&
                   !this.isActivatorInContext(referencedLC, allConditions)) {
-                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set([...visited, value]));
+                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, visited);
                 return `(${activatorExpr} ? ${delayExpr} : 0)`;
               }
               return delayExpr;
@@ -1700,15 +1701,13 @@ class Decompiler {
             // UNLESS we're already inside the same activator context (avoid redundant wrapping)
             const wrap = referencedLC.activatorId !== -1 && referencedLC.activatorId !== this._currentActivatorContext &&
               !this.isActivatorInContext(referencedLC, allConditions);
-            visited.add(value);
             // Inside `activator ? (...) : 0` the activator is known true; without that context
             // each LC it gates would test it again, repeating the chain at every level
             const result = wrap
               ? this.decompileConditionWithActivatorContext(referencedLC, allConditions, visited, referencedLC.activatorId)
               : this.decompileCondition(referencedLC, allConditions, visited);
-            visited.delete(value);
             if (wrap) {
-              const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set([...visited, value]));
+              const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, visited);
               return `(${activatorExpr} ? (${result}) : 0)`;
             }
             return result;
