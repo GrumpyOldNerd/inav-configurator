@@ -7,7 +7,6 @@ import i18n from './localization';
 import semver from 'semver';
 import MigrationHandler from './migration/migration_handler';
 import { isBetaFirmware } from './unofficialBeta';
-import mspQueue from './serial_queue';
 
 const BACKUP_TIMEOUT_MS = 15000;
 const CLI_ENTER_TIMEOUT_MS = 3000;
@@ -449,12 +448,6 @@ const BackupRestore = {
      */
     captureCliDiffAll(connection, onProgress, done, onNoBackup) {
         const self = this;
-        // The restore after flashing would save rules written in part
-        if (mspQueue.savesHeld) {
-            GUI.log(i18n.getMessage('mspSaveHeld'));
-            onNoBackup(done);
-            return;
-        }
         self._ensureConfig();
         let outputBuffer = '';
         let lineBuffer = '';

@@ -15,7 +15,7 @@ import { PLATFORM } from './model'
 import i18n from './localization';
 import SerialBackend from './serial_backend';
 import MSP from './msp';
-import mspQueue from './serial_queue';
+import { mustWaitForSaves } from './heldSaves';
 import MSPCodes  from './../js/msp/MSPCodes';
 import mspHelper  from './msp/MSPHelper';
 import update from './globalUpdates';
@@ -310,8 +310,7 @@ $(function() {
                 }
 
                 // its commands save past the MSP queue
-                if (tab === 'cli' && mspQueue.savesHeld) {
-                    GUI.log(i18n.getMessage('mspSaveHeld'));
+                if (tab === 'cli' && mustWaitForSaves()) {
                     return;
                 }
 

@@ -151,7 +151,7 @@ export async function openFlasher(source, html, bundled) {
     const flashOptions = [];
     const restoreFlows = [];
     const exits = [];
-    const answers = { localFile: '/home/user/local.hex', readFile: async name => ({ data: name }) };
+    const answers = { localFile: '/home/user/local.hex', readFile: async name => ({ data: name }), savesHeld: false };
     let loaded = false;
     const GUI = { connect_lock: false, log() {}, load: (_html, ready) => ready(), content_ready() { loaded = true; }, operating_system: 'Linux' };
     const stubs = {
@@ -172,6 +172,7 @@ export async function openFlasher(source, html, bundled) {
         isServoTesterOnlyFirmware,
         FC: { CONFIG: null },
         PortHandler: { flush_callbacks() {} },
+        mustWaitForSaves: () => answers.savesHeld,
         BackupRestore: {
             clearLastAutoBackup() {},
             createOnCliReadyHandler: (_onProgress, onNoBackup) => onNoBackup,

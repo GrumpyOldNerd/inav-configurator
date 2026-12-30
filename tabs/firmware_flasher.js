@@ -22,6 +22,7 @@ import mspDeduplicationQueue from './../js/msp/mspDeduplicationQueue';
 import store from './../js/store';
 import dialog from '../js/dialog.js';
 import BackupRestore from './../js/backup_restore';
+import { mustWaitForSaves } from './../js/heldSaves';
 import MigrationHandler from './../js/migration/migration_handler';
 import { FlashRestoreFlow, showMigrationPreview, prepareRestoreData, executeRestore } from './firmware_flasher_restore';
 import {
@@ -854,6 +855,7 @@ firmwareFlasherTab.initialize = function (callback) {
                                 }
 
                                 if (!options.no_reboot) {
+                                    if (mustWaitForSaves()) return; // the backup would have rules written in part
                                     options.onCliReady = BackupRestore.createOnCliReadyHandler(function(msgKey) {
                                         $('span.progressLabel').text(i18n.getMessage(msgKey));
                                     }, function(flash, noDiffCommand) {
@@ -893,11 +895,7 @@ firmwareFlasherTab.initialize = function (callback) {
         });
 
         $('a.backup_config').on('click', function () {
-            if (GUI.connect_lock) return;
-            if (mspQueue.savesHeld) { // it would hold rules written in part
-                GUI.log(i18n.getMessage('mspSaveHeld'));
-                return;
-            }
+            if (GUI.connect_lock || mustWaitForSaves()) return;
 
             var port = String($('div#port-picker #port').val());
             if (port === '0' || port === 'DFU') {
@@ -941,7 +939,7 @@ firmwareFlasherTab.initialize = function (callback) {
         });
 
         $('a.restore_config').on('click', async function () {
-            if (GUI.connect_lock) return;
+            if (GUI.connect_lock || mustWaitForSaves()) return;
 
             var port = String($('div#port-picker #port').val());
             if (port === '0' || port === 'DFU') {

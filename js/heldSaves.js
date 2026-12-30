@@ -8,6 +8,8 @@
  */
 
 import FC from './fc';
+import GUI from './gui';
+import i18n from './localization';
 import MSP from './msp';
 import MSPCodes from './msp/MSPCodes';
 import mspQueue from './serial_queue';
@@ -21,6 +23,14 @@ function setHeld(at) {
 
 export const holdSaves = () => setHeld(Date.now());
 export const releaseSaves = () => setHeld(undefined);
+
+// For what saves past the MSP queue or would build on such rules: true if it has to wait, the log says why
+export function mustWaitForSaves() {
+    if (mspQueue.savesHeld) {
+        GUI.log(i18n.getMessage('mspSaveHeld'));
+    }
+    return mspQueue.savesHeld;
+}
 
 // On connecting, before anything can save
 export async function checkHeldSaves() {

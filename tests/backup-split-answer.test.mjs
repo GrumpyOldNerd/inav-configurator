@@ -82,8 +82,8 @@ function setup(pieceSize, settings = SETTINGS, writeError = null) {
     } };
     // As after the start of the app: there is no CONFIG before the first connect
     const FC = { CONFIG: null, resetState() { this.CONFIG = {}; } };
-    const BackupRestore = new Function('CONFIGURATOR', 'FC', 'GUI', 'i18n', 'window', 'console', 'isBetaFirmware', 'mspQueue', `${source}; return BackupRestore;`)(
-        { connection }, FC, { log: message => logged.push(message) }, { getMessage: key => key }, window, { log() {}, warn() {}, error() {} }, () => false, { savesHeld: false });
+    const BackupRestore = new Function('CONFIGURATOR', 'FC', 'GUI', 'i18n', 'window', 'console', 'isBetaFirmware', `${source}; return BackupRestore;`)(
+        { connection }, FC, { log: message => logged.push(message) }, { getMessage: key => key }, window, { log() {}, warn() {}, error() {} }, () => false);
     return { BackupRestore, connection, files, headers, logged, commands, output };
 }
 

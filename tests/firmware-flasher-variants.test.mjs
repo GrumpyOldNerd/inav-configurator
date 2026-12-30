@@ -289,6 +289,22 @@ describe('the flasher tab', () => {
         }
     });
 
+    test('while mixer rules are written in part: no flash with a backup of them, no backup, no restore', async () => {
+        open([variantRelease]);
+        flasher.element('.load_file').trigger('click');
+        await new Promise(resolve => setImmediate(resolve));
+        flasher.workers[0].done();
+        flasher.answers.savesHeld = true;
+        for (const button of ['flash_firmware', 'backup_config', 'restore_config']) flasher.element(`.${button}`).trigger('click');
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual([flasher.flashed, flasher.GUI.connect_lock], [[], false]);
+
+        // a board that no longer connects can be flashed all the same
+        flasher.element('input.updating').checked = true;
+        flasher.element('.flash_firmware').trigger('click');
+        assert.equal(flasher.flashed.length, 1);
+    });
+
     test('a failed nightly request takes the note away with the board', () => {
         flasher.answer('/inav/releases', [plainRelease]);
         flasher.choose('firmware_variant', FIRMWARE_WITH_SERVO_TESTER);

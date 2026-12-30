@@ -16,8 +16,7 @@ import {
     getReorderAvailability, reorderMotorRules, motorSpinDirection, REORDER_REASON,
 } from './motorReorder';
 import motorReorderDialog from './motorReorderDialog';
-import { releaseSaves } from './heldSaves';
-import mspQueue from './serial_queue';
+import { mustWaitForSaves, releaseSaves } from './heldSaves';
 import { profileChanges, sameMixerFields } from './servoWizardSession';
 import { vtolReorderAvailability, vtolReorderSource } from './../tabs/vtolReorder';
 import { fcIo, motorPlanWrites, mspCall, readBesidePage, readMotorRulesPlain, writeMotorRules, writing } from './../tabs/servoWizard';
@@ -168,8 +167,7 @@ function openDialog() {
         refreshButton();
         return;
     }
-    if (mspQueue.savesHeld) { // a part of other rules: releaseSaves() here would let them be saved
-        GUI.log(i18n.getMessage('mspSaveHeld'));
+    if (mustWaitForSaves()) { // a part of other rules: releaseSaves() here would let them be saved
         return;
     }
     if (hasTwoProfiles()) {

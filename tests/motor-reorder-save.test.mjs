@@ -130,7 +130,7 @@ const alerts = [];
 const W = { pollHolds: 0, pollPaused: false, mixerProfile: null };
 const stored = {};
 const store = { get: (key, none) => copy(stored[key] ?? none), set: (key, value) => { stored[key] = copy(value); } };
-const heldSaves = new Function('FC', 'MSP', 'MSPCodes', 'mspQueue', 'store', `${read('js/heldSaves.js').replace(/^import .*$/gm, '').replaceAll('export ', '')}; return { holdSaves, releaseSaves, checkHeldSaves };`)(FC, MSP, MSPCodes, mspQueue, store);
+const heldSaves = new Function('FC', 'MSP', 'MSPCodes', 'mspQueue', 'store', 'GUI', 'i18n', `${read('js/heldSaves.js').replace(/^import .*$/gm, '').replaceAll('export ', '')}; return { holdSaves, releaseSaves, checkHeldSaves, mustWaitForSaves };`)(FC, MSP, MSPCodes, mspQueue, store, GUI, i18n);
 const wizardFunctions = new Function('env', `with (env) { ${WIZARD}; return { ${names} }; }`)({ ...G, ...S, W, FC, MSP, MSPCodes, ...heldSaves, GUI, BitHelper, interval, throwsBefore: null, ServoMixerRuleCollection, MotorMixerRuleCollection,
     dialog: { alert: async (text) => { alerts.push(text); } }, t: (k) => k });
 
@@ -141,7 +141,7 @@ function dialogOn(fc, vtolSave = null) {
     let open = true;
     let click;
     const el = new Proxy({}, { get: (_, k) => (k === 'on' ? (event, fn) => { click = fn; } : k === 'hasClass' ? () => false : k === 'attr' ? () => '' : () => el) });
-    const outputs = new Function('env', `with (env) { ${source.replace("'use strict';", '')} }`)({ ...R, ...S, ...wizardFunctions, ...heldSaves, mspQueue, MSP, MSPCodes, mspHelper, GUI, FC, i18n, mixer, PLATFORM, getMotorPositions, $: () => el,
+    const outputs = new Function('env', `with (env) { ${source.replace("'use strict';", '')} }`)({ ...R, ...S, ...wizardFunctions, ...heldSaves, MSP, MSPCodes, mspHelper, GUI, FC, i18n, mixer, PLATFORM, getMotorPositions, $: () => el,
         motorReorderDialog: { firmwareSupport: () => true, open: (what) => { opened = what; return true; }, cleanup: () => { open = false; } }, vtolReorderAvailability: () => (vtolSave ? { available: true } : assert.fail('no VTOL')), vtolReorderSource: () => ({ save: vtolSave }) });
     outputs.init({ isArmed: () => false, motorDirectionInverted: () => 0 });
     click.call({}, { preventDefault() {} });
