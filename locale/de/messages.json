@@ -8141,6 +8141,12 @@
     "servoWizardApplyLogic": {
         "message": "Vom Wizard genutzte Logic Conditions (Motorsperre, Differenzschub, Stellungen von Wölbklappen- und Butterfly-Schalter, Failsafe: Butterfly aus, Wölbklappen neutral, Störklappen ein): $1"
     },
+    "servoWizardServosReboot": {
+        "message": "Bei diesem Neustart fahren die Servos in ihre Mitte."
+    },
+    "servoWizardApplyTuning": {
+        "message": "„Übernehmen“ setzt auch Flugwerte für $1 in allen drei Control-Profilen, aber nur die, die noch auf dem Standard der anderen Bauart stehen; Werte, die du eingestellt hast, bleiben."
+    },
     "servoWizardApplyNote": {
         "message": "Feinabstimmung danach: Ausschläge (Endpunkte) im Throws Wizard, Gewichte im Mixer-Tab."
     },
@@ -8205,10 +8211,22 @@
         "message": "Dieser Lauf kann nicht weitergehen, es bleibt nur „Abbrechen und wiederherstellen“. $1"
     },
     "servoWizardOtherMixerProfile": {
-        "message": "Ein anderes Mischerprofil ist aktiv, deshalb wurde nichts geschrieben. Schalte zurück auf Mischerprofil $1 dieses Laufs und versuche es noch einmal."
+        "message": "Ein anderes Mischerprofil ist aktiv, deshalb hat der Wizard hier angehalten und nichts gespeichert. Schalte zurück auf Mischerprofil $1 dieses Laufs und versuche es noch einmal."
     },
     "servoWizardNoAirplaneProfile": {
-        "message": "Das aktive Mischerprofil ist nicht als Flugzeug gespeichert, kann also nicht das dieses Laufs sein, und es wurde nichts geschrieben. Schalte zurück auf das Mischerprofil dieses Laufs und versuche es noch einmal."
+        "message": "Das aktive Mischerprofil kann nicht das dieses Laufs sein: Es ist kein Flugzeug, oder der vorläufige Mischer des Wizards steht im anderen. Der Wizard hat hier angehalten und nichts gespeichert. Schalte zurück auf das Mischerprofil dieses Laufs und versuche es noch einmal."
+    },
+    "servoWizardProfilesMixed": {
+        "message": "Der Mischer auf dem FC ist nicht so, wie der Wizard ihn geplant hat: $1. Wahrscheinlich wurde das Mischerprofil umgeschaltet, während der Wizard geschrieben hat. Der Wizard hat hier angehalten und nichts gespeichert. Trenne den FC von USB und Akku: Danach hat er wieder die Mischer, die er zuletzt gespeichert hat. Wähle dann Mischerprofil $2, verbinde neu und klicke auf „Fortsetzen“ oder „Abbrechen und wiederherstellen“. Lass den Profilschalter in Ruhe, bis der Wizard fertig ist. Flieg vorher nicht."
+    },
+    "servoWizardPartOfProfile": {
+        "message": "$1 von Mischerprofil $2"
+    },
+    "servoWizardOtherProfileChanged": {
+        "message": "Mischerprofil $1 hat sich seit Beginn dieses Laufs geändert, zum Beispiel im Mixer-Tab. Der Wizard lässt es, wie es jetzt ist, und stellt es nicht zurück. Ist das in Ordnung, klicke noch einmal. Wenn nicht, stelle es zuerst im Mixer-Tab richtig ein."
+    },
+    "servoWizardOtherProfileUnknown": {
+        "message": "Dieser Lauf stammt aus einer früheren Version des Wizards, die sich das andere Mischerprofil nicht gemerkt hat. Der Wizard hat hier angehalten und nichts gespeichert. Trenne den FC einmal von USB und Akku, damit er nur noch hat, was gespeichert ist. Verbinde dann neu und klicke wieder auf dieselbe Schaltfläche. Prüfe das andere Mischerprofil im Mixer-Tab, bevor du fliegst."
     },
     "servoWizardOutputRefused": {
         "message": "Der Flugcontroller hat die Änderung der PWM-Ausgabe nicht übernommen (Feature PWM_OUTPUT_ENABLE). Nichts wurde gespeichert; noch einmal versuchen."

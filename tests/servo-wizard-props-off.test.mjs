@@ -116,12 +116,15 @@ function wizard({ now, plan, booted = now, backup, other = [], board = 'MATEKF40
         restoreBackupToFc: async () => {
             if (W.motorSlots > 0 && Array.isArray(W.backup.motorRules)) S.motorRestoreWrites(W.backup.motorRules, W.motorSlots).forEach(({ index, ...r }) => { fc.motors[index] = r; });
             log.push('restored');
-        }, saveToEeprom: async () => { fc.saved = copy({ servo: fc.servo, lc: fc.lc }); log.push('saved'); }, rebootFc: () => { log.push('reboot'); connect(); },
+        },
+        // both profiles read back: servo-wizard-profile-switch.test.mjs
+        requireOtherProfile: noop, readBeforeRun: noop, requirePlanned: noop, releasePose: noop, errorText: (e) => e.message,
+        saveToEeprom: async () => { fc.saved = copy({ servo: fc.servo, lc: fc.lc }); log.push('saved'); }, rebootFc: () => { log.push('reboot'); connect(); },
         setMixerConfigForBuild: () => {}, putServoRules: () => {}, saveMixerConfig: noop, sendServoRules: noop, writePwmOutput: noop, readUptime: async () => 1,
         writeMotorRules: async (rules) => { rules.forEach(({ index, ...r }) => { fc.motors[index] = r; }); log.push('motors'); }, beginSession: async () => { log.push('session'); }, startWatchdog: () => {}, gotoPosition: noop };
     env.FC.MOTOR_RULES.setMotorCount(SLOTS);
     const functions = ['function readMotorRulesPlain(', 'function takeMotorMixer(', 'function preflightProblems(', 'function startBuildRun(', 'function rebootHtml(', 'function abortAsks(', 'function requireMotorRules(', 'async function requireRunProfile(', 'function motorPlanLines(', 'function helpButton(', 'function backupMotorCount(', 'function motorPads(', 'function motorsFreed(', 'function abortFrees(', 'async function holdAbort(', 'function contentReboot(', 'function contentInterrupted(',
-        'async function abortAndRestore(',
+        'async function freeServosDisarmed(', 'async function abortAndRestore(',
         'function provisionalFrees(', 'function toReboot(', 'async function restoreRunRam(', 'function motorPlanWrites(', ...(drive ? ['function motorSign(', 'function motorPlanFor(', 'function motorProblems('] : [])];
     const constants = ['const motorCount = ', 'const motorSlotsKnown = ', 'const otherMotors = ', 'const motorBuild = ', 'const freedText = ', 'const bootedWithMore = ', 'const fewerMotorRules = ', 'const plainMotorRule = ', 'const motorRulesBefore = ', 'const onAirplane = ', 'const restoresOldMotors = ', 'const rebootAsks = ', 'const provisionalReady = ', 'const propRow = ', 'const abortButton = '];
     const source = [...functions.map((s) => part(s, '\n}')), ...constants.map((s) => part(s, ';\n')),
@@ -328,7 +331,7 @@ describe('the motor mixer could not be read: refused, never taken for a mixer wi
                 Object.assign(s.W, { backup: { version: 2, motorRules: slotsOf(1) }, provisionalSaved: true });
                 s.W.safety.prop = true;
                 for (const action of ['resume', 'start', 'write-provisional']) await assert.rejects(s.ACTIONS[action](), UNKNOWN, action);
-                assert.deepEqual([s.log, s.fc.motors], [[], slots(now)], 'nothing written');
+                assert.deepEqual([s.log, s.fc.motors], [['servos stop'], slots(now)], 'only "Continue" lets go of the servos, nothing else written');
             }
         });
     }
@@ -357,7 +360,7 @@ describe('"Continue" of a run of an earlier version, which moved the only motor 
             assert.match(s.contentInterrupted(), new RegExp(`<error>\\[servoWizardContinueRefused\\|${code} .*<button abort.*<button resume off>`, 's'));
             s.W.safety.prop = true;
             for (const action of ['resume', 'start', 'write-provisional']) await assert.rejects(s.ACTIONS[action](), { message: `${code} undefined undefined` }, action);
-            assert.deepEqual(s.log, []);
+            assert.deepEqual(s.log, ['servos stop']); // "Continue"
             s.W.safety.prop = true;
             await s.abortAndRestore();
             assert.deepEqual(s.fc.motors.slice(0, backup.length), backup);
@@ -387,7 +390,8 @@ describe('another mixer profile than that of the run: nothing is written to it',
                 Object.assign(s.fc, { profile: 1, platformType });
                 s.W.safety.prop = true;
                 await assert.rejects(s.ACTIONS[action](), error, action);
-                assert.deepEqual([s.log, s.fc.motors, s.W.page], [[], slots(motors(4)), 'interrupted'], action);
+                // "Continue" lets go of the servos first
+                assert.deepEqual([s.log, s.fc.motors, s.W.page], [action === 'resume' ? ['servos stop'] : [], slots(motors(4)), 'interrupted'], action);
             }
             for (const page of ['identify', 'interrupted']) {
                 const s = wizard({ ...run, ...patch, page });
@@ -427,8 +431,8 @@ describe('another mixer profile than that of the run: nothing is written to it',
         assert.equal(last(part('    apply: async () => {', '\n    },'), 'setMixerConfigForBuild();'), 'await requireRunProfile();');
         assert.equal(last(part('async function writeFinalToRam(', '\n}'), 'setMixerConfigForBuild();').split('\n')[0], 'await requireRunProfile();');
         assert.equal(last(part('async function restoreBackupToFc(', '\n}'), 'Object.assign(FC.MIXER_CONFIG'), 'await requireRunProfile();');
-        // and once more right before the provisional mixer is saved: the switch may flip during its writes
-        assert.equal(last(part("    'write-provisional': async () => {", '\n    },'), 'await saveToEeprom();'), 'await requireRunProfile();');
+        // and both profiles read back right before every save: the switch may flip during the writes, and back
+        for (const step of ["    'write-provisional': async () => {", '    apply: async () => {']) assert.match(last(part(step, '\n    },'), 'await saveToEeprom();'), /^await requirePlanned\(\{/);
         const apply = part('    apply: async () => {', '\n    },');
         assert.ok(apply.indexOf('requireRunProfile') < apply.indexOf('releasePose'), 'and before anything else of "Apply"');
         const control = part("    'to-control': async () => {", '\n    },');
@@ -485,10 +489,10 @@ test('"Continue": a VTOL restores no RAM and is not refused; both forget the tic
     for (const vtol of [true, false]) {
         const log = [];
         const W = { backup: {}, safety: { prop: true } };
-        const env = { W, isVtol: () => vtol, requireRunProfile: async () => log.push('profile'), requireMotorRules: () => log.push('rules'),
+        const env = { W, isVtol: () => vtol, requireRunProfile: async () => log.push('profile'), requireMotorRules: () => log.push('rules'), freeServosDisarmed: async () => log.push('servos'),
             restoreRunRam: async () => log.push('ram'), continueTarget: async () => 'safety', toReboot: () => {}, skipServoPages: () => {} };
         await new Function(...Object.keys(env), `return ({ ${part('    resume: async () => {', '\n    },')} }).resume();`)(...Object.values(env));
-        assert.deepEqual([log, W.page, W.safety.prop], [vtol ? [] : ['profile', 'rules', 'ram'], 'safety', false]);
+        assert.deepEqual([log, W.page, W.safety.prop], [vtol ? [] : ['servos', 'profile', 'rules', 'ram'], 'safety', false]);
     }
 });
 
@@ -505,6 +509,8 @@ test('an abort that failed on the way, then "Continue": no word that the reboot 
     s.W.provisionalBoot = { uptime: 1, at: 1 };
     s.W.session.restore = async () => { throw new Error('timeout'); };
     await assert.rejects(s.abortAndRestore());
+    await assert.rejects(s.ACTIONS.resume(), { message: 'timeout' }, 'the servos are not free yet');
+    s.W.session.restore = async () => true;
     await s.ACTIONS.resume();
     assert.doesNotMatch(s.contentReboot(), /RebootMissing/);
 });
@@ -649,7 +655,7 @@ describe('the reboot with the provisional mixer', () => {
     test('with the output switched on in the same reboot: both texts, one confirmation', async () => {
         const s = wizard({ now: 4, plan: 2, enableOutput: true });
         const html = s.contentReboot();
-        assert.match(html, /<warn>\[servoWizardOutputOnReboot\]<\/warn><warn>\[servoWizardMotorOutputsFreedPads\|S3, S4\]<\/warn><toggle prop false>/);
+        assert.match(html, /<warn>\[servoWizardOutputOnReboot\]<\/warn><warn>\[servoWizardServosReboot\]<\/warn><warn>\[servoWizardMotorOutputsFreedPads\|S3, S4\]<\/warn><toggle prop false>/);
         assert.equal(html.split('<toggle').length, 2);
         await assert.rejects(s.ACTIONS['write-provisional'](), { message: '[servoWizardOutputOnReboot]' });
     });

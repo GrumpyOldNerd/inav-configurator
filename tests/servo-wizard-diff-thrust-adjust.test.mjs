@@ -602,7 +602,7 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], sl
     logicConditionPayload: ({ role, ...c }) => c,
     loadLogicConditions: async () => { s.asLoaded = copy(f.lc); }, readLogicConditionsPlain: () => copy(s.asLoaded),
     readMotorRulesPlain: () => rules, motorRulesBefore: () => rules, readServoRulesPlain: () => [], motorPlanFor: () => ({ write: false, rules }),
-    requireRunProfile: noop, sharedMotors: () => [], freshTwins: () => false, motorProblems: () => [],
+    requireRunProfile: noop, readBeforeRun: noop, requirePlanned: noop, tuningKind: () => null, sharedMotors: () => [], freshTwins: () => false, motorProblems: () => [],
     fcIo: { mixerProfile: async () => 0, isArmed: async () => f.armed, readServoConfig: async () => [], writeServoConfig: noop }, ControlPose: function Pose() {},
     setTimeout: (fn, ms) => f.io.sleep(ms).then(fn), noteP: (x) => `<note ${x}>`, warningP: (x) => `<warning ${x}>`, button: () => '', abortButton: () => '', cliBlock: () => '', twinWarning: () => '',
     mixerSetLines: () => [], WIZARD_HAS_FLAPS: false, putServoRules: () => {} };

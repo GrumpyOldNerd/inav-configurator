@@ -327,7 +327,7 @@ describe('page wiring of the motor rules (tabs/servoWizard.js)', () => {
 
     test('restore: backup motor rules written, read back and compared', () => {
         const r = fn('restoreBackupToFc');
-        assert.match(r, /writeMotorRules\(motorRestoreWrites\(b\.motorRules, W\.motorSlots\)\)/);
+        assert.match(r, /const motorWrites = motorsTouched \? motorRestoreWrites\(b\.motorRules, W\.motorSlots\) : \[\];\s*if \(motorsTouched\) await writeMotorRules\(motorWrites\);/);
         assert.match(r, /mspCall\(MSPCodes\.MSP2_COMMON_MOTOR_MIXER\)/);
         assert.match(r, /restoreMismatches\(b, readBack, W\.lcTouched, W\.motorSlots > 0\)/);
         assert.match(fn('saveRun'), /motorSlots: W\.motorSlots/);
