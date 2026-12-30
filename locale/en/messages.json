@@ -2575,13 +2575,13 @@
         "message": "Transmitter"
     },
     "auxiliaryRadioWizardTransmitterHelp": {
-        "message": "Choose your radio, so that the drawing, the switches and the model file fit. Changing this deletes nothing: the assignment is kept for each radio, very similar radios share one. If the connected radio is a different one, the wizard writes nothing to it. If yours is missing, choose \"New custom radio…\". Only EdgeTX and some Ethos radios can get a model file."
+        "message": "Choose your radio, so that the drawing, the switches and the model file fit. Changing this deletes nothing: the assignment is kept for each radio, very similar radios share one. If the connected EdgeTX radio is a different one, the wizard writes nothing to it. With Ethos it cannot check this: choose the right radio. If yours is missing, choose \"New custom radio…\". Only EdgeTX and some Ethos radios can get a model file."
     },
     "auxiliaryRadioWizardVideoSystem": {
         "message": "Video system"
     },
     "auxiliaryRadioWizardVideoSystemHelp": {
-        "message": "The presets bring their own OSD pages, for example the tuning values in \"Maiden & Tuning\". Every video system has a different screen size, so the wizard must know yours to place the elements correctly. It fills these pages only while they are empty. The choice is written with \"Save Settings to Flight Controller\", then the board reboots. It does not change the port: set that in the Ports tab. Greyed out systems do not fit your port settings."
+        "message": "The presets bring their own OSD pages, for example the tuning values in \"Maiden & Tuning\". Every video system has a different screen size, so the wizard must know yours to place the elements correctly. It fills these pages only while they are empty or still as the wizard filled them. The choice is written with \"Save Settings to Flight Controller\", then the board reboots. It does not change the port: set that in the Ports tab. Greyed out systems do not fit your port settings."
     },
     "auxiliaryRadioWizardPortsHint": {
         "message": "The HD video systems need a serial port set to MSP DisplayPort in the Ports tab."
