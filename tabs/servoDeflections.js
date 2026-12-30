@@ -316,6 +316,8 @@ function save() {
             // the reload shows the FC as it is now (load clears the error, so it comes after)
             if (!D.closing) await load();
             D.error = errorText(e);
+            // a flip of the profile switch reloads the tab (GUI.updateProfileChange): the page is gone then
+            if (D.closing) GUI.log(D.error);
         } finally {
             D.working = false;
             D.saving = null;

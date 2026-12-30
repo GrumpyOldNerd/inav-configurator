@@ -590,15 +590,15 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
     test('motors corrected in a second pass: the plan starts from the rules just written', async () => {
         const log = [];
         const W = { mixer: { rules: [] }, lcWrites: [], motorPlan: { write: true } };
-        const env = { W, requireRunProfile: async () => {}, requirePlanned: async () => {}, setMixerConfigForBuild: () => {}, saveMixerConfig: async () => {}, putServoRules: () => {}, sendServoRules: async () => {},
-            writeRunServoConfigs: async () => {}, writeLogicConditionSlots: async () => {}, motorPlanWrites: () => [{ index: 0, throttle: 1 }], MSPCodes: { MSP2_COMMON_MOTOR_MIXER: 'read' },
-            writeMotorRules: async () => { log.push('write'); }, mspCall: async (code) => { log.push(code); return code; }, takeMotorMixer: (answer) => { log.push(`taken ${answer}`); } };
+        const env = { W, requireRunProfile: async () => {}, requirePlanned: async () => { log.push('read back'); }, setMixerConfigForBuild: () => {}, saveMixerConfig: async () => {}, putServoRules: () => {}, sendServoRules: async () => {},
+            writeRunServoConfigs: async () => {}, writeLogicConditionSlots: async () => {}, motorPlanWrites: () => [{ index: 0, throttle: 1 }],
+            writeMotorRules: async () => { log.push('write'); } };
         const write = cut(wizard, 'async function writeFinalToRam() {', env);
         await write();
-        assert.deepEqual(log, ['write', 'read', 'taken read']);
+        assert.deepEqual(log, ['write', 'read back']);
         W.motorPlan.write = false;
         await write();
-        assert.equal(log.length, 3);
+        assert.deepEqual(log.slice(2), ['read back']);
     });
 
     test('motors are clicked on the 3D model, buttons only without it', () => {

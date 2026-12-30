@@ -10,6 +10,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { read } from './helpers/cut.mjs';
+import { answeredMotorRule } from './helpers/firmwareMotor.mjs';
 import * as G from '../js/servoWizardGenerator.js';
 import { motorOrderOf, wizardMotors, withFcWiring } from '../js/servoWizardMotors.js';
 import * as S from '../js/servoWizardSession.js';
@@ -150,7 +151,7 @@ function wizard(motorRules, { build = TWIN, platformType = AIRPLANE, other = [],
     const gen = G.generate(build);
     const servos = Array.from({ length: gen.servoCount }, (_, i) => ({ target: i + 1, input: 0, rate: 100, speed: 0, condition: -1 }));
     const fc = { motors: copy(motorRules), servoRules: servos, log: [] };
-    const W = { build: gen.build, gen, page: 'build', backup, otherRules: [], get ownMotorRules() { return fc.motors; }, otherMotorRules: other, motorSlots: 0, lostRules: [], lc: null, safety: {},
+    const W = { build: gen.build, gen, page: 'build', backup, otherRules: [], get ownMotorRules() { return fc.motors.map(answeredMotorRule); }, otherMotorRules: other, motorSlots: 0, lostRules: [], lc: null, safety: {},
         mixer: { servos: [], rules: [], compensation: { kept: [], dropped: [], lost: [] } } };
     const noop = async () => {};
     const env = { ...G, ...S, W, PLATFORM: { AIRPLANE }, WIZARD_HAS_FLAPS: false, fcIo: { isArmed: async () => false }, outputOff: () => false, manualMode: { sync: noop }, beginSession: async () => { fc.log.push('session'); },
@@ -160,7 +161,7 @@ function wizard(motorRules, { build = TWIN, platformType = AIRPLANE, other = [],
         inputRow: (input) => input, smixLines: () => [], motorPlanLines: () => [], provisionalFrees: () => null, propRow: () => '', FIRST_SERVO: 1,
         servoOutputs: () => ({ positions: [] }), DRIVE_OFFSETS_US: [], toggleRow: () => '', checkDiffThrust: noop, compensationNotes: () => '', isVtol: () => false, hasMotorStep: () => false, tiltSafetyRow: () => '',
         startBuildRun: () => {}, outputWanted: () => false, markBoot: async () => { fc.log.push('run safety ' + W.motorSlots); }, endStopFunctions: () => false, safetyComplete: () => true, servoLines: () => [], drivingServos: () => [], buildIndexes: () => [],
-        readMotorRulesPlain: () => copy(fc.motors.filter((r) => r.throttle)), readServoRulesPlain: () => copy(fc.servoRules), preflightProblems: () => [], problemText: (p) => p.code, requireMotorRules: () => {}, requireRunProfile: noop, readBeforeRun: noop, requirePlanned: noop, errorText: String, tuningKind: () => null,
+        readMotorRulesPlain: () => fc.motors.filter((r) => r.throttle).map(answeredMotorRule), readServoRulesPlain: () => copy(fc.servoRules), preflightProblems: () => [], problemText: (p) => p.code, requireMotorRules: () => {}, requireRunProfile: noop, readBeforeRun: noop, requirePlanned: noop, errorText: String, tuningKind: () => null,
         currentFcPlain: () => ({ mixer: {}, servoRules: fc.servoRules, servoConfig: [], motorRules: fc.motors }),
         saveBuild: () => {}, saveRun: (phase) => { fc.log.push(`run ${phase} ${W.motorSlots}`); }, provisionalReady: () => true, rebootAsks: () => false, bootedWithMore: () => false, toReboot: () => { W.page = 'reboot'; }, setMixerConfigForBuild: () => {},
         putServoRules: () => {}, saveMixerConfig: noop, sendServoRules: noop, readUptime: async () => 1, restoreBackupToFc: noop,

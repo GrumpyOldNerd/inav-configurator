@@ -22,6 +22,10 @@
 import { SW_INPUT, ruleActive, inputValue, sameLogicCondition as sameLogicConditionFields, sameMotorRule,
     LC, isFreeLogicCondition, isPlaceholder, linkedLogicConditions, diffThrustProbeConditions } from './servoWizardGenerator.js';
 
+// The firmware cuts (value + 2) * 1000 to whole numbers: it may answer one less than it was sent
+// (sameMotorRule; fc_msp.c:448-454)
+const MOTOR_ROUNDING = 1;
+
 // Distance from middle a servo is driven to while identifying, chosen on the safety page.
 // Small by default: a servo that is not centred, or a function whose end stop is near 1500 us
 // (spoiler closed, gear retracted), must not be driven hard into its stop. Never beyond the
@@ -619,7 +623,7 @@ function restoreMismatches(backup, readBack, lcTouched = [], motorsTouched = fal
     if (motorsTouched) {
         const wantM = backup.motorRules || [];
         const gotM = readBack.motorRules || [];
-        if (!Array.isArray(backup.motorRules) || wantM.length !== gotM.length || !wantM.every((x, i) => sameMotorRule(x, gotM[i]))) {
+        if (!Array.isArray(backup.motorRules) || wantM.length !== gotM.length || !wantM.every((x, i) => sameMotorRule(x, gotM[i], MOTOR_ROUNDING))) {
             out.push('motorRules');
         }
     }
@@ -884,7 +888,7 @@ function profileMismatches(now, planned, other) {
         if (!servos) out.push({ part: 'servoRules', other: false });
         const motors = planned.motorWrites.every((w) => {
             const r = now.own.motorRules[w.index];
-            return !!r && (w.throttle ? sameMotorRule(r, w) : !r.throttle);
+            return !!r && (w.throttle ? sameMotorRule(r, w, MOTOR_ROUNDING) : !r.throttle);
         });
         if (!motors) out.push({ part: 'motorRules', other: false });
     }
@@ -892,6 +896,13 @@ function profileMismatches(now, planned, other) {
         if (!sameSlots(now.other[part], other?.[part])) out.push({ part, other: true });
     });
     return out;
+}
+
+// Both mixer profiles as read back against an earlier read, slot by slot (a gap in the rules may stay).
+// Returns [{ part, other }] as profileMismatches
+function profileChanges(now, before) {
+    const own = profileMismatches({ other: now.own }, null, before.own).map(({ part }) => ({ part, other: false }));
+    return [...(sameMixerFields(now.own.mixer, before.own.mixer) ? [] : [{ part: 'mixer', other: false }]), ...own, ...profileMismatches(now, null, before.other)];
 }
 
 /*
@@ -911,9 +922,9 @@ function motorSlotGap(slots) {
 }
 
 export {
-    probeDiffThrustOperation,
+    probeDiffThrustOperation, MOTOR_ROUNDING,
     freesMotorOutputs, motorMixerSlots, motorSlotGap, hasMotorSlots,
-    servoMixerSlots, mixerFields, sameMixerFields, profileMismatches, bootedAfter,
+    servoMixerSlots, mixerFields, sameMixerFields, profileMismatches, profileChanges, bootedAfter,
     ServoWizardSession, needsProvisionalMixer, isProvisionalMixer, makeBackup, resumePlan, isLeftover,
     driveTarget, servoRange, preflight, restoreMismatches, mspResult, closePlan, safetyNote, DRIVE_OFFSET_US, DRIVE_OFFSETS_US,
     oscillateTarget, OSCILLATE_PERIOD_MS, poseTargets, ControlPose,

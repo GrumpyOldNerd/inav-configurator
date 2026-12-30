@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { read } from './helpers/cut.mjs';
 import { dataModule } from './helpers/dataModule.mjs';
 import { makeHarness } from './helpers/harness.mjs';
+import { motorWord } from './helpers/firmwareMotor.mjs';
 import { makeMspLoader } from './helpers/mspHelperLoader.mjs';
 import * as G from '../js/servoWizardGenerator.js';
 import * as S from '../js/servoWizardSession.js';
@@ -33,7 +34,7 @@ const slotsOf = (...throttle) => throttle.map((v) => ({ throttle: v, roll: 0, pi
 // fc_msp.c mspSerializeMotorMixer: U16 (value + 2) * 1000 for throttle, roll, pitch, yaw; the own profile, then the other
 function motorMixerBytes(own, other) {
     const view = new DataView(new ArrayBuffer(2 * SLOTS * 8));
-    [...slots(own), ...slots(other)].forEach((r, i) => [r.throttle, r.roll, r.pitch, r.yaw].forEach((v, k) => view.setUint16(i * 8 + k * 2, Math.round((v + 2) * 1000), true)));
+    [...slots(own), ...slots(other)].forEach((r, i) => [r.throttle, r.roll, r.pitch, r.yaw].forEach((v, k) => view.setUint16(i * 8 + k * 2, motorWord(v), true)));
     return view;
 }
 
@@ -230,7 +231,9 @@ test('the provisional mixer may be saved: no way back to the build, whose backup
 });
 
 test('both reads of the motor mixer take the answer, not FC.MOTOR_RULES', () => {
-    for (const name of ['loadState', 'restoreBackupToFc']) assert.match(part(`async function ${name}(`, '\n}'), /takeMotorMixer\(await mspCall\(MSPCodes\.MSP2_COMMON_MOTOR_MIXER\)\);/);
+    assert.match(part('async function loadState(', '\n}'), /takeMotorMixer\(await mspCall\(MSPCodes\.MSP2_COMMON_MOTOR_MIXER\)\);/);
+    // the restore reads both profiles back (requirePlanned)
+    assert.match(part('async function readProfiles(', '\n}'), /const motorAnswer = await read\(MSPCodes\.MSP2_COMMON_MOTOR_MIXER\);[\s\S]*takeMotorMixer\(motorAnswer\);/);
     assert.deepEqual(S.motorMixerSlots(new DataView(new ArrayBuffer(0)), 12), { own: null, other: null }, 'not read: not known, so asked');
 });
 
@@ -430,7 +433,7 @@ describe('another mixer profile than that of the run: nothing is written to it',
         const last = (source, write) => { const i = source.indexOf(write); assert.ok(i > 0, write); return source.slice(source.lastIndexOf('await ', i - 1), i).trim(); };
         assert.equal(last(part('    apply: async () => {', '\n    },'), 'setMixerConfigForBuild();'), 'await requireRunProfile();');
         assert.equal(last(part('async function writeFinalToRam(', '\n}'), 'setMixerConfigForBuild();').split('\n')[0], 'await requireRunProfile();');
-        assert.equal(last(part('async function restoreBackupToFc(', '\n}'), 'Object.assign(FC.MIXER_CONFIG'), 'await requireRunProfile();');
+        assert.equal(last(part('async function restoreBackupToFc(', '\n}'), 'Object.assign(FC.MIXER_CONFIG').split('\n')[0], 'await requireRunProfile();');
         // and both profiles read back right before every save: the switch may flip during the writes, and back
         for (const step of ["    'write-provisional': async () => {", '    apply: async () => {']) assert.match(last(part(step, '\n    },'), 'await saveToEeprom();'), /^await requirePlanned\(\{/);
         const apply = part('    apply: async () => {', '\n    },');

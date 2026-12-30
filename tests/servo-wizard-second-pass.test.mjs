@@ -57,7 +57,9 @@ function wizard(build, { servos = {}, lcs = {}, rules = [], result = null, key =
         logicConditionPayload: (c) => c,
         mspCall: async (_, { index, role, ...c }) => { fc.lc[index] = { ...c }; },
         fcIo: { writeServoConfig: async (i, c) => { fc.servo[i] = { ...c }; }, readServoConfig: async () => copy(fc.servo),
-            readServoRules: async () => copy(fc.rules), isArmed: async () => !!fc.armed },
+            readServoRules: async () => copy(fc.rules), isArmed: async () => !!fc.armed, mixerProfile: async () => 0 },
+        // both mixer profiles around the Throws Wizard's save: servo-wizard-profile-switch.test.mjs
+        throwsBefore: null, readBeforeThrows: async () => ({ profile: 0, own: { servoRules: copy(fc.rules) } }), readBesidePage: async () => ({}), profileChanges: () => [], mixedByThrows: async () => null,
         // skewRule: the next n rule writes land with another rate (read back must catch it)
         writeServoRule: async (slot, { target, input, rate, speed, condition }) => {
             fc.rules[slot] = { target, input, rate: fc.skewRule-- > 0 ? rate + 1 : rate, speed, condition };
