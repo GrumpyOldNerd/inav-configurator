@@ -717,7 +717,8 @@ async function markBoot() {
 
 // "Continue" after an interruption: identification only after the boot with the provisional mixer
 async function continueTarget() {
-    const booted = bootedSince(W.provisionalBoot, { uptime: await readUptime(), at: Date.now() });
+    // the clock first: a slow answer never looks like a boot
+    const booted = bootedSince(W.provisionalBoot, { at: Date.now(), uptime: await readUptime() });
     return continuePage({ provisionalSaved: W.provisionalSaved, provisionalOnFc: hasProvisional(W.build), booted });
 }
 
@@ -940,6 +941,7 @@ async function readProfiles(run = W.mixerProfile) {
 // the mixer is read once more, and twice: nothing tells yet which rules belong to which profile. Returns
 // the other profile, for the backup
 async function readBeforeRun() {
+    await refuseMixedThrows({ at: Date.now(), uptime: await readUptime() });
     const first = await readProfiles();
     const found = first && await readProfiles();
     if (!found || profileMismatches(found, null, first.other).length) throw new Error(t('servoWizardOtherMixerProfile', [W.mixerProfile + 1]));
@@ -969,9 +971,10 @@ async function requireOtherProfile() {
     const single = !found.other.servoRules.length && !found.other.motorRules.length;
     const known = W.backup.other ?? (single ? found.other : undefined);
     const changed = known ? profileMismatches(found, null, known) : [];
-    // the run's own profile shows what was sent: it did not land in the other one
-    const open = !!W.lastWrite?.mixerOpen && !single && !sameMixerFields(found.own.mixer, W.lastWrite.mixerOpen);
+    // the run's own profile shows what was sent: it did not land in the other one. No proof once they were mixed
+    const open = !!W.lastWrite?.mixerOpen && !single && (W.lastWrite.mixed || !sameMixerFields(found.own.mixer, W.lastWrite.mixerOpen));
     if (known && !changed.length && !open) {
+        W.mixerProfile ??= found.profile;
         W.backup.other = known;
         if (W.lastWrite?.mixerOpen || W.lastWrite?.mixed) {
             Object.assign(W.lastWrite, { mixerOpen: null, mixed: false });
@@ -993,12 +996,15 @@ async function requireOtherProfile() {
     // both may be airplanes: the provisional mixer tells which one is the run's
     if (!known && !isProvisionalMixer(found.own.servoRules) && isProvisionalMixer(found.other.servoRules)) throw new Error(t('servoWizardNoAirplaneProfile'));
     W.mixerProfile = found.profile;
+    let warning = null;
+    if (W.lastWrite?.mixed && parts.length) warning = mixedProfiles(parts, W.mixerProfile, 'servoWizardOtherProfileMaybeMixed');
+    else if (changed.length) warning = new Error(t('servoWizardOtherProfileChanged', [otherProfile() + 1]));
+    // while leaving it is only in the log: not told yet, the next step on the page says it
+    if (warning && W.leaving) throw warning;
     W.backup.other = found.other;
-    const mixed = !!W.lastWrite?.mixed;
     if (W.lastWrite) Object.assign(W.lastWrite, { mixerOpen: null, mixed: false });
     updateRun();
-    if (mixed && parts.length) throw mixedProfiles(parts, W.mixerProfile, 'servoWizardOtherProfileMaybeMixed');
-    if (changed.length) throw new Error(t('servoWizardOtherProfileChanged', [otherProfile() + 1]));
+    if (warning) throw warning;
 }
 
 const otherProfile = (run = W.mixerProfile) => (run === 0 ? 1 : 0);
@@ -3264,20 +3270,26 @@ async function mixedByThrows() {
     if (now?.profile === profiles.profile) parts = profileChanges(now, profiles);
     // the other one is active: its settings were not read before, and nothing here writes them
     else if (now) parts = profileChanges({ own: { ...now.other, mixer: profiles.own.mixer }, other: now.own }, profiles);
-    if (parts.length) return mixedProfiles(parts, profiles.profile, 'servoDeflectionsProfilesMixed');
+    const ownOnly = now?.profile === profiles.profile && !parts.some((p) => p.other);
+    if (parts.length) return Object.assign(mixedProfiles(parts, profiles.profile, 'servoDeflectionsProfilesMixed'), { ownOnly });
     throwsBefore = null;
     return null;
 }
 
-// Before the first write: nothing mixed is left from a save before, and the rules are the page's
+// Nothing mixed is left from a save before (also asked by a new run, readBeforeRun). If only the active
+// profile differs (a restore that did not get through), no switch did it: told once to open the page again
+async function refuseMixedThrows(clock) {
+    const mixed = throwsBefore && throwsBefore.fc === fcKey() && !bootedAfter(throwsBefore, clock) && await mixedByThrows();
+    if (mixed && !mixed.ownOnly) throw mixed;
+    throwsBefore = null;
+    if (mixed) throw switchedInThrows();
+}
+
+// Before the first write: nothing mixed is left, and the rules are the page's
 async function readBeforeThrows(rules) {
     // the clock first: a slow answer never looks like a boot
     const clock = { at: Date.now(), uptime: await readUptime() };
-    if (throwsBefore && throwsBefore.fc === fcKey() && !bootedAfter(throwsBefore, clock)) {
-        const mixed = await mixedByThrows();
-        if (mixed) throw mixed;
-    }
-    throwsBefore = null;
+    await refuseMixedThrows(clock);
     // twice, as readBeforeRun
     const first = await readBesidePage(null);
     const profiles = first && await readBesidePage(first.profile);
