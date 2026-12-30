@@ -16,6 +16,8 @@ import {
     getReorderAvailability, reorderMotorRules, motorSpinDirection, REORDER_REASON,
 } from './motorReorder';
 import motorReorderDialog from './motorReorderDialog';
+import { releaseSaves } from './heldSaves';
+import mspQueue from './serial_queue';
 import { profileChanges, sameMixerFields } from './servoWizardSession';
 import { vtolReorderAvailability, vtolReorderSource } from './../tabs/vtolReorder';
 import { fcIo, motorPlanWrites, mspCall, readBesidePage, readMotorRulesPlain, writeMotorRules, writing } from './../tabs/servoWizard';
@@ -103,6 +105,7 @@ async function writeReordered(snapshot, assignment, stillSaving) {
         await writeMotorRules(writes);
         const now = await readBesidePage(snapshot.profile);
         if (!now || profileChanges(now, { ...before, own: { ...before.own, motorRules: writes } }).length) throw new Error('motor rules read back differently');
+        releaseSaves();
     };
     try {
         await write(reordered);
@@ -161,8 +164,12 @@ function directionsFor(positionToCurrent) {
 
 function openDialog() {
     const result = availability();
-    if (!result.available) {
+    if (!result.available || saving) {
         refreshButton();
+        return;
+    }
+    if (mspQueue.savesHeld) { // a part of other rules: releaseSaves() here would let them be saved
+        GUI.log(i18n.getMessage('mspSaveHeld'));
         return;
     }
     if (hasTwoProfiles()) {

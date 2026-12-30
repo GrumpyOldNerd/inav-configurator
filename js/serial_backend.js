@@ -33,6 +33,7 @@ import { isServoTesterUnsupportedByTarget, isServoTesterOnlyFirmware } from './s
 import cliTab from '../tabs/cli';
 import javascriptProgrammingTab from '../tabs/javascript_programming';
 import { servoWizardRunPending, servoHoldRecovery } from '../tabs/servoWizard';
+import { checkHeldSaves } from './heldSaves';
 import { vtolReorderRecovery } from '../tabs/vtolReorder';
 
 var SerialBackend = (function () {
@@ -461,7 +462,7 @@ var SerialBackend = (function () {
         // A MANUAL slot or held servo the servo wizards left in RAM when the connection
         // was lost is undone before any tab can save it (servoHoldRecovery never rejects)
         // and a VTOL motor reorder that was cut off goes back to its backup (then the FC reboots)
-        defaultsDialog.init().then(() => servoHoldRecovery()).then(() => vtolReorderRecovery()).then( (rebooting) => {
+        checkHeldSaves().then(() => defaultsDialog.init()).then(() => servoHoldRecovery()).then(() => vtolReorderRecovery()).then( (rebooting) => {
             if (rebooting) {
                 return;
             }
@@ -625,6 +626,7 @@ var SerialBackend = (function () {
             // Reset state BEFORE adding receive listeners to ensure any
             // garbage bytes or boot messages don't corrupt the MSP decoder
             FC.resetState();
+            mspQueue.savesHeld = false; // checkHeldSaves() asks for this FC
             MSP.disconnect_cleanup();
             privateScope.ltmProtocolGate.reset();
 

@@ -15,6 +15,7 @@ import { PLATFORM } from './model'
 import i18n from './localization';
 import SerialBackend from './serial_backend';
 import MSP from './msp';
+import mspQueue from './serial_queue';
 import MSPCodes  from './../js/msp/MSPCodes';
 import mspHelper  from './msp/MSPHelper';
 import update from './globalUpdates';
@@ -305,6 +306,12 @@ $(function() {
 
                 if (GUI.allowedTabs.indexOf(tab) < 0) {
                     GUI.log(i18n.getMessage('tabSwitchUpgradeRequired', [tabName]));
+                    return;
+                }
+
+                // its commands save past the MSP queue
+                if (tab === 'cli' && mspQueue.savesHeld) {
+                    GUI.log(i18n.getMessage('mspSaveHeld'));
                     return;
                 }
 
@@ -811,14 +818,7 @@ $(function() {
             // Stop poller before the confirm dialog: a status poll arriving during
             // the async await would reset the dropdown back to the old value.
             interval.remove('global_data_refresh');
-            if (!await dialog.confirm(i18n.getMessage("changeMixerProfileReboot")))
-            {
-                $(this).val(previousMixerProfile);
-                interval.add('global_data_refresh', periodicStatusUpdater.run, periodicStatusUpdater.getUpdateInterval(CONFIGURATOR.connection.bitrate), false);
-                return;
-            }
-            // global_data_refresh already removed; proceed with profile switch.
-            MSP.send_message(MSPCodes.MSP2_INAV_SELECT_MIXER_PROFILE, [mixerprofile], false, function () {
+            const switchProfile = () => MSP.send_message(MSPCodes.MSP2_INAV_SELECT_MIXER_PROFILE, [mixerprofile], false, function () {
                 GUI.tab_switch_cleanup(function() {
                     GUI.log(i18n.getMessage('setMixerProfile', [mixerprofile + 1]));
                     GUI.log(i18n.getMessage('deviceRebooting'));
@@ -826,6 +826,12 @@ $(function() {
                     MSP.send_message(MSPCodes.MSP_SET_REBOOT, false, false);
                 });
             });
+            // send_message() refuses the switch while saves are held
+            if (!await dialog.confirm(i18n.getMessage("changeMixerProfileReboot")) || !switchProfile())
+            {
+                $(this).val(previousMixerProfile);
+                interval.add('global_data_refresh', periodicStatusUpdater.run, periodicStatusUpdater.getUpdateInterval(CONFIGURATOR.connection.bitrate), false);
+            }
         });
 
         var profile_e = $('#profilechange');

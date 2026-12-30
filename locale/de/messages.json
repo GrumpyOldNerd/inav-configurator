@@ -6152,6 +6152,9 @@
     "reset": {
         "message": "Reset"
     },
+    "mspSaveHeld": {
+        "message": "<span style=\"color: red\">Geht gerade nicht, nichts gespeichert.</span> Der Flight Controller hat erst einen Teil der neuen Mischer- oder Servo-Einstellungen, und nichts kann speichern, bis alle geschrieben sind. Kommt diese Meldung wieder, trenne den Flight Controller von USB und Akku, stecke ihn wieder an und klicke auf Verbinden."
+    },
     "illegalStateRestartRequired": {
         "message": "Ungültiger Zustand. Neustart erforderlich."
     },
@@ -7371,7 +7374,7 @@
         "message": "Ausschläge nicht gespeichert: Die vorherigen Neutral- und Endpunkte und Positionen wurden zurückgeschrieben (RAM)."
     },
     "servoDeflectionsRestoreFailed": {
-        "message": "Zurückschreiben der vorherigen Neutral- und Endpunkte und Positionen fehlgeschlagen ($1): Der Flight Controller kann halb geschriebene Werte im RAM haben. Nicht speichern; neu verbinden oder neu starten."
+        "message": "Zurückschreiben der vorherigen Neutral- und Endpunkte und Positionen fehlgeschlagen ($1): Der Flight Controller hat vielleicht nur einen Teil davon. Speichere in keinem Tab, trenne den Flight Controller von USB und Akku und verbinde dann neu."
     },
     "servoWizardHeldNoSave": {
         "message": "Nicht gespeichert: Ein Servo wird noch gehalten oder MANUAL ist noch gesetzt. Freigeben (oder neu verbinden) und erneut speichern."
@@ -8337,7 +8340,7 @@
         "message": "Servo-Wizard verlassen: Mischer, Servo-Einstellungen und Logic Conditions sind wieder wie vor dem Lauf (RAM)."
     },
     "servoWizardCloseRestoreFailed": {
-        "message": "Servo-Wizard verlassen, aber die Wiederherstellung ist fehlgeschlagen. Speichere in keinem Tab etwas und flieg nicht. Öffne den Wizard erneut und wähle „Abbrechen und wiederherstellen“ oder mach den FC stromlos. Grund: $1"
+        "message": "Servo-Wizard verlassen, aber die Wiederherstellung ist fehlgeschlagen. Speichere in keinem Tab etwas und flieg nicht. Disarme den FC, öffne den Wizard erneut und wähle „Abbrechen und wiederherstellen“. Stromlos machen reicht nur, wenn er zwischendurch nicht gearmt war: Beim Disarmen kann er von selbst speichern. Grund: $1"
     },
     "servoWizardLogicRestored": {
         "message": "Servo-Wizard: Logic Conditions $1 des abgebrochenen Laufs wiederhergestellt (RAM)."

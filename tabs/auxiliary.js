@@ -813,7 +813,7 @@ function rowModeRanges() {
 }
 
 // MSP refuses these writes for the rest of the connection, without calling back: the FC's answer with the
-// values they hand back could not be read. MSP_EEPROM_WRITE and MSP_SET_REBOOT are never refused.
+// values they hand back could not be read. MSP_EEPROM_WRITE and MSP_SET_REBOOT are never refused for that.
 function radioWizardWriteBlocked(codes) {
     return codes.some(function (code) { return MSP.blockedWriteSource(code) !== false; });
 }

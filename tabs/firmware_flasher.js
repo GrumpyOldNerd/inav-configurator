@@ -894,6 +894,10 @@ firmwareFlasherTab.initialize = function (callback) {
 
         $('a.backup_config').on('click', function () {
             if (GUI.connect_lock) return;
+            if (mspQueue.savesHeld) { // it would hold rules written in part
+                GUI.log(i18n.getMessage('mspSaveHeld'));
+                return;
+            }
 
             var port = String($('div#port-picker #port').val());
             if (port === '0' || port === 'DFU') {

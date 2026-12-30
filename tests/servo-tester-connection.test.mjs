@@ -83,7 +83,7 @@ describe('connecting', () => {
             GUI,
             i18n: { getMessage: key => key },
             dialog: { alert: message => alerts.push(message) },
-            defaultsDialog: { init: () => new Promise(() => {}) },
+            checkHeldSaves: () => new Promise(() => {}),
             update: { firmwareVersion() {} },
             timeout: { add() {}, remove: name => stopped.push(name) },
             $: selector => ({

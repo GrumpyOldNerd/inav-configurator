@@ -79,11 +79,15 @@ function problemSubject({ motor, axis, surface }) {
 
 /* ---------------- FC ---------------- */
 
-// fn(io) changes profiles and saves: without the wizard's MANUAL slot, no servo held, no status poll
+// fn(io) changes profiles and saves: without the wizard's MANUAL slot, no servo held, no status poll.
+// Every profile change saves what is written so far, so only its own go through until fn has read back
+// everything (releaseSaves), as written or as it was before
 function vtolTask(fn) {
+    const own = (code, bytes) => mspCall(code, bytes, true);
     return manualMode.without(() => withPollPaused(async () => {
         try {
-            return await fn({ ...fcIo, ...vtolSwitchIo, ...mixerIo((code, bytes) => mspCall(code, bytes).then((r) => r.data)), writeMotorRule,
+            const result = await fn({ ...fcIo, ...vtolSwitchIo, ...mixerIo((code, bytes) => own(code, bytes).then((r) => r.data)), writeMotorRule,
+                selectProfile: (index) => own(MSPCodes.MSP2_INAV_SELECT_MIXER_PROFILE, [index]),
                 writeServoRules: (rules) => {
                     putServoRules(rules);
                     return sendServoRules();
@@ -91,8 +95,13 @@ function vtolTask(fn) {
                 save: async () => {
                     // the FC refuses it while armed: said in plain words
                     if (await vtolSwitchIo.isArmed()) throw new Error(t('servoWizardArmed'));
-                    await vtolSwitchIo.save();
+                    await own(MSPCodes.MSP_EEPROM_WRITE);
                 } });
+            releaseSaves();
+            return result;
+        } catch (e) {
+            if (e.restored) releaseSaves();
+            throw e;
         } finally {
             await vtolSwitchIo.readProfiles().catch(() => {});
         }
