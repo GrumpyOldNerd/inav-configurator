@@ -25,7 +25,7 @@ import { sliderRange } from './../js/servoDeflections';
 import { fixedWingKind, tuningLog } from './../js/fixedWingTuning.js';
 import { PROP, SPIN, TILT, LAYOUTS, MIN_MOTORS_TO_DROP } from './../js/vtolMixer.js';
 import { isTilt, isTiltOrdered, TILT_POSITIONS, tiltRear, limitTilt, tiltStart, vtolProfiles } from './../js/vtolBuild.js';
-import { writeProvisionalVtol, writeFinalVtol, restoreVtol, latestSwitch, hadAutotransition, vtolSwitchProblems, mixerIo, fitTransition, FULL_POWER, TRANSITION_RAMP, TRANSITION_TIMER_SETTING } from './../js/vtolWrite.js';
+import { writeProvisionalVtol, writeFinalVtol, restoreVtol, latestSwitch, hadAutotransition, hasTransitionMotor, vtolSwitchProblems, mixerIo, fitTransition, FULL_POWER, TRANSITION_RAMP, TRANSITION_TIMER_SETTING } from './../js/vtolWrite.js';
 import { differs, helperChannel, headtrackerChannels, readVtolSwitch, hasAutotransition, transitionTimer, shortestTimer, VTOL_SWITCH_DEFAULTS } from './../js/vtolSwitch.js';
 import { hasHoverProfile, vtolSwitchIo, problemTexts, reasonText } from './vtolSwitch.js';
 import { newHolder } from './servoDeflections';
@@ -572,6 +572,18 @@ const withTimers = (profiles) => profiles.map((p, i) => {
 // Not per profile, see js/vtolWrite.js writeFinalVtol
 const sharedLines = () => (hasTilt() && W.vtol.fc.autotransition ? Object.entries(FULL_POWER).map(([name, value]) => `set ${name} = ${value}`) : []);
 
+// The settings "Apply" changes besides the mixers, as js/vtolWrite.js writeFinalVtol does
+function tuningNote() {
+    const profiles = finalProfiles();
+    const hover = profiles[1].settings;
+    return [t('servoWizardVtolApplyTuning', [t('fixedWingKind_' + fixedWingKind(W.build.tail))]),
+        hasTransitionMotor(profiles) && t('servoWizardVtolApplyAirmode'),
+        hover[TRANSITION_RAMP] && W.vtol.fc.autotransition && t('servoWizardVtolApplyFullPower'),
+        // a switch of ours is written anew with the variant of this build (js/vtolSwitch.js applyVtolSwitch)
+        W.vtol.fc.autotransition && (hover.tailsitter_orientation_offset ? t('servoWizardVtolApplyAutotransition')
+            : switchAfter().current && t('servoWizardVtolApplyAutotransitionOn'))].filter(Boolean).join(' ');
+}
+
 const canApply = () => confirmations().every(({ key }) => W.vtol.accepted[key]);
 const finalProfiles = () => vtolProfiles(runGen(), [W.mixer.rules, W.vtol.hover.rules]);
 
@@ -586,6 +598,7 @@ function contentApply() {
     ${transitionNotes()}
     ${W.lc ? spoilerWarnings(W.lc, W.gen.build.channels.spoiler) : ''}
     ${compensationNotes()}
+    ${noteP(tuningNote())}
     ${confirmations().map(({ key, text }) => toggleRow('data-accept', key, !!W.vtol.accepted[key], text)).join('')}
     ${noteP(`${W.mixer.servos.length ? `${t('servoWizardVtolApplyThrows')} ` : ''}${t('servoWizardVtolApplyNote')}`)}
     <div class="servo-wizard-buttons">
@@ -608,9 +621,10 @@ async function apply() {
         saveRun('control');
     };
     try {
-        const { tuning, airmode, autotransition, fullPower } = await vtolTask((io) => writeFinalVtol({ backup: W.backup, profiles: finalProfiles(), servoConfigs: runServoConfigs(), conditions: W.lcWrites,
+        const { tuning, airmode, autotransition, fullPower, tpaOnYaw } = await vtolTask((io) => writeFinalVtol({ backup: W.backup, profiles: finalProfiles(), servoConfigs: runServoConfigs(), conditions: W.lcWrites,
             kind: fixedWingKind(W.build.tail), radio: W.vtol.fc.radio, keep }, io));
         tuning.flatMap(([kind, changes]) => tuningLog(kind, changes, t)).forEach((line) => GUI.log(line));
+        if (tpaOnYaw) GUI.log(t('servoWizardVtolTpaOnYaw'));
         if (airmode) GUI.log(t('servoWizardVtolAirmode'));
         if (autotransition) GUI.log(t('servoWizardVtolAutotransition'));
         if (fullPower) GUI.log(t('servoWizardVtolFullPower'));
