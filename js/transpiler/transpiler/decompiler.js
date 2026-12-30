@@ -23,6 +23,8 @@ import { indexLcs, readsOf, writesBetween, writesOf, overlaps, effectsOf, confli
 import { ActionDecompiler } from './action_decompiler.js';
 import { buildReverseMapping } from './api_mapping_utility.js';
 import { ActivatorHoistingManager } from './activator_hoisting.js';
+import { JavaScriptParser } from './parser.js';
+import { Optimizer } from './optimizer.js';
 
 /** Whether an LC slot holds anything, enabled or not */
 const isConfigured = lc => !!(lc.enabled || lc.activatorId !== -1 || lc.operation ||
@@ -539,10 +541,10 @@ class Decompiler {
         codeBlocks.push(this.positionedConst(item.lc, conditions, item.at));
         previousIf = null;
       } else {
-        previousIf = this.renderRoot(item, conditions, codeBlocks, previousIf, positioned);
+        previousIf = this.onlyIfCompiled(codeBlocks, () => this.renderRoot(item, conditions, codeBlocks, previousIf, positioned));
       }
       for (const group of deferred.get(i) || []) {
-        codeBlocks.push(this.renderDeferred(group, conditions));
+        this.onlyIfCompiled(codeBlocks, () => codeBlocks.push(this.renderDeferred(group, conditions)));
         previousIf = null;
       }
     });
@@ -555,6 +557,28 @@ class Decompiler {
     codeBlocks.splice(latchDeclarationsAt, 0, ...assigned.map(index => `var ${this.stickyVarNames.get(index)};`));
 
     return codeBlocks;
+  }
+
+  /**
+   * Runs render, which may add a statement to codeBlocks. The compiler drops an `if` whose condition
+   * is never true, such as `5 === 6`, so the LCs of such a statement do not count as written.
+   * @private
+   */
+  onlyIfCompiled(codeBlocks, render) {
+    const written = new Set(this.writtenLcs);
+    const result = render();
+    if (this.isDropped(codeBlocks.at(-1))) this.writtenLcs = written;
+    return result;
+  }
+
+  /** @private */
+  isDropped(statement) {
+    try {
+      const ast = new JavaScriptParser().parse(statement);
+      return ast.statements.length > 0 && new Optimizer().optimize(ast).statements.length === 0;
+    } catch {
+      return false; // does not compile at all, so nothing can be saved
+    }
   }
 
   /**
@@ -1507,6 +1531,7 @@ class Decompiler {
 
           const referencedLC = allConditions.find(lc => lc.index === value);
           if (referencedLC) {
+            visited = new Set([...visited, value]);
             // Check if this LC was hoisted to a variable (has activator, referenced as operand)
             const hoistedVarName = this.hoistingManager?.getHoistedVarName(value);
             if (hoistedVarName) {
@@ -1549,7 +1574,7 @@ class Decompiler {
               // UNLESS we're already inside the same activator context
               if (referencedLC.activatorId !== -1 && referencedLC.activatorId !== this._currentActivatorContext &&
                   !this.isActivatorInContext(referencedLC, allConditions)) {
-                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set(visited));
+                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, visited);
                 return `(${activatorExpr} ? ${edgeExpr} : 0)`;
               }
               return edgeExpr;
@@ -1562,7 +1587,7 @@ class Decompiler {
               // UNLESS we're already inside the same activator context
               if (referencedLC.activatorId !== -1 && referencedLC.activatorId !== this._currentActivatorContext &&
                   !this.isActivatorInContext(referencedLC, allConditions)) {
-                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set(visited));
+                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, visited);
                 return `(${activatorExpr} ? ${delayExpr} : 0)`;
               }
               return delayExpr;
@@ -1571,15 +1596,13 @@ class Decompiler {
             // UNLESS we're already inside the same activator context (avoid redundant wrapping)
             const wrap = referencedLC.activatorId !== -1 && referencedLC.activatorId !== this._currentActivatorContext &&
               !this.isActivatorInContext(referencedLC, allConditions);
-            visited.add(value);
             // Inside `activator ? (...) : 0` the activator is known true; without that context
             // each LC it gates would test it again, repeating the chain at every level
             const result = wrap
               ? this.decompileConditionWithActivatorContext(referencedLC, allConditions, visited, referencedLC.activatorId)
               : this.decompileCondition(referencedLC, allConditions, visited);
-            visited.delete(value);
             if (wrap) {
-              const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set(visited));
+              const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, visited);
               return `(${activatorExpr} ? (${result}) : 0)`;
             }
             return result;
