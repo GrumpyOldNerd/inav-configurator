@@ -3649,6 +3649,6 @@ export {
     render, box, button, helpIcon, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, toReboot, motorPlanFor, otherMotors, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
     runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
-    runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused, withTimeout, MSP_TIMEOUT_MS,
+    runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused, withTimeout, MSP_TIMEOUT_MS, writing, refuseMixedThrows, readUptime,
 };
 export default servoWizard;

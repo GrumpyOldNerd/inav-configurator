@@ -36,7 +36,7 @@ import {
     render, box, button, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, toReboot, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
     runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
-    runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused,
+    runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused, writing, refuseMixedThrows, readUptime,
 } from './servoWizard.js';
 
 // Part of W for a VTOL, new for every run
@@ -678,6 +678,9 @@ async function abort() {
 // Instead of the actions and contents of the same name for an airplane
 const VTOL_ACTIONS = {
     'build-next': async () => {
+        // the first profile change of the write saves what the Throws Wizard may have left mixed (readBeforeRun);
+        // only reads, told as for an airplane
+        await writing(async () => refuseMixedThrows({ at: Date.now(), uptime: await readUptime() }));
         startBuildRun();
         toReboot();
     },
