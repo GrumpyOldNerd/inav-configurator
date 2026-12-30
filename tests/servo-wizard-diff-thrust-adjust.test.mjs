@@ -563,7 +563,10 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], slots = empty(
     recordedSlot: () => (s.record && Number.isInteger(s.record.slot) ? s.record.slot : null), recordedServos: () => Object.keys((s.record || {}).servos || {}),
     mspCall: async (code, data) => {
         s.msp.push(code);
-        if (code === 'status') s.probes++;
+        if (code === 'status') {
+            s.probes++;
+            s.probedHeld = !!s.held;
+        }
         if (code === 'setLc') await f.io.write([data]);
         if (code === 'adjustments') {
             if (!adjustments) throw new Error('No answer');
@@ -586,7 +589,7 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], slots = empty(
     s.handlers = {};
     const view = { off: () => {}, on: (event, element, fn) => { s.handlers[`${event} ${element}`] = fn; } };
     const none = { getInactive: () => [], getServoRulesCount: () => 36 };
-    Object.assign(env, { endSession: noop, $: () => view, userAction: (fn) => { s.action = fn(); }, withTimeout: async () => null, mspHelper: { getSetting: () => null, logicConditionsComplete: () => true },
+    Object.assign(env, { endSession: noop, $: () => view, userAction: (fn) => { s.action = fn(); }, writing: async (fn) => { s.held = true; await fn(); s.held = false; }, withTimeout: async () => null, mspHelper: { getSetting: () => null, logicConditionsComplete: () => true },
         MSP_TIMEOUT_MS: 1, SERVO_PROTOCOL_SBUS: [] });
     Object.assign(env.FC, { isMotorOutputEnabled: () => true, SERVO_RULES: none, MOTOR_RULES: none });
     // opening the wizard again: the stored build, the motor rules on the FC
@@ -650,6 +653,12 @@ describe('the tab: probe before the final logic conditions', () => {
             await s.toControl();
             assert.deepEqual([s.probes, s.f.writes, s.W.diffThrustLc], [0, [], undefined]);
         }
+    });
+
+    test('ticked: no reload of the tab while the firmware is asked', async () => {
+        const s = wizard(TWIN);
+        await s.tick(true);
+        assert.deepEqual([s.W.diffThrustLc, s.probedHeld, s.held], [true, true, false]);
     });
 
     test('the answer is of this connection: the wizard\'s load of the FC state forgets it', async () => {

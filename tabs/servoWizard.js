@@ -2039,7 +2039,7 @@ function bindView() {
         userAction(async () => {
             // the slider keeps its value: the motor rules carry it, for failsafe
             W.build = normalizeBuild({ ...W.build, diffThrustAdjust: on });
-            if (on) await checkDiffThrust();
+            if (on) await writing(checkDiffThrust);
         });
     });
     $view.on('change.servoWizard', '[data-factor]', function () {
