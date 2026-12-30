@@ -590,13 +590,16 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], sl
     const env = { ...G, ...S, W, FIRST_SERVO: 1, FC: { MIXER_CONFIG: {}, MODE_RANGES: [{ id: 12, auxChannelIndex: 0, range: { start: 900, end: 2100 } }],
         LOGIC_CONDITIONS_STATUS: { getAll: () => f.state } },
     MSPCodes: { MSP_MODE_RANGES: 'ranges', MSP_SET_MODE_RANGE: 'setRange', MSP2_INAV_LOGIC_CONDITIONS_STATUS: 'status', MSP2_INAV_SET_LOGIC_CONDITIONS: 'setLc' },
-    GUI: { connected_to: 'tcp', log: (x) => s.log.push(x) }, t: (k, a) => `${k}${a ? ` ${a}` : ''}`, logError: () => {}, errorText: String,
+    GUI: { connected_to: 'tcp', log: (x) => s.log.push(x) }, t: (k, a) => `${k}${a ? ` ${a}` : ''}`, plain: (k, a) => `${k} ${a}`, logError: () => {}, errorText: String,
     savedEntry: () => ({ build: gen.build, result }), helpIcon: (h) => (h ? `<tip ${h}>` : ''), problemText: (p) => p.code,
     recoveryRecord: () => s.record, writePerFc: (store, key, fc, value) => { s.record = value; }, store: {}, STORE_RECOVERY: 'r',
     recordedSlot: () => (s.record && Number.isInteger(s.record.slot) ? s.record.slot : null), recordedServos: () => Object.keys((s.record || {}).servos || {}),
     mspCall: async (code, data) => {
         s.msp.push(code);
-        if (code === 'status') s.probes++;
+        if (code === 'status') {
+            s.probes++;
+            s.probedHeld = !!s.held;
+        }
         if (code === 'setLc') await f.io.write([data]);
     },
     logicConditionPayload: ({ role, ...c }) => c,
@@ -606,7 +609,7 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], sl
     fcIo: { mixerProfile: async () => 0, isArmed: async () => f.armed, readServoConfig: async () => [], writeServoConfig: noop }, ControlPose: function Pose() {},
     setTimeout: (fn, ms) => f.io.sleep(ms).then(fn), noteP: (x) => `<note ${x}>`, warningP: (x) => `<warning ${x}>`, button: () => '', abortButton: () => '', cliBlock: () => '', twinWarning: () => '',
     mixerSetLines: () => [], WIZARD_HAS_FLAPS: false, putServoRules: () => {} };
-    for (const name of ['saveMixerConfig', 'sendServoRules', 'writeRunServoConfigs', 'setMixerConfigForBuild', 'stopWatchdog', 'startWatchdog', 'saveRun', 'showCheck', 'requireLogicConditions']) env[name] = noop;
+    for (const name of ['saveMixerConfig', 'writeMotorRules', 'sendServoRules', 'writeRunServoConfigs', 'setMixerConfigForBuild', 'stopWatchdog', 'startWatchdog', 'saveRun', 'showCheck', 'requireLogicConditions']) env[name] = noop;
     // the build page: its boxes but the drive as they are, the problems by their code
     Object.assign(env, { inputRow: (input) => input, options: () => '', selectRow: () => '', DRIVE_NAMES: {}, plainRule: Object, plainMotorRule: Object,
         box: (step, html) => html, errorHtml: () => '', airframeRows: () => '', optionRows: () => '', channelRows: () => '', preflightProblems: () => [],
@@ -618,7 +621,7 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], sl
     // no VTOL build, no motor step
     W.vtol = {};
     Object.assign(env, { isVtol: () => false, hasMotorStep: () => false, bindVtol: () => {}, bindMotors: () => {}, endSession: noop, compensationNotes: () => '' });
-    Object.assign(env, { $: () => view, userAction: (fn) => { s.action = fn(); }, withTimeout: async () => null, mspHelper: { getSetting: () => null, logicConditionsComplete: () => true },
+    Object.assign(env, { $: () => view, userAction: (fn) => { s.action = fn(); }, writing: async (fn) => { s.held = true; await fn(); s.held = false; }, withTimeout: async () => null, mspHelper: { getSetting: () => null, logicConditionsComplete: () => true },
         MSP_TIMEOUT_MS: 1, SERVO_PROTOCOL_SBUS: [] });
     Object.assign(env.FC, { isMotorOutputEnabled: () => true, SERVO_RULES: none, MOTOR_RULES: none });
     Object.assign(env, { takeMotorMixer: () => { W.otherMotorRules = other; }, twinWarning: () => '', onAirplane: () => true, lostMotorsNote: () => '' });
@@ -683,6 +686,12 @@ describe('the tab: probe before the final logic conditions', () => {
             await s.toControl();
             assert.deepEqual([s.probes, s.f.writes, s.W.diffThrustLc], [0, [], undefined]);
         }
+    });
+
+    test('ticked: no reload of the tab while the firmware is asked', async () => {
+        const s = wizard(TWIN);
+        await s.tick(true);
+        assert.deepEqual([s.W.diffThrustLc, s.probedHeld, s.held], [true, true, false]);
     });
 
     test('the answer is of this connection: the wizard\'s load of the FC state forgets it', async () => {

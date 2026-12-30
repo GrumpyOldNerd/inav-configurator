@@ -32,7 +32,7 @@ import { newHolder } from './servoDeflections';
 import { motorOrderOf } from './../js/servoWizardMotors.js';
 import { hasMotorStep, toMotors } from './servoWizardMotors.js';
 import {
-    W, t, logError, fcIo, manualMode, mspCall, readLogicConditionsPlain, putServoRules, sendServoRules, writeMotorRule, writeServoConfigs, savedEntry,
+    W, t, plain, esc, logError, fcIo, manualMode, mspCall, readLogicConditionsPlain, putServoRules, sendServoRules, writeMotorRule, writeServoConfigs, savedEntry,
     render, box, button, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, toReboot, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
     runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
@@ -50,7 +50,7 @@ const freshVtol = () => ({
     configs: [],      // servo configs on the FC while the tilt servos are held
     hover: null,      // mixer of the hover profile, W.mixer is the airplane's
     accepted: {},     // confirmations before applying
-    holder: newHolder((e) => tiltError(reasonText(e))),
+    holder: newHolder((e) => tiltError(esc(reasonText(e)))),
 });
 
 const isVtol = () => !!W.build?.vtol;
@@ -271,7 +271,7 @@ async function writeFailed(e) {
         const freed = W.backup?.profiles ? motorsFreed([], backupMotorCount()) : null;
         endRun();
         GUI.log(t('servoWizardVtolNotWritten', [text]));
-        await dialog.alert(t('servoWizardVtolNotWritten', [text]) + (freed ? ` ${freedText(freed)}` : ''));
+        await dialog.alert(plain('servoWizardVtolNotWritten', [text]) + (freed ? ` ${freedText(freed)}` : ''));
         hideView();
         rebootFc();
         return;
@@ -279,7 +279,7 @@ async function writeFailed(e) {
     if (e.restoreFailed) {
         W.safety.prop = false; // "Abort and restore" there asks anew
         W.page = 'interrupted';
-        throw new Error(t('servoWizardVtolRestoreFailed', [text, reasonText(e.restoreFailed)]));
+        throw new Error(plain('servoWizardVtolRestoreFailed', [text, reasonText(e.restoreFailed)]));
     }
     throw new Error(text);
 }
@@ -315,6 +315,7 @@ function tiltServos() {
         .map(({ a, index }) => ({ id: a.surface, index, rate: a.measured, name: surfaceName(surfaceById(a.surface)) }));
 }
 
+// text: HTML, as W.error
 function tiltError(text) {
     Object.assign(W.vtol, { unlocked: null, shown: null });
     W.error = text;
@@ -332,7 +333,7 @@ async function hold(targets) {
 }
 // Without waiting: the page shows what went wrong
 function holding(targets) {
-    hold(targets).catch((e) => tiltError(reasonText(e)));
+    hold(targets).catch((e) => tiltError(esc(reasonText(e))));
 }
 
 async function toTilt() {
@@ -679,7 +680,7 @@ async function abort() {
     }
     await vtolTask((io) => restoreVtol(W.backup, io)).catch((e) => {
         W.page = 'interrupted';
-        throw new Error(t('servoWizardVtolRestoreFailed', [t('servoWizardAbortRestore'), reasonText(e)]));
+        throw new Error(plain('servoWizardVtolRestoreFailed', [t('servoWizardAbortRestore'), reasonText(e)]));
     });
     endRun();
     hideView();

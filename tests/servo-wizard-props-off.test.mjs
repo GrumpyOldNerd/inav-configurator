@@ -109,7 +109,7 @@ function wizard({ now, plan, booted = now, backup, other = [], board = 'MATEKF40
         PLATFORM: { AIRPLANE: 1 }, writeServoConfigs: async (c) => { fc.servo = copy(c); log.push('servos back'); }, backupSlots: (slots) => slots.map((index) => ({ index, ...W.backup.logicConditions[index] })),
         writeLogicConditionSlots: async (list) => { list.forEach(({ index, ...c }) => { fc.lc[index] = c; }); }, loadLogicConditions: async () => { lcRead = copy(fc.lc); }, readLogicConditionsPlain: () => lcRead,
         continueTarget: async () => target, makeBackup: () => { log.push('backup'); return { version: 2, motorRules: own.readMotorRulesPlain() }; }, currentFcPlain: () => ({}), isSitl: () => !board, problemText: (p) => `${p.code} ${p.count} ${p.limit}`, readServoRulesPlain: () => G.provisionalMixer(3), saveBuild: () => {},
-        t: (k, a = []) => `[${[k, ...a].join('|')}]`, warningP: (x) => `<warn>${x}</warn>`, lostMotorsNote: () => '', errorP: (x) => `<error>${x}</error>`, helpIcon: () => '',
+        t: (k, a = []) => `[${[k, ...a].join('|')}]`, plain: (k, a) => `[${[k, ...a].join('|')}]`, warningP: (x) => `<warn>${x}</warn>`, lostMotorsNote: () => '', errorP: (x) => `<error>${x}</error>`, helpIcon: () => '',
         toggleRow: (attr, name, on) => `<toggle ${name} ${on}>`, button: (action, label, cls, disabled = false) => `<button ${action}${disabled ? ' off' : ''}>`,
         smixLines: () => [], mmixLines, mixerSetLines: () => [], presetFor: () => 0, cliBlock: (lines) => lines.join(';'),
         ...(drive ? {} : { motorProblems: () => (W.ownMotorRules && W.otherMotorRules ? [] : [{ code: 'MOTOR_RULES_UNKNOWN' }]), motorPlanFor: () => ({ rules: motors(plan), write: plan !== now, slots: 12, outputs: G.motorOutputCount(motors(plan), other ?? []) }) }),
@@ -873,7 +873,7 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
         const env = { W, log, saveRun: () => { if (saveFails) throw new Error('store'); log.push('saved'); }, logError: () => log.push('logged'),
             startWatchdog: () => log.push('watchdog'), endSession: async () => log.push('session ended'),
             restoreServos: async () => { if (restoreFails) throw new Error('servos'); log.push('servos back'); }, abortAsks: () => null, freedText: String,
-            vtolTask: async () => log.push('restored'), restoreVtol: () => {}, t: (k) => k, reasonText: (e) => e.message, endRun: () => log.push('ended'),
+            vtolTask: async () => log.push('restored'), restoreVtol: () => {}, t: (k) => k, plain: (k) => k, reasonText: (e) => e.message, endRun: () => log.push('ended'),
             hideView: () => {}, GUI: { log: () => {} }, rebootFc: () => log.push('reboot') };
         return { W, log, abort: new Function(...Object.keys(env), `${cutPage('async function abort(', '\n}')}; return abort;`)(...Object.values(env)) };
     };
@@ -921,7 +921,7 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
     const writeFailedOf = (W, log) => {
         const env = { W, motorsFreed: (before, after) => (before.length === 0 && after === 1 ? { pads: ['S4'] } : null), backupMotorCount: () => 1, freedText: ({ pads }) => `freed ${pads}`,
             endRun: () => log.push('ended'), GUI: { log: () => {} }, dialog: { alert: async (text) => log.push(text) }, hideView: () => {}, rebootFc: () => log.push('reboot'),
-            t: (k, a) => `${k}|${a}`, reasonText: (e) => e.message };
+            t: (k, a) => `${k}|${a}`, plain: (k, a) => `${k}|${a}`, reasonText: (e) => e.message };
         return new Function(...Object.keys(env), `${cutPage('async function writeFailed(', '\n}')}; return writeFailed;`)(...Object.values(env));
     };
 
