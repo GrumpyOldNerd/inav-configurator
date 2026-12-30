@@ -995,8 +995,9 @@ function diffThrustRow({ percent, locked, other = false }) {
 // "Adjust in flight" behind it: only with firmware that has the operation (W.diffThrustLc, asked
 // on ticking) and a value above 0 (the firmware takes the sides from the motor rules). A tick
 // already set stays clickable, so it can always be taken off (checkDiffThrust stops Next).
-function diffThrustAdjustRow(b, { percent, locked }) {
-    if (locked) return '';
+// Not while the operation is not used at all (diffThrustOpFor).
+function diffThrustAdjustRow(b, { percent, locked, other = false }) {
+    if (locked || other) return '';
     const zero = percent === 0 ? 'servoWizardDiffThrustAdjustZero' : null;
     const reason = W.diffThrustLc === false ? 'servoWizardDiffThrustAdjustNoFirmware' : zero;
     return toggleRow('data-diff-adjust', 'on', b.diffThrustAdjust, t('servoWizardDiffThrustAdjust'), t('servoWizardDiffThrustAdjustHelp'), !!reason && !b.diffThrustAdjust)
@@ -1632,18 +1633,20 @@ function contentApply() {
     // a twin's differential thrust: the firmware could not be asked, does not have the operation,
     // or others set it too
     const twin = isTwin(W.gen.build.drive);
-    const steers = twin && diffThrustFor(motorBuild(W.build), motorRulesBefore(), onAirplane()).percent > 0;
+    const steers = twin && !otherMotors() && diffThrustFor(motorBuild(W.build), motorRulesBefore(), onAirplane()).percent > 0;
     const notAsked = steers && W.diffThrustLc === undefined;
     const plainYaw = steers && W.diffThrustLc === false;
     const others = twin && W.diffThrustLc !== false ? W.lc?.diffThrustOther ?? [] : [];
     // the slider's fixed value through the logic operation: no longer the plain yaw weights
-    const byRule = !W.build.diffThrustAdjust && !!W.lc?.conditions.some((c) => c.operation === LC.OP_OVERRIDE_DIFF_THRUST);
+    const ownThrust = !!W.lc?.conditions.some((c) => c.operation === LC.OP_OVERRIDE_DIFF_THRUST);
+    const byRule = !W.build.diffThrustAdjust && ownThrust;
     return `
     <p>${t('servoWizardApplySummary', [W.mixer.servos.length, W.mixer.rules.length, lcCount])}</p>
     ${lcCount ? noteP(t('servoWizardApplyLogic', [W.lc.conditions.map((c) => c.index).sort((a, b) => a - b).join(', ')])) : ''}
     ${cleared.length ? noteP(t('servoWizardApplyLogicCleared', [cleared.join(', ')])) : ''}
     ${W.lc ? spoilerWarnings(W.lc, W.gen.build.channels.spoiler) : ''}
     ${byRule ? noteP(t('servoWizardApplyDiffThrustRule')) : ''}
+    ${ownThrust ? noteP(t('servoWizardApplyDiffThrustWeaker')) : ''}
     ${notAsked ? warningP(t('servoWizardDiffThrustNoSlot')) : ''}
     ${plainYaw ? warningP(t('servoWizardApplyDiffThrustPlain')) : ''}
     ${others.length ? warningP(t('servoWizardApplyDiffThrustOther', [others.join(', ')])) : ''}
@@ -2601,25 +2604,27 @@ async function writeLogicConditionSlots(conditions) {
     }
 }
 
-// The slider's percent for the logic conditions; null while the sides of the motors are unknown:
-// then nothing is written, also no channel form
+// The slider's percent for the logic conditions; null while the sides of the motors are unknown, or
+// the other mixer profile has motors too (logic conditions act in both profiles): then nothing is
+// written, also no channel form
 function diffThrustOpFor(before) {
     const { percent, locked } = diffThrustFor(motorBuild(W.build), before, onAirplane());
-    return locked ? null : percent;
+    return locked || otherMotors() ? null : percent;
 }
 
 /*
  * Asks the firmware for the differential thrust operation when a twin build needs the answer
  * (slider above 0 or "adjust in flight"), once per connection (loadState). Without two free slots
  * to ask, the slider's value stays with the motor rules alone (told on the Apply page).
- * Not while the motors' sides are unknown: then nothing depends on it (open() takes off a tick).
+ * Not while the motors' sides are unknown or the other mixer profile has motors too: then nothing
+ * depends on it (open() takes off a tick).
  * A tick, also a stored one, holds only with that firmware: else it is taken off and the action
  * stops once with the reason. At 0 the motor rules give no sides, and without the slots the pilot
  * has to free some: the tick stays.
  */
 async function checkDiffThrust() {
     const { percent, locked } = diffThrustFor(motorBuild(W.build), motorRulesBefore(), onAirplane());
-    if (locked) return;
+    if (locked || otherMotors()) return;
     const adjust = W.build.diffThrustAdjust;
     if (adjust && percent === 0) throw new Error(t('servoWizardDiffThrustAdjustZero'));
     if (percent > 0 && W.diffThrustLc === undefined) W.diffThrustLc = await probeDiffThrust();
@@ -2999,9 +3004,10 @@ async function open(page) {
             if (!(await W.recovery)) throw new Error(t('servoWizardRecoveryFailed', [recoveryError]));
             await loadState();
             if (W.page === 'build') W.build = withFcWiring(W.build, fcWiring());
-            // "adjust in flight" stored with a build goes while the motors' sides are unknown: its row
-            // is hidden then, and a conflict of its channel would block Next out of sight
-            if (diffThrustFor(W.build, motorRulesBefore(), onAirplane()).locked) W.build = normalizeBuild({ ...W.build, diffThrustAdjust: false });
+            // "adjust in flight" stored with a build goes while the motors' sides are unknown or the
+            // other mixer profile has motors too: its row is hidden then, and a conflict of its channel
+            // would block Next out of sight
+            if (otherMotors() || diffThrustFor(W.build, motorRulesBefore(), onAirplane()).locked) W.build = normalizeBuild({ ...W.build, diffThrustAdjust: false });
             W.gen = generateForFc(W.build);
             skipServoPages();
             // a run that cannot go on: only "abort" is left

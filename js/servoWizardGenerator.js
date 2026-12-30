@@ -1784,7 +1784,8 @@ function logicRoleMatches(role, c, roles) {
  * retracting in failsafe (instead of the wizard's own override, or run after it); readers, the
  * conditions that see the spoiler channel retracted in failsafe: the user's, and role conditions
  * on his activator (not off or neutral then); diffThrustOther, the user's enabled conditions that
- * set the differential thrust, if one stands above the wizard's (the last one on the FC wins).
+ * set the differential thrust (the last one on the FC wins). With one of those the wizard writes no
+ * fixed value of its own unless the pilot moved the slider (diffThrust null: the FC's value).
  * build: with spoilerShared from skipElements().lcBuild.
  * otherRules: servo rules of the other mixer profile, which stay. Empty slots they or a condition
  * refer to are not taken, except the wizard's own previous slots: what refers to those finds its
@@ -1820,13 +1821,12 @@ function planLogicConditions(build, existing, previous, otherRules = [], spoiler
     if (prevValid) prevSlots.forEach((i) => linked.delete(i));
     const prevGate = prevValid ? [...roleAt.keys()].map((i) => existing[i].activatorId).find((a) => isFailsafeGate(existing[a])) : undefined;
     const thrustSlots = prevValid ? prevLc.filter((p) => !roleAt.has(p.index) && DIFF_THRUST_OPS.includes(p.operation)).map((p) => p.index) : [];
-    const r = wizardLogicConditions(build, ex, prevValid ? fixed : {}, linked,
+    const diffThrustOther = ex.flatMap((c, i) => (isDiffThrustOverride(c) ? [i] : []));
+    const leaveThrust = diffThrustOther.length > 0 && b.diffThrust === null && !b.diffThrustAdjust;
+    const r = wizardLogicConditions(leaveThrust ? { ...build, diffThrustOp: null } : build, ex, prevValid ? fixed : {}, linked,
         { prevGate, referred, retract: spoilers.retract, spoilerSlots: spoilers.slots, thrustSlots });
     const problems = [...diffThrustChannelProblems(b, ex, otherRules), ...r.problems];
     if (problems.length) return { conditions: [], all: [], roles: {}, ruleConditions: {}, clears: [], diffThrustOther: [], problems };
-    const ownThrust = r.conditions.find(isDiffThrustOverride)?.index ?? -1;
-    const otherThrust = ex.flatMap((c, i) => (isDiffThrustOverride(c) ? [i] : []));
-    const diffThrustOther = otherThrust.some((i) => i > ownThrust) ? otherThrust : [];
     const used = new Set(r.conditions.map((c) => c.index));
     // a previous slot is cleared only when no condition of this run takes it
     const clears = [...(prevValid ? prevSlots : []), ...spoilers.freed].filter((i) => !used.has(i)).sort((a, b) => a - b)

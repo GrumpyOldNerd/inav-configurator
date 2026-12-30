@@ -10525,7 +10525,7 @@
         "message": "The slider is locked because the wizard does not know which motor is on which side. Enter the yaw values in the Mixer tab first, one for the left and one for the right motor: opposite signs, with normal motor direction positive for the left motor, and choose Save and Reboot. Then open the wizard again: it takes the sides from them."
     },
     "servoWizardDiffThrustOtherProfile": {
-        "message": "The slider is locked because the other mixer profile has motors too: the wizard leaves the motor rules as they are. Set the yaw values in the Mixer tab."
+        "message": "The slider is locked because the other mixer profile has motors too: the wizard leaves the motor rules as they are. Set the yaw values in the Mixer tab. Only these yaw weights apply then: at part throttle and full rudder the inner motor can drop to idle."
     },
     "servoWizardResult": {
         "message": "Result"
@@ -11115,8 +11115,11 @@
     "servoWizardApplyDiffThrustPlain": {
         "message": "This firmware mixes only the plain yaw weights: at part throttle and full rudder the inner motor can drop to idle. The firmware that comes with this Configurator has a rule that prevents this."
     },
+    "servoWizardApplyDiffThrustWeaker": {
+        "message": "At the same value this rule steers markedly less than the plain yaw weights of the motor mixer, also in failsafe. For more yaw, set a higher value."
+    },
     "servoWizardApplyDiffThrustOther": {
-        "message": "Logic conditions $1 also set the differential thrust and are not from this wizard. They stay; the one with the highest number wins. Switch them off in the Programming tab if the wizard's value is to apply."
+        "message": "Logic conditions $1 also set the differential thrust and are not from this wizard. They stay; the one with the highest number wins. Switch them off in the Programming tab if only the wizard's value is to apply."
     },
     "servoWizardSafetyProvisional": {
         "message": "The provisional mixer is saved on the flight controller: no surface follows the sticks, also after a power cycle; motors still follow the throttle. \"Abort and restore\" brings your previous mixer back. If the connection drops, reconnect: the wizard offers to continue or restore."

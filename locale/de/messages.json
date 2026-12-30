@@ -7677,7 +7677,7 @@
         "message": "Der Schieber ist gesperrt, weil der Wizard nicht weiß, welcher Motor auf welcher Seite sitzt. Trage zuerst im Mixer-Tab die Yaw-Werte ein, je einen für den linken und den rechten Motor, mit umgekehrtem Vorzeichen, bei normaler Motorrichtung links positiv, und wähle „Speichern und Neustarten“. Öffne dann den Wizard neu: Er übernimmt die Seiten daraus."
     },
     "servoWizardDiffThrustOtherProfile": {
-        "message": "Der Schieber ist gesperrt, weil auch das andere Mischerprofil Motoren hat: Der Wizard lässt die Motorregeln, wie sie sind. Stelle die Yaw-Werte im Mixer-Tab ein."
+        "message": "Der Schieber ist gesperrt, weil auch das andere Mischerprofil Motoren hat: Der Wizard lässt die Motorregeln, wie sie sind. Stelle die Yaw-Werte im Mixer-Tab ein. Dann wirken nur diese Yaw-Gewichte: Bei Teilgas und vollem Seitenruder kann der kurveninnere Motor auf Leerlauf fallen."
     },
     "servoWizardResult": {
         "message": "Ergebnis"
@@ -8267,8 +8267,11 @@
     "servoWizardApplyDiffThrustPlain": {
         "message": "Diese Firmware mischt nur die reinen Yaw-Gewichte: Bei Teilgas und vollem Seitenruder kann der innere Motor bis auf Leerlauf fallen. Die Firmware, die zu diesem Configurator gehört, hat eine Regel, die das verhindert."
     },
+    "servoWizardApplyDiffThrustWeaker": {
+        "message": "Bei gleichem Wert steuert diese Regel deutlich schwächer als die reinen Yaw-Gewichte des Motormischers, auch im Failsafe. Für mehr Wirkung einen höheren Wert einstellen."
+    },
     "servoWizardApplyDiffThrustOther": {
-        "message": "Logic Conditions $1 stellen auch den Differenzschub ein und sind nicht von diesem Wizard. Sie bleiben; die mit der höchsten Nummer gewinnt. Im Programming-Tab ausschalten, wenn der Wert des Wizards gelten soll."
+        "message": "Logic Conditions $1 stellen auch den Differenzschub ein und sind nicht von diesem Wizard. Sie bleiben; die mit der höchsten Nummer gewinnt. Im Programming-Tab ausschalten, wenn nur der Wert des Wizards gelten soll."
     },
     "servoWizardSafetyProvisional": {
         "message": "Der vorläufige Mischer ist auf dem FC gespeichert: Keine Fläche folgt den Knüppeln, auch nicht nach dem Stromlos-Machen; Motoren folgen weiter dem Gas. „Abbrechen und wiederherstellen“ holt den bisherigen Mischer zurück. Reißt die Verbindung ab, neu verbinden: Der Wizard bietet Fortsetzen oder Wiederherstellen an."

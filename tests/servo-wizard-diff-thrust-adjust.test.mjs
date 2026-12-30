@@ -256,7 +256,7 @@ describe('over several runs', () => {
         fc[0].operandAValue = 77;
         const again = planLogicConditions(FIXED, fc, previous(first));
         assert.deepEqual([again.conditions.map((c) => c.index), again.clears], [[1], []]);
-        assert.deepEqual(again.diffThrustOther, [], 'the wizard\'s runs later and wins');
+        assert.deepEqual(again.diffThrustOther, [0], 'told, though the wizard\'s runs later and wins');
     });
 
     test('another operation on the FC: the wizard\'s goes above it, so its value wins', () => {
@@ -265,10 +265,11 @@ describe('over several runs', () => {
         fc[9] = lc(OP.DIFF, 0, 78, 0, 3); // switched: may be on
         fc[12] = { ...lc(OP.DIFF, 0, 20), enabled: 0 }; // does nothing
         const at = (build, on = fc, prev = null) => { const p = planLogicConditions(build, on, prev); return [p.conditions.map((c) => c.index), p.diffThrustOther]; };
-        assert.deepEqual(at(FIXED), [[10], []]);
+        // the slider was moved: told that others are there, switched ones too
+        assert.deepEqual(at(FIXED), [[10], [4, 9]]);
         // only the operation has to stand above; its parts take the lowest slots, in order
-        assert.deepEqual(at(CHANNEL), [[0, 1, 10], []]);
-        // no free slot above: told which one wins
+        assert.deepEqual(at(CHANNEL), [[0, 1, 10], [4, 9]]);
+        // no free slot above
         const top = fc.map((c, i) => (i > 9 ? lc(1, 0, i, 1) : c));
         assert.deepEqual(at(FIXED, top), [[0], [4, 9]]);
         assert.deepEqual(at(CHANNEL, top), [[0, 1, 2], [4, 9]]);
@@ -276,11 +277,35 @@ describe('over several runs', () => {
         assert.deepEqual(at({ ...FIXED, diffThrustOp: 0 }), [[], [4, 9]]);
     });
 
+    test('slider not touched next to another operation: no fixed value of the wizard\'s; with the tick its channel form', () => {
+        const UNTOUCHED = { ...FIXED, diffThrust: null };
+        const user = lc(OP.DIFF, 0, 77);
+        const fc = empty(16);
+        fc[4] = { ...user };
+        const at = (build, on, prev = null) => {
+            const p = planLogicConditions(build, on, prev);
+            return [p.problems, p.conditions.map((c) => c.index), p.clears.map((c) => c.index), p.diffThrustOther];
+        };
+        assert.deepEqual(at(UNTOUCHED, fc), [[], [], [], [4]]);
+        assert.deepEqual(at({ ...CHANNEL, diffThrust: null }, fc), [[], [0, 1, 5], [], [4]]);
+        // nor when it has no slot for one
+        const full = fc.map((c, i) => (i === 4 ? c : lc(1, 0, i, 1)));
+        assert.deepEqual(at(UNTOUCHED, full), [[], [], [], [4]]);
+        // a disabled one does nothing: written as without it
+        const off = fc.map((c) => ({ ...c, enabled: 0 }));
+        assert.deepEqual(at(UNTOUCHED, off), [[], [0], [], []]);
+        // the wizard's own of the last run is not another one, but goes next to one
+        const { first, fc: own } = ran(FIXED);
+        assert.deepEqual(at(UNTOUCHED, own, previous(first)), [[], [0], [], []]);
+        own[4] = { ...user };
+        assert.deepEqual(at(UNTOUCHED, own, previous(first)), [[], [], [0], [4]]);
+    });
+
     test('another operation added above since: the wizard\'s moves above it, unless something refers to its slots', () => {
         const { first, fc } = ran(CHANNEL);
         fc[7] = lc(OP.DIFF, 0, 77);
         const moved = planLogicConditions(CHANNEL, fc, previous(first));
-        assert.deepEqual([moved.conditions.map((c) => c.index), moved.clears.map((c) => c.index), moved.diffThrustOther], [[0, 1, 8], [2], []]);
+        assert.deepEqual([moved.conditions.map((c) => c.index), moved.clears.map((c) => c.index), moved.diffThrustOther], [[0, 1, 8], [2], [7]]);
         fc[20] = lc(2, 4, 1, 50); // reads the percent
         const kept = planLogicConditions(CHANNEL, fc, previous(first));
         assert.deepEqual([kept.conditions.map((c) => c.index), kept.clears, kept.diffThrustOther], [[0, 1, 2], [], [7]]);
@@ -551,13 +576,14 @@ const m = (yaw) => ({ throttle: 1, roll: 0, pitch: 0, yaw });
 
 /*
  * The page on a simulated FC, on the review page with every surface identified. rules: the FC's
- * motor rules; slots: its logic conditions; record: recovery record in the store; result: of the last run.
+ * motor rules; other: those of its other mixer profile; slots: its logic conditions; record: recovery
+ * record in the store; result: of the last run.
  */
-function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], slots = empty(), record = null, result = null, known, armed = false, stall = 0 } = {}) {
+function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], slots = empty(), record = null, result = null, known, armed = false, stall = 0 } = {}) {
     const f = simFc({ newFw, slots, armed, stall });
     const gen = generate(build);
     const s = { f, record, msp: [], log: [], probes: 0, asLoaded: copy(f.lc) };
-    const W = { build: gen.build, gen, skipped: [], page: 'review', diffThrustLc: known, otherRules: [], lcTouched: [], lcWrites: [], motorSlots: 0,
+    const W = { build: gen.build, gen, skipped: [], page: 'review', diffThrustLc: known, otherRules: [], otherMotorRules: other, lcTouched: [], lcWrites: [], motorSlots: 0,
         assignment: gen.surfaces.map((x) => ({ surface: x.id, seen: 1, measured: 1 })),
         backup: { servoConfig: [], logicConditions: copy(f.lc), servoRules: [], motorRules: rules }, session: { restore: async () => true } };
     const noop = async () => {};
@@ -576,7 +602,7 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], slots = empty(
     logicConditionPayload: ({ role, ...c }) => c,
     loadLogicConditions: async () => { s.asLoaded = copy(f.lc); }, readLogicConditionsPlain: () => copy(s.asLoaded),
     readMotorRulesPlain: () => rules, motorRulesBefore: () => rules, readServoRulesPlain: () => [], motorPlanFor: () => ({ write: false, rules }),
-    requireRunProfile: noop, motorBuild: (b) => b, otherMotors: () => false, sharedMotors: () => [], freshTwins: () => false, motorProblems: () => [],
+    requireRunProfile: noop, sharedMotors: () => [], freshTwins: () => false, motorProblems: () => [],
     fcIo: { mixerProfile: async () => 0, isArmed: async () => f.armed, readServoConfig: async () => [], writeServoConfig: noop }, ControlPose: function Pose() {},
     setTimeout: (fn, ms) => f.io.sleep(ms).then(fn), noteP: (x) => `<note ${x}>`, warningP: (x) => `<warning ${x}>`, button: () => '', abortButton: () => '', cliBlock: () => '', twinWarning: () => '',
     mixerSetLines: () => [], WIZARD_HAS_FLAPS: false, putServoRules: () => {} };
@@ -595,7 +621,7 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], slots = empty(
     Object.assign(env, { $: () => view, userAction: (fn) => { s.action = fn(); }, withTimeout: async () => null, mspHelper: { getSetting: () => null, logicConditionsComplete: () => true },
         MSP_TIMEOUT_MS: 1, SERVO_PROTOCOL_SBUS: [] });
     Object.assign(env.FC, { isMotorOutputEnabled: () => true, SERVO_RULES: none, MOTOR_RULES: none });
-    Object.assign(env, { takeMotorMixer: () => {}, twinWarning: () => '', onAirplane: () => true, lostMotorsNote: () => '' });
+    Object.assign(env, { takeMotorMixer: () => { W.otherMotorRules = other; }, twinWarning: () => '', onAirplane: () => true, lostMotorsNote: () => '' });
     // opening the wizard again: the stored build, the motor rules on the FC
     Object.assign(W, { recovery: true });
     Object.assign(env, { fcKey: () => 'fc', resetRun: () => { W.backup = null; }, buildPageBuild: () => W.build, showView: () => {}, guarded: (fn) => fn(),
@@ -605,7 +631,7 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], slots = empty(
         'function diffThrustAdjustRow(', 'function diffThrustOpFor(', 'async function checkDiffThrust() {', 'async function probeDiffThrust() {', 'async function recoverNow(',
         'function updateRecovery(', 'function contentApply() {', 'function channelReadProblems(', 'function diffThrustRow(',
         'function driveRows(', 'function contentBuild(', 'function bindView() {', 'async function loadState() {', 'async function open('].map((x) => cut(x)),
-    cut('const runGen = ', ';\n'), cut('const runChecks = ', ';\n'),
+    ...['const runGen = ', 'const runChecks = ', 'const otherMotors = ', 'const motorBuild = '].map((x) => cut(x, ';\n')),
     `const manualMode = { chain: Promise.resolve(), owners: new Set(), slot: null, offTicks: 0, set: async () => {},\n${tab.slice(from, tab.indexOf('\n    },\n', from) + 7)} };`,
     `const ACTIONS = { ${["'build-next': async () => {", "'to-control': async () => {"].map((x) => cut(x, '\n    },')).join('\n')} };`].join('\n');
     s.page = new Function(...Object.keys(env), `${source}\nreturn { ACTIONS, manualMode, planFinal, toggleRow, diffThrustAdjustRow, checkDiffThrust, probeDiffThrust, recoverNow, contentApply, contentBuild, buildLogicWarnings, loadState, open, bindView };`)(...Object.values(env));
@@ -714,10 +740,21 @@ describe('the tab: probe before the final logic conditions', () => {
         return s.page.contentApply();
     };
 
-    test('the Apply page names another operation that wins on the FC, not on firmware without it', async () => {
+    test('the Apply page names another operation on the FC, not on firmware without it', async () => {
+        // moved slider: the wizard's goes above it; the other one stays and is named
         const below = empty();
         below[6] = lc(OP.DIFF, 0, 77);
-        assert.ok(!(await applyPage(TWIN, { slots: below })).includes('servoWizardApplyDiffThrustOther'), 'the wizard\'s goes above it');
+        const moved = wizard({ ...TWIN, diffThrust: 45 }, { slots: below });
+        await moved.toControl();
+        assert.deepEqual([moved.f.lc[6], moved.f.lc[7], overrides(moved.f.lc)], [below[6], lc(OP.DIFF, 0, 45), [6, 7]]);
+        assert.match(moved.page.contentApply(), /<warning servoWizardApplyDiffThrustOther 6>/);
+        // slider not touched: the other one alone
+        const kept = wizard({ ...TWIN, diffThrust: null }, { slots: below });
+        await kept.toControl();
+        assert.deepEqual(kept.f.lc, below);
+        const html = kept.page.contentApply();
+        assert.match(html, /<warning servoWizardApplyDiffThrustOther 6>/);
+        assert.doesNotMatch(html, /servoWizardApplyDiffThrustRule/);
         const slots = empty(7);
         slots[6] = lc(OP.DIFF, 0, 77);
         for (const newFw of [true, false]) {
@@ -734,6 +771,22 @@ describe('the tab: probe before the final logic conditions', () => {
         assert.equal(await says(ADJUST), false);
         assert.equal(await says({ ...TWIN, diffThrust: 0 }), false);
         assert.equal(await says({ ...TWIN, drive: 'nose' }, { rules: [m(0)] }), false);
+    });
+
+    test('the Apply page says that the operation steers less than the yaw weights, only when the wizard writes one', async () => {
+        const says = async (...args) => (await applyPage(...args)).includes('<note servoWizardApplyDiffThrustWeaker>');
+        const user = empty();
+        user[6] = lc(OP.DIFF, 0, 77);
+        const UNTOUCHED = { ...TWIN, diffThrust: null };
+        assert.equal(await says(TWIN), true);
+        assert.equal(await says(UNTOUCHED), true);
+        assert.equal(await says(ADJUST), true, 'the channel form too');
+        assert.equal(await says(TWIN, { slots: user }), true, 'moved slider next to another one');
+        assert.equal(await says(UNTOUCHED, { slots: user }), false, 'only the other one is there');
+        assert.equal(await says({ ...TWIN, diffThrust: 0 }), false);
+        assert.equal(await says(TWIN, { rules: [m(0), m(0)] }), false, 'sides not known');
+        assert.equal(await says(TWIN, { other: [m(0)] }), false, 'motors in the other mixer profile');
+        assert.equal(await says(TWIN, { newFw: false }), false);
     });
 
     test('the Apply page says that firmware without the operation mixes only the plain yaw weights', async () => {
@@ -858,6 +911,60 @@ describe('the tab: the checkbox', () => {
         }
     });
 
+    // logic conditions act in both mixer profiles, the operation would steer with the other one's motors too
+    describe('motors in the other mixer profile', () => {
+        const other = [m(0)];
+
+        test('no operation written or asked for, fixed or by channel, also with the firmware known', async () => {
+            for (const build of [TWIN, { ...TWIN, diffThrust: null }, ADJUST]) {
+                for (const known of [undefined, true]) {
+                    const s = wizard(build, { other, known });
+                    assert.deepEqual(s.page.planFinal().lc.conditions, []);
+                    await s.toControl();
+                    assert.deepEqual([s.W.page, s.probes, s.f.writes, s.f.lc], ['control', 0, [], empty()]);
+                    // the build page counts no slots for it, the Apply page does not ask for free ones
+                    assert.equal(s.page.buildLogicWarnings(s.W.gen), '');
+                    assert.doesNotMatch(s.page.contentApply(), /DiffThrust/);
+                }
+            }
+            // full FC: nothing to warn of
+            const full = wizard(ADJUST, { other, known: true, slots: empty().map((c, i) => lc(1, 0, i, 1)) });
+            assert.equal(full.page.buildLogicWarnings(full.W.gen), '');
+        });
+
+        test('no row for the tick, the slider locked with the reason', () => {
+            const html = buildPage(wizard(TWIN, { other }));
+            assert.match(html, /data-field="diffThrust"[^>]* disabled>/);
+            assert.match(html, /<note servoWizardDiffThrustOtherProfile>/);
+            assert.ok(!html.includes('data-diff-adjust'), html);
+            assert.ok(buildPage(wizard(TWIN)).includes('data-diff-adjust'));
+        });
+
+        test('a stored tick goes when the wizard opens, its channel too: Next is not blocked by what reads it', async () => {
+            const slots = empty();
+            slots[3] = lc(2, 1, 8, 1700);
+            const s = wizard(ADJUST, { other, slots });
+            await s.page.open();
+            assert.deepEqual([s.W.build.diffThrustAdjust, s.W.gen.build.channels], [false, {}]);
+            assert.ok(!buildPage(s).includes('<error'));
+        });
+
+        test('the wizard\'s operation of an earlier run is cleared, another one stays and is named', async () => {
+            for (const old of [FIXED, CHANNEL]) {
+                const { first, fc } = ran(old);
+                fc[20] = lc(OP.DIFF, 0, 77);
+                const s = wizard(TWIN, { other, slots: fc, result: { lc: first.all, lcRoles: first.roles } });
+                await s.toControl();
+                const left = empty();
+                left[20] = lc(OP.DIFF, 0, 77);
+                assert.deepEqual(s.f.lc, left);
+                const html = s.page.contentApply();
+                assert.match(html, old === FIXED ? /<note servoWizardApplyLogicCleared 0>/ : /<note servoWizardApplyLogicCleared 0, 1, 2>/);
+                assert.match(html, /<warning servoWizardApplyDiffThrustOther 20>/);
+            }
+        });
+    });
+
     test('a stored tick on firmware without the operation: taken off, Next stops once with the reason', async () => {
         const s = wizard(ADJUST, { newFw: false });
         await assert.rejects(s.page.checkDiffThrust(), /servoWizardDiffThrustAdjustNoFirmware/);
@@ -965,7 +1072,7 @@ describe('the rest of the configurator', () => {
     test('every new text is there in English and German', () => {
         const keys = ['logicWizardOwner_diffThrust', 'servoWizardChannel_diffThrust', 'servoWizardDiffThrustAdjust', 'servoWizardDiffThrustAdjustHelp',
             'servoWizardDiffThrustAdjustNoFirmware', 'servoWizardDiffThrustAdjustZero', 'servoWizardDiffThrustNoSlot', 'servoWizardDiffThrustNoAnswer',
-            'servoWizardApplyDiffThrustOther', 'servoWizardApplyDiffThrustRule', 'servoWizardProblem_DIFF_THRUST_CHANNEL_LOGIC', 'servoWizardProblem_DIFF_THRUST_CHANNEL_RULES'];
+            'servoWizardApplyDiffThrustOther', 'servoWizardApplyDiffThrustRule', 'servoWizardApplyDiffThrustWeaker', 'servoWizardProblem_DIFF_THRUST_CHANNEL_LOGIC', 'servoWizardProblem_DIFF_THRUST_CHANNEL_RULES'];
         for (const lang of ['en', 'de']) {
             const messages = JSON.parse(readFileSync(new URL(`../locale/${lang}/messages.json`, import.meta.url), 'utf8'));
             keys.forEach((k) => assert.ok(messages[k]?.message, `${lang} ${k}`));
