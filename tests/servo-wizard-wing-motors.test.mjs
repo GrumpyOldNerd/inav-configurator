@@ -103,8 +103,11 @@ describe('motor rules with roll or pitch on an airplane', () => {
         const has = (build, rules, vtol = false, other = false) => new Function('W', 'wizardMotors', 'isVtol', 'motorPlanFor', 'otherMotors', `${page.slice(i, page.indexOf('\n};', i) + 3)} return hasMotorStep();`)(
             { build }, wizardMotors, () => vtol, () => ({ rules }), () => other);
         const [hold, one] = [rule(-1, 0, 0, 0), rule(1, 0, 0, 0)];
-        assert.deepEqual([has({ drive: 'nose' }, [one]), has({ drive: 'nose' }, [one, hold]), has(TWIN, [one, one]), has(G.startBuild(null, 39), [], true)], [true, true, true, true]);
+        assert.deepEqual([has({ drive: 'nose' }, [one]), has(TWIN, [one, one]), has(G.startBuild(null, 39), [], true)], [true, true, true]);
         assert.deepEqual([has({ drive: 'nose' }, [hold, one]), has(TWIN, [hold, hold, one, one]), has(TWIN, [one, hold, one]), has({ drive: 'none' }, [one])], [false, false, false, false]);
+        // one running rule per motor: the step knows left and right only, it would call four twin rules
+        // measured after twitching two of them; a placeholder behind the motor is no motor to find either
+        assert.deepEqual([has(TWIN, [one, one, one, one]), has({ drive: 'nose' }, [one, hold])], [false, false]);
         // lift motors in the other profile: an airplane build has no step, a VTOL's motors are its layout's
         assert.deepEqual([has(TWIN, [one, one], false, true), has({ drive: 'nose' }, [one], false, true), has(G.startBuild(null, 39), [], true, true)], [false, false, true]);
     });

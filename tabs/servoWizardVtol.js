@@ -32,8 +32,8 @@ import { newHolder } from './servoDeflections';
 import { motorOrderOf } from './../js/servoWizardMotors.js';
 import { hasMotorStep, toMotors } from './servoWizardMotors.js';
 import {
-    W, t, fcIo, manualMode, mspCall, readLogicConditionsPlain, putServoRules, sendServoRules, writeMotorRule, writeServoConfigs, savedEntry,
-    render, box, button, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, holdAbort, toReboot, isPosed, problemText, checkTable,
+    W, t, logError, fcIo, manualMode, mspCall, readLogicConditionsPlain, putServoRules, sendServoRules, writeMotorRule, writeServoConfigs, savedEntry,
+    render, box, button, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, toReboot, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
     runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
     runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused,
@@ -160,7 +160,7 @@ function vtolPreflight(state) {
 function slotGaps() {
     const active = FC.CONFIG.mixer_profile === 1 ? 1 : 0;
     return [W.ownMotorRules, W.otherMotorRules].flatMap((slots, i) => {
-        const gap = motorSlotGap(slots || []);
+        const gap = motorSlotGap(slots);
         const profile = i ? 1 - active : active;
         return gap ? [{ code: 'MOTOR_SLOT_GAP', text: `${profileName(profile)}: ${t('servoWizardProblem_MOTOR_SLOT_GAP', [gap.empty, gap.used])}` }] : [];
     });
@@ -641,16 +641,28 @@ async function abort() {
     const asked = W.page === 'interrupted';
     const confirmed = !!W.safety.prop;
     W.safety.prop = false;
+    // A store that cannot write must not hold up the stop: the run record of the earlier phase stays then.
     W.provisionalBoot = null;
-    saveRun('restore');
-    await endSession();
+    try { saveRun('restore'); } catch (e) { logError(e); }
+    try {
+        await endSession();
+        await restoreServos();
+    } catch (e) {
+        // tilt servos still held: the page stays with the watchdog that lets them go once armed;
+        // else nothing on the old page works any more
+        if (W.vtol.holder.held) startWatchdog();
+        else W.page = 'interrupted';
+        throw e;
+    }
+    // The tilt servos are free now. A reboot that gives a motor output to a servo waits for
+    // "Propellers removed", ticked on that page; stopping never waits
     const freed = abortAsks(asked, confirmed);
     if (freed) {
+        W.stopped = true;
         W.page = 'interrupted';
-        await holdAbort(freed, asked, restoreServos);
+        if (asked) throw new Error(freedText(freed));
         return;
     }
-    await restoreServos();
     await vtolTask((io) => restoreVtol(W.backup, io)).catch((e) => {
         W.page = 'interrupted';
         throw new Error(t('servoWizardVtolRestoreFailed', [t('servoWizardAbortRestore'), reasonText(e)]));

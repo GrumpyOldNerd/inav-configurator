@@ -61,13 +61,16 @@ function nameOf(id) {
     return t('servoWizardVtolMotorName', [motorOrderOf(W.build).indexOf(id) + 1, placeOf(id)]);
 }
 
-// Not for an airplane whose motors are behind placeholders (throttle below 0), or with motors in the
-// other mixer profile: the step twitches the first outputs, which belong to the lift motors there, and
-// sides the other way round would change motor rules the wizard keeps then (motorBuild)
+// An airplane only with a running motor rule per motor to find: three or more twin rules keep their
+// order. Not behind placeholders (throttle below 0), nor with motors in the other mixer profile: the
+// step twitches the first outputs, which belong to the lift motors there, and sides the other way
+// round would change motor rules the wizard keeps then (motorBuild)
 const hasMotorStep = () => {
     if (!W.build) return false;
     const { length } = wizardMotors(W.build);
-    return length > 0 && (isVtol() || (!otherMotors() && motorPlanFor(W.build).rules.slice(0, length).every((r) => r.throttle > 0)));
+    if (!length || isVtol()) return length > 0;
+    const { rules } = motorPlanFor(W.build);
+    return !otherMotors() && rules.length === length && rules.every((r) => r.throttle > 0);
 };
 
 /* ---------------- twitch ---------------- */

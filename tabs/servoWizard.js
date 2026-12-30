@@ -822,7 +822,7 @@ function cliBlock(lines, noteKey) {
 // FC state checks before the backup (platform, throttle on a servo, leftover driving state)
 function preflightProblems() {
     // without the slots neither a gap nor the motors of the other profile would show
-    if (!isVtol() && !motorSlotsKnown()) return motorProblems();
+    if (!motorSlotsKnown()) return motorProblems();
     const state = {
         platformType: FC.MIXER_CONFIG.platformType,
         rules: readServoRulesPlain(),
@@ -842,8 +842,8 @@ const motorSlotsKnown = () => Array.isArray(W.ownMotorRules) && Array.isArray(W.
 
 // A VTOL has its own check of both profiles (vtolPreflight)
 function motorProblems() {
-    if (isVtol()) return [];
     if (!motorSlotsKnown()) return [{ code: 'MOTOR_RULES_UNKNOWN', severity: 'error' }];
+    if (isVtol()) return []; // both profiles from its layout (js/vtolWrite.js), gaps refused in vtolPreflight
     return motorRuleProblems(motorBuild(W.build), motorRulesBefore(), motorSign(), onAirplane(), W.otherMotorRules);
 }
 
@@ -1270,10 +1270,10 @@ function abortAsks(asked, confirmed = !!W.safety.prop) {
     return asked && confirmed ? null : freed;
 }
 
-async function holdAbort(freed, asked, restore = restoreRunRam) {
+async function holdAbort(freed, asked) {
     W.safety.prop = false; // confirmed for something else
     W.stopped = true;
-    await restore();
+    await restoreRunRam();
     if (asked) throw new Error(freedText(freed));
 }
 
@@ -3334,9 +3334,9 @@ export function servoWizardRunPending() {
 
 // For tabs/servoWizardVtol.js and tabs/vtolSwitch.js
 export {
-    W, t, fcIo, manualMode, mspCall, loadLogicConditions, readLogicConditionsPlain, writeLogicConditionSlots, putServoRules, sendServoRules,
+    W, t, logError, fcIo, manualMode, mspCall, loadLogicConditions, readLogicConditionsPlain, writeLogicConditionSlots, putServoRules, sendServoRules,
     writeMotorRule, writeServoConfigs, savedEntry, saveBuild, generateForFc,
-    render, box, button, helpIcon, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, holdAbort, toReboot, motorPlanFor, otherMotors, isPosed, problemText, checkTable,
+    render, box, button, helpIcon, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, toReboot, motorPlanFor, otherMotors, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
     runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
     runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused, withTimeout, MSP_TIMEOUT_MS,

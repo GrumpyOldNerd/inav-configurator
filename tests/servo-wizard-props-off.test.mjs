@@ -466,12 +466,16 @@ test('"Propeller removed" ticked before a stop that fails does not count for the
     assert.deepEqual(s.log.slice(-3), ['restored', 'saved', 'reboot']);
 });
 
-test('a VTOL is exempt: neither its motor rules nor the mixer profile are asked for', async () => {
+test('a VTOL is exempt: neither its motor rules nor the mixer profile are asked for, but motor slots that could not be read are refused', async () => {
     for (const vtol of [true, false]) {
-        const W = { ownMotorRules: null, otherMotorRules: null, mixerProfile: 0 };
-        const env = { W, isVtol: () => vtol, fcIo: { mixerProfile: async () => 1 }, t: (k) => k };
+        const W = { ownMotorRules: [], otherMotorRules: slotsOf(1), mixerProfile: 0 };
+        const env = { W, isVtol: () => vtol, fcIo: { mixerProfile: async () => 1 }, t: (k) => k, motorRuleProblems: () => [{ code: 'OTHER_PROFILE_MOTORS' }], motorBuild: (b) => b,
+            motorRulesBefore: () => [], motorSign: () => 1, onAirplane: () => true };
         const page = new Function(...Object.keys(env), `${part('const motorSlotsKnown = ', ';\n')}${part('function motorProblems(', '\n}')}\n${part('async function requireRunProfile(', '\n}')}\nreturn { motorProblems, requireRunProfile };`)(...Object.values(env));
         assert.equal(page.motorProblems().length, vtol ? 0 : 1);
+        // the wizard would write over motor rules it does not know
+        W.otherMotorRules = null;
+        assert.deepEqual(page.motorProblems().map((p) => p.code), ['MOTOR_RULES_UNKNOWN'], `vtol ${vtol}`);
         if (vtol) await page.requireRunProfile();
         else await assert.rejects(page.requireRunProfile(), { message: 'servoWizardOtherMixerProfile' });
     }
@@ -796,8 +800,8 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
             preflight: () => [], vtolPreflight: () => [], isSitl: () => false, readServoRulesPlain: () => [], readMotorRulesPlain: () => W.ownMotorRules.filter((r) => r.throttle), onAirplane: () => true,
             t: (k) => k, startBuildRun: () => {}, saveRun: (x) => { log.push(x); }, endSession: async () => { log.push('servos stop'); }, restoreServos: async () => { log.push('servos back'); }, restoreRunRam: async () => { throw new Error('airplane only'); },
             vtolTask: async () => { log.push('task'); }, writeFailed: async (e) => { throw e; }, reasonText: String, markBoot: async () => {}, endRun: () => {}, hideView: () => {}, rebootFc: () => { log.push('reboot'); }, GUI: { log: () => {} } };
-        const source = [...['function preflightProblems(', 'function motorSign(', 'function motorPlanFor(', 'function backupMotorCount(', 'function motorPads(', 'function motorsFreed(', 'function provisionalFrees(', 'function toReboot(', 'function abortFrees(', 'function abortAsks(', 'async function holdAbort(']
-            .map((x) => part(x, '\n}')), ...['const motorCount = ', 'const freedText = ', 'const fewerMotorRules = ', 'const motorRulesBefore = ', 'const rebootAsks = ', 'const provisionalReady = '].map((x) => part(x, ';\n')),
+        const source = [...['function preflightProblems(', 'function motorProblems(', 'function motorSign(', 'function motorPlanFor(', 'function backupMotorCount(', 'function motorPads(', 'function motorsFreed(', 'function provisionalFrees(', 'function toReboot(', 'function abortFrees(', 'function abortAsks(', 'async function holdAbort(']
+            .map((x) => part(x, '\n}')), ...['const motorCount = ', 'const motorSlotsKnown = ', 'const freedText = ', 'const fewerMotorRules = ', 'const motorRulesBefore = ', 'const rebootAsks = ', 'const provisionalReady = '].map((x) => part(x, ';\n')),
         cutPage('async function writeProvisional(', '\n}'), cutPage('async function abort(', '\n}'), `const NEXT = { ${cutPage("'build-next': async () => {", '\n    },')} };`].join('\n');
         return { W, log, ...new Function(...Object.keys(env), `${source}; return { next: NEXT['build-next'], writeProvisional, abort, provisionalFrees, preflightProblems };`)(...Object.values(env)) };
     }
@@ -830,6 +834,14 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
         assert.ok(more.log.includes('reboot'), 'more motors before: at once');
     });
 
+    test('a motor mixer that could not be read: refused before anything is written, the wizard would write over unknown motor rules', () => {
+        for (const side of ['ownMotorRules', 'otherMotorRules']) {
+            const s = vtol({ layout: 'quadplane', now: [5, 0] });
+            s.W[side] = null;
+            assert.deepEqual(s.preflightProblems().map((p) => p.code), ['MOTOR_RULES_UNKNOWN'], side);
+        }
+    });
+
     test('motors in the other profile, placeholders: no reason to refuse', () => {
         const s = vtol({ layout: 'quadplane', now: [1, 4] });
         // rules an airplane build would have to change
@@ -838,11 +850,38 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
     });
 
     test('"Abort and restore" whose stop fails: a tick from before does not count for the next try', async () => {
-        const W = { page: 'interrupted', safety: { prop: true } };
-        const env = { W, saveRun: () => {}, endSession: async () => { throw new Error('stop'); }, abortAsks: () => null };
+        const W = { page: 'interrupted', safety: { prop: true }, vtol: { holder: { held: false } } };
+        const env = { W, saveRun: () => {}, logError: () => {}, startWatchdog: () => {}, endSession: async () => { throw new Error('stop'); }, abortAsks: () => null };
         const abort = new Function(...Object.keys(env), `${cutPage('async function abort(', '\n}')}; return abort;`)(...Object.values(env));
         await assert.rejects(abort(), /stop/);
         assert.equal(W.safety.prop, false);
+    });
+
+    // abort with a store that cannot write, servos that do not answer, tilt servos held or not
+    const abortOf = ({ saveFails = false, restoreFails = false, held = false } = {}) => {
+        const log = [];
+        const W = { page: 'control', safety: {}, vtol: { holder: { held } }, backup: {} };
+        const env = { W, log, saveRun: () => { if (saveFails) throw new Error('store'); log.push('saved'); }, logError: () => log.push('logged'),
+            startWatchdog: () => log.push('watchdog'), endSession: async () => log.push('session ended'),
+            restoreServos: async () => { if (restoreFails) throw new Error('servos'); log.push('servos back'); }, abortAsks: () => null, freedText: String,
+            vtolTask: async () => log.push('restored'), restoreVtol: () => {}, t: (k) => k, reasonText: (e) => e.message, endRun: () => log.push('ended'),
+            hideView: () => {}, GUI: { log: () => {} }, rebootFc: () => log.push('reboot') };
+        return { W, log, abort: new Function(...Object.keys(env), `${cutPage('async function abort(', '\n}')}; return abort;`)(...Object.values(env)) };
+    };
+
+    test('"Abort and restore" with a store that cannot write: it stops and restores all the same', async () => {
+        const s = abortOf({ saveFails: true });
+        await s.abort();
+        assert.deepEqual(s.log, ['logged', 'session ended', 'servos back', 'restored', 'ended', 'reboot']);
+    });
+
+    test('"Abort and restore" whose tilt servos do not answer: the page that offers abort and continue, or the watchdog while they are held', async () => {
+        const free = abortOf({ restoreFails: true });
+        await assert.rejects(free.abort(), /servos/);
+        assert.deepEqual([free.W.page, free.log], ['interrupted', ['saved', 'session ended']]);
+        const held = abortOf({ restoreFails: true, held: true });
+        await assert.rejects(held.abort(), /servos/);
+        assert.deepEqual([held.W.page, held.log], ['control', ['saved', 'session ended', 'watchdog']]);
     });
 
     test('as many motors: the reboot still waits for the tick, its servos move', async () => {
@@ -868,8 +907,6 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
         assert.deepEqual(slotGaps().map((p) => p.text), ['P1: servoWizardProblem_MOTOR_SLOT_GAP|1,2']);
         Object.assign(W, { ownMotorRules: slots(motors(2)), otherMotorRules: gap });
         assert.deepEqual(slotGaps().map((p) => p.text), ['P0: servoWizardProblem_MOTOR_SLOT_GAP|1,2']);
-        W.otherMotorRules = null;
-        assert.deepEqual(slotGaps(), []);
     });
 
     const writeFailedOf = (W, log) => {
