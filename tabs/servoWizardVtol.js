@@ -33,7 +33,7 @@ import { motorOrderOf } from './../js/servoWizardMotors.js';
 import { hasMotorStep, toMotors } from './servoWizardMotors.js';
 import {
     W, t, fcIo, manualMode, mspCall, readLogicConditionsPlain, putServoRules, sendServoRules, writeMotorRule, writeServoConfigs, savedEntry,
-    render, box, button, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, isPosed, problemText, checkTable,
+    render, box, button, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, abortAsks, holdAbort, toReboot, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
     runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
     runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused,
@@ -270,6 +270,7 @@ async function writeFailed(e) {
 }
 
 async function writeProvisional() {
+    if (!provisionalReady()) throw new Error(freedText(provisionalFrees()));
     const keep = (backup) => {
         W.backup = backup;
         W.provisionalSaved = true;
@@ -621,9 +622,16 @@ async function restoreServos() {
 async function abort() {
     // First of all: cut off anywhere from here, the next connection asks (resumePlan; as 'safety' it
     // would open that box as if the run went on) and "continue" starts with the provisional mixer.
+    const asked = W.page === 'interrupted';
     W.provisionalBoot = null;
     saveRun('restore');
     await endSession();
+    const freed = abortAsks(asked);
+    if (freed) {
+        W.page = 'interrupted';
+        await holdAbort(freed, asked, restoreServos);
+        return;
+    }
     await restoreServos();
     await vtolTask((io) => restoreVtol(W.backup, io)).catch((e) => {
         W.page = 'interrupted';
@@ -641,7 +649,7 @@ async function abort() {
 const VTOL_ACTIONS = {
     'build-next': async () => {
         startBuildRun();
-        W.page = 'reboot';
+        toReboot();
     },
     'write-provisional': writeProvisional,
     'to-control': async () => {

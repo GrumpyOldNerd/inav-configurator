@@ -202,9 +202,11 @@ describe('single aileron servo and fin without rudder', () => {
 
     test('all direction and role texts exist in English and German', () => {
         const keys = [...new Set(Object.values(DIRECTIONS).flat().map((d) => d[1]))];
-        keys.push('servoWizardRole_elevon', 'servoWizardRole_aileronBoth', 'servoWizardPart_motorRules', 'servoWizardControlTwin',
+        keys.push('servoWizardRole_elevon', 'servoWizardRole_aileronBoth', 'servoWizardPart_motorRules', 'servoWizardControlTwin', 'servoWizardDiffThrustOtherProfile', 'servoWizardProblem_MOTOR_RULES_UNKNOWN', 'servoWizardContinueRefused', 'servoWizardOtherMixerProfile', 'servoWizardNoAirplaneProfile', 'servoWizardMotorShared', 'servoWizardControlTwinOneWay', 'servoWizardMotorSidesKept', 'servoWizardMotorRulesLeftYaw',
             'servoWizardDriveTwin', 'servoWizardDriveTwinTractor', 'servoWizardDrivePusher', 'servoWizardDriveNose',
             'servoWizardProblem_NO_AIRFRAME_PRESET');
+        // here the wizard has presets for a VTOL
+        for (const list of [en, de]) assert.match(list.servoWizardProblem_OTHER_PROFILE_MOTORS.message, /VTOL.*Mixer/);
         for (const k of keys) {
             assert.ok(en[k] && en[k].message, `en ${k}`);
             assert.ok(de[k] && de[k].message, `de ${k}`);
@@ -217,12 +219,13 @@ describe('motor rules', () => {
         assert.deepEqual(planMotorRules({ tail: 'none', drive: 'twin' }, []), { rules: [m(1, 0, 0, 0.1), m(1, 0, 0, -0.1)], write: true, slots: 2 });
     });
 
-    test('tuned twin rules that steer both ways are kept in any order; one-way ones are replaced', () => {
+    test('tuned twin rules that steer both ways are kept in any order; one-way ones stay too', () => {
         const tuned = [m(1, 0, 0, 0.2), m(1, 0, 0, -0.2)];
         assert.deepEqual(planMotorRules({ drive: 'twin' }, tuned), { rules: tuned, write: false, slots: 0 });
         const reversed = [m(1, 0, 0, -0.3), m(1, 0, 0, 0.3)];
         assert.deepEqual(planMotorRules({ drive: 'twin' }, reversed), { rules: reversed, write: false, slots: 0 });
-        assert.deepEqual(planMotorRules({ drive: 'twin' }, [m(1, 0, 0, 0.3), m(1, 0, 0, 0.3)]).rules, [m(1, 0, 0, 0.3), m(1, 0, 0, -0.3)]);
+        const oneWay = [m(1, 0, 0, 0.3), m(1, 0, 0, 0.3)];
+        assert.deepEqual(planMotorRules({ drive: 'twin' }, oneWay), { rules: oneWay, write: false, slots: 0 });
     });
 
     test('back to one motor: slot 2 is written unused; no drive leaves the motor rules alone', () => {

@@ -33,7 +33,7 @@ function page(build, { t = keyText, W = {} } = {}) {
         options: () => '', warningP: () => '', readMotorRulesPlain: () => [], motorRulesBefore: () => [],
         servoOutputs: () => ({ positions: [] }), DRIVE_OFFSETS_US: [], outputOff: () => false, endStopFunctions: () => true,
         safetyNote: () => 'x', safetyComplete: () => true, cliBlock: () => '', servoLines: () => [], drivingServos: () => [],
-        buildIndexes: () => [], FC: {},
+        buildIndexes: () => [], FC: {}, onAirplane: () => true, motorBuild: (b) => b, otherMotors: () => false, twinWarning: () => '',
         tiltSafetyRow: () => '',
     };
     const names = ['airframeRows', 'driveRows', 'optionRows', 'channelRows', 'contentSafety'];

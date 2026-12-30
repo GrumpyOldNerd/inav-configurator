@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { cut, cutLoose, read } from './helpers/cut.mjs';
 import { turn, stubTexture } from './helpers/vehicle3d.mjs';
-import { startBuild, normalizeBuild, motorRulesFor, planMotorRules } from '../js/servoWizardGenerator.js';
+import { startBuild, normalizeBuild, motorRulesFor, planMotorRules, usedMotorRules } from '../js/servoWizardGenerator.js';
 import { generateBuild, vtolProfiles } from '../js/vtolBuild.js';
 import { describeBuild, jointAngle } from '../js/vehicle3dModel.js';
 import { createVehicleModel } from '../js/vehicle3dScene.js';
@@ -201,7 +201,7 @@ describe('a new run starts from the wiring on the FC, not from an earlier run', 
         // what the FC reports: the VTOL preset of the active profile, the hover rules of the other one
         const FC = { MIXER_CONFIG: { appliedMixerPreset: 39 }, CONFIG: { mixer_profile: 0 } };
         const fcWiring = cutLoose(wizard, 'function fcWiring() {', { W: { otherMotorRules: rewired }, FC, mixer: { getById: (id) => (id === 39 ? { vtol: 'tiltQuad' } : { }) },
-            readMotorRulesPlain: () => [rule(1, 0, 0, 0)], motorSign: () => 1 });
+            readMotorRulesPlain: () => [rule(1, 0, 0, 0)], usedMotorRules, motorSign: () => 1 });
         assert.deepEqual(fcWiring(), { vtolLayout: 'tiltQuad', hover: rewired, rules: [rule(1, 0, 0, 0)], sign: 1 });
         // the hover profile active (mixer profile 2) reports the VTOL preset too: its own rules are hover's
         FC.CONFIG.mixer_profile = 1;
@@ -503,7 +503,7 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
         const refusePlanErrors = cutLoose(wizardSrc, 'function refusePlanErrors() {', { W, problemText: (p) => `problem ${p.code}` });
         assert.throws(refusePlanErrors, /problem SPIN_NO_YAW/);
         const log = [];
-        const env = { W, fcIo: { isArmed: async () => false }, refusePlanErrors, hasMotorStep: () => true, hasTilt: () => false, toControl: async () => log.push('control'),
+        const env = { W, requireRunProfile: async () => {}, fcIo: { isArmed: async () => false }, refusePlanErrors, hasMotorStep: () => true, hasTilt: () => false, toControl: async () => log.push('control'),
             motorsToApply: () => log.push('apply'), releasePose: async () => log.push('release'), endSession: async () => log.push('end'),
             canApply: () => true };
         const vtol = cutLoose(read('tabs/servoWizardVtol.js'), 'const VTOL_ACTIONS = {', env, '\n};');
@@ -564,7 +564,7 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
         const W = { page: 'review', gen: { servoCount: 4 } };
         let motorStep = true;
         let tilt = false;
-        const env = { W, fcIo: { isArmed: async () => false }, hasMotorStep: () => motorStep, hasTilt: () => tilt, toMotors: async () => log.push('motors'), toTilt: async () => log.push('tilt'),
+        const env = { W, requireRunProfile: async () => {}, fcIo: { isArmed: async () => false }, hasMotorStep: () => motorStep, hasTilt: () => tilt, toMotors: async () => log.push('motors'), toTilt: async () => log.push('tilt'),
             toControl: async () => log.push('control'), motorsToApply: () => log.push('apply'), refusePlanErrors: () => {} };
         const vtol = cutLoose(read('tabs/servoWizardVtol.js'), 'const VTOL_ACTIONS = {', env, '\n};');
         const go = async (page) => { W.page = page; log.length = 0; await vtol['to-control'](); return log.join(); };
@@ -590,15 +590,15 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
     test('motors corrected in a second pass: the plan starts from the rules just written', async () => {
         const log = [];
         const W = { mixer: { rules: [] }, lcWrites: [], motorPlan: { write: true } };
-        const env = { W, setMixerConfigForBuild: () => {}, saveMixerConfig: async () => {}, putServoRules: () => {}, sendServoRules: async () => {},
+        const env = { W, requireRunProfile: async () => {}, setMixerConfigForBuild: () => {}, saveMixerConfig: async () => {}, putServoRules: () => {}, sendServoRules: async () => {},
             writeRunServoConfigs: async () => {}, writeLogicConditionSlots: async () => {}, motorPlanWrites: () => [], MSPCodes: { MSP2_COMMON_MOTOR_MIXER: 'read' },
-            writeMotorRules: async () => { log.push('write'); }, mspCall: async (code) => { log.push(code); } };
+            writeMotorRules: async () => { log.push('write'); }, mspCall: async (code) => { log.push(code); return code; }, takeMotorMixer: (answer) => { log.push(`taken ${answer}`); } };
         const write = cut(wizard, 'async function writeFinalToRam() {', env);
         await write();
-        assert.deepEqual(log, ['write', 'read']);
+        assert.deepEqual(log, ['write', 'read', 'taken read']);
         W.motorPlan.write = false;
         await write();
-        assert.equal(log.length, 2);
+        assert.equal(log.length, 3);
     });
 
     test('motors are clicked on the 3D model, buttons only without it', () => {
@@ -687,7 +687,7 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
             const log = [];
             let run = { fc: 'A', phase: 'safety', backup, provisionalSaved: true };
             let during = null;
-            const abort = cutLoose(source, 'async function abort() {', { W, endSession: async () => {}, restoreServos: async () => { during = run; },
+            const abort = cutLoose(source, 'async function abort() {', { W, abortAsks: () => null, holdAbort: async () => {}, endSession: async () => {}, restoreServos: async () => { during = run; },
                 saveRun: (phase) => { run = { ...run, phase, provisionalBoot: W.provisionalBoot }; }, vtolTask: (fn) => fn({}),
                 restoreVtol: restore, t: (k) => k, reasonText: (e) => e.message, GUI: { log: () => {} },
                 endRun: () => { run = null; log.push('ended'); }, hideView: () => log.push('closed'), rebootFc: () => log.push('reboot') });

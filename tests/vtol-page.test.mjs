@@ -242,7 +242,7 @@ test('continued or restored: the page says what becomes of the modes and logic c
         warningP: (x) => `${x} `, rebootHtml: () => 'reboot', profileLines: () => [], provisionalProfiles: () => [], forThisFc: (p) => p }, ';\n')();
     assert.equal(reboot(null), 'reboot', 'a new run: the backup is taken now, nothing is lost');
     assert.equal(reboot(NONE), 'servoWizardVtolContinued reboot');
-    const interrupted = (vtol) => cut(wizard, 'function contentInterrupted() {', { t, isVtol: () => vtol, noteP: (x) => x, button: () => '', abortButton: () => '' })();
+    const interrupted = (vtol) => cut(wizard, 'function contentInterrupted() {', { W: {}, t, isVtol: () => vtol, abortFrees: () => null, restoresOldMotors: () => false, noteP: (x) => x, button: () => '', abortButton: () => '' })();
     assert.match(interrupted(true), /servoWizardVtolRestoreModes/);
     assert.doesNotMatch(interrupted(false), /servoWizardVtolRestoreModes/);
 });

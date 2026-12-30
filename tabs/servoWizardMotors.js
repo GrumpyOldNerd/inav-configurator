@@ -27,7 +27,7 @@ import {
 import { SPIN } from './../js/vtolMixer.js';
 import { isTailsitter } from './../js/servoWizardGenerator.js';
 import {
-    W, t, fcIo, render, button, helpIcon, toggleRow, noteP, warningP, errorP, problemText, saveBuild, saveRun, generateForFc, endSession, startWatchdog,
+    W, t, fcIo, motorPlanFor, render, button, helpIcon, toggleRow, noteP, warningP, errorP, problemText, saveBuild, saveRun, generateForFc, endSession, startWatchdog,
 } from './servoWizard.js';
 
 const S = {
@@ -61,7 +61,13 @@ function nameOf(id) {
     return t('servoWizardVtolMotorName', [motorOrderOf(W.build).indexOf(id) + 1, placeOf(id)]);
 }
 
-const hasMotorStep = () => !!W.build && wizardMotors(W.build).length > 0;
+// Not for an airplane whose motors are behind placeholders (throttle below 0): the step twitches the
+// first outputs, which belong to the lift motors there
+const hasMotorStep = () => {
+    if (!W.build) return false;
+    const { length } = wizardMotors(W.build);
+    return length > 0 && (isVtol() || motorPlanFor(W.build).rules.slice(0, length).every((r) => r.throttle > 0));
+};
 
 /* ---------------- twitch ---------------- */
 

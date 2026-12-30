@@ -576,7 +576,8 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], slots = empty(
     logicConditionPayload: ({ role, ...c }) => c,
     loadLogicConditions: async () => { s.asLoaded = copy(f.lc); }, readLogicConditionsPlain: () => copy(s.asLoaded),
     readMotorRulesPlain: () => rules, motorRulesBefore: () => rules, readServoRulesPlain: () => [], motorPlanFor: () => ({ write: false, rules }),
-    fcIo: { isArmed: async () => f.armed, readServoConfig: async () => [], writeServoConfig: noop }, ControlPose: function Pose() {},
+    requireRunProfile: noop, motorBuild: (b) => b, otherMotors: () => false, sharedMotors: () => [], freshTwins: () => false, motorProblems: () => [],
+    fcIo: { mixerProfile: async () => 0, isArmed: async () => f.armed, readServoConfig: async () => [], writeServoConfig: noop }, ControlPose: function Pose() {},
     setTimeout: (fn, ms) => f.io.sleep(ms).then(fn), noteP: (x) => `<note ${x}>`, warningP: (x) => `<warning ${x}>`, button: () => '', abortButton: () => '', cliBlock: () => '', twinWarning: () => '',
     mixerSetLines: () => [], WIZARD_HAS_FLAPS: false, putServoRules: () => {} };
     for (const name of ['saveMixerConfig', 'sendServoRules', 'writeRunServoConfigs', 'setMixerConfigForBuild', 'stopWatchdog', 'startWatchdog', 'saveRun', 'showCheck', 'requireLogicConditions']) env[name] = noop;
@@ -594,15 +595,20 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], slots = empty(
     Object.assign(env, { $: () => view, userAction: (fn) => { s.action = fn(); }, withTimeout: async () => null, mspHelper: { getSetting: () => null, logicConditionsComplete: () => true },
         MSP_TIMEOUT_MS: 1, SERVO_PROTOCOL_SBUS: [] });
     Object.assign(env.FC, { isMotorOutputEnabled: () => true, SERVO_RULES: none, MOTOR_RULES: none });
+    Object.assign(env, { takeMotorMixer: () => {}, twinWarning: () => '', onAirplane: () => true, lostMotorsNote: () => '' });
+    // opening the wizard again: the stored build, the motor rules on the FC
+    Object.assign(W, { recovery: true });
+    Object.assign(env, { fcKey: () => 'fc', resetRun: () => { W.backup = null; }, buildPageBuild: () => W.build, showView: () => {}, guarded: (fn) => fn(),
+        generateForFc: (b) => generate(b), withFcWiring: (b) => b, fcWiring: () => ({}), skipServoPages: () => {} });
     const from = tab.indexOf('    without(fn) {');
     const source = [...['function lastLogic(', 'function takeFinal() {', 'function planLogic(', 'function spoilerWarnings(', 'function buildLogicWarnings(', 'function planFinal() {', 'async function writeLogicConditionSlots(', 'async function writeFinalToRam() {', 'function toggleRow(',
-        'function diffThrustAdjustRow(', 'async function checkDiffThrust() {', 'async function probeDiffThrust() {', 'async function recoverNow(',
+        'function diffThrustAdjustRow(', 'function diffThrustOpFor(', 'async function checkDiffThrust() {', 'async function probeDiffThrust() {', 'async function recoverNow(',
         'function updateRecovery(', 'function contentApply() {', 'function channelReadProblems(', 'function diffThrustRow(',
-        'function driveRows(', 'function contentBuild(', 'function bindView() {', 'async function loadState() {'].map((x) => cut(x)),
+        'function driveRows(', 'function contentBuild(', 'function bindView() {', 'async function loadState() {', 'async function open('].map((x) => cut(x)),
     cut('const runGen = ', ';\n'), cut('const runChecks = ', ';\n'),
     `const manualMode = { chain: Promise.resolve(), owners: new Set(), slot: null, offTicks: 0, set: async () => {},\n${tab.slice(from, tab.indexOf('\n    },\n', from) + 7)} };`,
     `const ACTIONS = { ${["'build-next': async () => {", "'to-control': async () => {"].map((x) => cut(x, '\n    },')).join('\n')} };`].join('\n');
-    s.page = new Function(...Object.keys(env), `${source}\nreturn { ACTIONS, manualMode, planFinal, toggleRow, diffThrustAdjustRow, checkDiffThrust, probeDiffThrust, recoverNow, contentApply, contentBuild, buildLogicWarnings, loadState, bindView };`)(...Object.values(env));
+    s.page = new Function(...Object.keys(env), `${source}\nreturn { ACTIONS, manualMode, planFinal, toggleRow, diffThrustAdjustRow, checkDiffThrust, probeDiffThrust, recoverNow, contentApply, contentBuild, buildLogicWarnings, loadState, open, bindView };`)(...Object.values(env));
     s.W = W;
     s.tick = async (checked) => {
         s.page.bindView();
@@ -646,7 +652,7 @@ describe('the tab: probe before the final logic conditions', () => {
     });
 
     test('not asked when nothing depends on it: one motor, 0 %, or motors without known sides', async () => {
-        for (const [build, rules] of [[{ ...TWIN, drive: 'nose' }, [m(0)]], [{ ...TWIN, diffThrust: 0 }, undefined], [TWIN, [m(0), m(0), m(0)]]]) {
+        for (const [build, rules] of [[{ ...TWIN, drive: 'nose' }, [m(0)]], [{ ...TWIN, diffThrust: 0 }, undefined], [TWIN, [m(0), m(0), m(0)]], [TWIN, [m(0), m(0)]]]) {
             const s = wizard(build, { rules });
             await s.toControl();
             assert.deepEqual([s.probes, s.f.writes, s.W.diffThrustLc], [0, [], undefined]);
@@ -812,11 +818,44 @@ describe('the tab: the checkbox', () => {
         assert.equal(s.W.build.diffThrustAdjust, true, 'the slider can still be raised');
     });
 
-    test('no row while the sides of the motors are unknown; a stored tick is taken off on Next', async () => {
-        const s = wizard(ADJUST, { rules: [m(0), m(0), m(0)] });
-        assert.equal(s.page.diffThrustAdjustRow(s.W.build, { percent: 0, locked: true }), '');
-        await assert.rejects(s.page.checkDiffThrust(), /servoWizardDiffThrustLocked/);
-        assert.equal(s.W.build.diffThrustAdjust, false);
+    test('no row while the sides of the motors are unknown; a stored tick goes when the wizard opens', async () => {
+        for (const rules of [[m(0), m(0), m(0)], [m(0), m(0)], [m(0), m(0.3)]]) {
+            const s = wizard(ADJUST, { rules });
+            assert.equal(s.page.diffThrustAdjustRow(s.W.build, { percent: 0, locked: true }), '');
+            await s.page.open();
+            assert.deepEqual([s.W.build.diffThrustAdjust, s.W.gen.build.channels], [false, {}]);
+            await s.page.checkDiffThrust();
+            assert.deepEqual([s.probes, s.f.writes], [0, []]);
+        }
+        const known = wizard(ADJUST);
+        await known.page.open();
+        assert.equal(known.W.build.diffThrustAdjust, true, 'with known sides it stays');
+    });
+
+    test('a stored tick, a locked twin and something else that reads its channel: Next is not blocked', async () => {
+        const slots = empty();
+        slots[3] = lc(2, 1, 8, 1700);
+        const s = wizard(ADJUST, { rules: [m(0), m(0)], slots });
+        await s.page.open();
+        const html = buildPage(s);
+        assert.match(html, /<note servoWizardDiffThrustLocked>/);
+        assert.ok(!html.includes('<error'), html);
+        await s.page.checkDiffThrust();
+    });
+
+    test('two motors without yaw, slider at 30 % from before: no row, no operation is written, an old one goes', async () => {
+        for (const old of [FIXED, CHANNEL]) {
+            const { first, fc } = ran(old);
+            const s = wizard(ADJUST, { rules: [m(0), m(0)], known: true, slots: fc, result: { lc: first.all, lcRoles: first.roles } });
+            const html = buildPage(s);
+            assert.match(html, /disabled>/);
+            assert.match(html, /<note servoWizardDiffThrustLocked>/);
+            assert.ok(!html.includes('data-diff-adjust'));
+            // the plan alone, with the tick still set
+            assert.deepEqual(s.page.planFinal().lc.conditions, []);
+            await s.toControl();
+            assert.deepEqual([s.W.page, s.f.lc], ['control', empty()]);
+        }
     });
 
     test('a stored tick on firmware without the operation: taken off, Next stops once with the reason', async () => {
