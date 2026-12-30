@@ -33,6 +33,7 @@ import MSPCodes from './../js/msp/MSPCodes';
 import mspHelper from './../js/msp/MSPHelper';
 import FC from './../js/fc';
 import GUI from './../js/gui';
+import dialog from './../js/dialog';
 import jBox from 'jbox';
 import i18n from './../js/localization';
 import store from './../js/store';
@@ -2259,7 +2260,10 @@ function bindView() {
         const action = MOTOR_ACTIONS[name] || (isVtol() && VTOL_ACTIONS[name]) || ACTIONS[name];
         // every other action leaves the motor step: the motors stop at once, not after it
         if (W.page === 'motors' && !MOTOR_ACTIONS[name]) stopMotorStep();
-        if (action) userAction(savesAndReboots(name) ? () => saving(action) : action);
+        if (!action) return;
+        const run = savesAndReboots(name) ? () => saving(action) : action;
+        // a VTOL's steps and the motor step switch profiles or drive motors: their own rules
+        userAction(isVtol() || MOTOR_ACTIONS[name] ? run : () => writing(run));
     });
     bindVtol($view);
     bindMotors($view);
@@ -3164,6 +3168,29 @@ async function withPollPaused(fn) {
     }
 }
 
+/*
+ * fn writes the mixer or takes it back: no reload of the tab before it is through, neither by the
+ * status poll nor by its own status reads (GUI.updateProfileChange). Mixed profiles are told in a
+ * dialog before that, for the Mixer tab loaded then could save them. At the end the profiles are
+ * again those the tab was loaded with, so the next status sees the change and reloads it.
+ */
+function writing(fn) {
+    return withPollPaused(async () => {
+        const config = FC.CONFIG; // a new connection makes a new one
+        const { profile, battery_profile, mixer_profile } = config;
+        GUI.profile_change_held = true;
+        try {
+            return await fn();
+        } catch (e) {
+            if (e.mixed) await dialog.alert(errorText(e));
+            throw e;
+        } finally {
+            GUI.profile_change_held = false;
+            Object.assign(config, { profile, battery_profile, mixer_profile });
+        }
+    });
+}
+
 // Per-run state; a new run starts from the FC as it is, never from a previous run or FC
 function resetRun() {
     Object.assign(W, {
@@ -3455,6 +3482,7 @@ const servoWizard = {
 
     // FC access of the deflections page: the same MSP calls with timeouts as the wizard's
     fc: {
+        writing: (fn) => writing(fn),
         manual: (on) => manualMode.want('deflections', on),
         // the Throws Wizard's watchdog: whether to show that MANUAL is off
         manualTick: () => manualMode.tick(),
@@ -3521,10 +3549,10 @@ const servoWizard = {
             for (const r of rules) await writeServoRule(r.slot, r);
             back = await fcIo.readServoConfig();
             const cfgOk = servos.every((sv) => sameServoConfig(back[sv.index], sv));
-            if (!cfgOk) throw new Error(t('servoWizardRestoreMismatch', [t('servoWizardPart_servoConfig')]));
+            if (!cfgOk) throw new Error(t('servoDeflectionsMismatch', [t('servoWizardPart_servoConfig')]));
             const backRules = rules.length ? await fcIo.readServoRules() : [];
             const rulesOk = rules.every((r) => ['target', 'input', 'rate', 'speed', 'condition'].every((k) => backRules[r.slot]?.[k] === r[k]));
-            if (!rulesOk) throw new Error(t('servoWizardRestoreMismatch', [t('servoWizardPart_servoRules')]));
+            if (!rulesOk) throw new Error(t('servoDeflectionsMismatch', [t('servoWizardPart_servoRules')]));
             const found = await readBesidePage(before.profile);
             if (!found || profileChanges(found, planned).length) throw switchedInThrows();
             beforeSave();
@@ -3581,7 +3609,7 @@ const servoWizard = {
             undo: async () => {
                 setBusy(true);
                 try {
-                    await undoRun();
+                    await (isVtol() ? undoRun() : writing(undoRun));
                 } finally {
                     setBusy(false);
                 }

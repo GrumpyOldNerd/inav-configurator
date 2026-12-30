@@ -505,7 +505,7 @@ describe('camber and butterfly positions set in the Throws Wizard survive the ne
         const w = await afterPositions();
         const eeprom = copy(w.fc.eeprom);
         w.fc.skewRule = 1;
-        await assert.rejects(w.save(), /servoWizardRestoreMismatch/);
+        await assert.rejects(w.save(), /servoDeflectionsMismatch/);
         assert.deepEqual(w.fc.eeprom, eeprom);
         assert.deepEqual(w.fc.rules.map((r) => r.rate), w.rulesBefore.map((r) => r.rate));
         assert.equal(w.db.entry.result.throws, undefined);

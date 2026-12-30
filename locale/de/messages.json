@@ -8090,6 +8090,9 @@
     "servoDeflectionsProfileSwitched": {
         "message": "Der Mischer auf dem FC ist nicht der, den diese Seite geladen hat, oder das Mischerprofil wurde beim Speichern umgeschaltet. Der Throws Wizard hat nichts gespeichert. Wähle das Mischerprofil des Flugzeugs, öffne den Throws Wizard neu und stelle die Ausschläge noch einmal ein. Lass den Profilschalter in Ruhe, bis sie gespeichert sind."
     },
+    "servoDeflectionsMismatch": {
+        "message": "Die Ausschläge lesen sich nicht so zurück, wie sie gesendet wurden ($1). Der Throws Wizard hat nichts gespeichert. Trenne den FC von USB und Akku, bevor du etwas speicherst oder fliegst, und öffne den Throws Wizard dann neu."
+    },
     "servoDeflectionsProfilesMixed": {
         "message": "Trenne den FC jetzt von USB und Akku und speichere vorher in keinem Tab etwas. Der Throws Wizard hat nichts gespeichert, der Mischer ist danach wieder so wie zuletzt gespeichert. Wähle dann Mischerprofil $2, verbinde neu und stelle die Ausschläge noch einmal ein. Flieg vorher nicht. Grund: $1 nicht wie vor dem Speichern, wahrscheinlich weil das Mischerprofil dabei umgeschaltet wurde."
     },

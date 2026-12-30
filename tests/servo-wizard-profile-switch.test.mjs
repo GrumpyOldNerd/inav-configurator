@@ -10,7 +10,7 @@
  * armed), :1765 (mixer settings of the active one only), mixer_profile.c outputProfileHotSwitch.
  */
 
-import { test, describe, mock } from 'node:test';
+import { test, describe, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { read } from './helpers/cut.mjs';
 import { dataModule } from './helpers/dataModule.mjs';
@@ -24,6 +24,8 @@ import ServoMixRule from '../js/servoMixRule.js';
 import ServoMixerRuleCollection from '../js/servoMixerRuleCollection.js';
 import { refusedByFc } from '../js/mspWriteOutcome.js';
 import { fixedWingKind } from '../js/fixedWingTuning.js';
+import { leaveSequence } from '../js/servoWizardUi.js';
+import interval from '../js/intervals.js';
 
 const { repoRoot, rewriteAndWrite } = makeHarness(import.meta.url, 'servo-wizard-profile-switch.test.mjs', 'servo-wizard-profile-switch-');
 const { urls, realModuleUrl, loadMspHelper } = makeMspLoader(repoRoot, rewriteAndWrite);
@@ -32,14 +34,14 @@ const motorMixRule = rewriteAndWrite('js/motorMixRule.js', [[/^import\s+\{ const
 const { default: MotorMixerRuleCollection } = await import(rewriteAndWrite('js/motorMixerRuleCollection.js', [[/^import MotorMixRule from '\.\/motorMixRule';$/m, `import MotorMixRule from '${motorMixRule}';`, 'import MotorMixRule']], 'motorMixerRuleCollection-generated'));
 const { default: mspHelper } = await import(loadMspHelper({ FC: dataModule('export default globalThis.__profileSwitchFc;'), MotorMixRule: motorMixRule,
     ServoMixRule: realModuleUrl('js/servoMixRule.js'), BitHelper: realModuleUrl('js/bitHelper.js'),
-    GUI: dataModule('export default { PROFILES_CHANGED: { CONTROL: 1, BATTERY: 2, MIXER: 4 }, updateStatusBar() {}, updateProfileChange() {} };') }));
+    GUI: dataModule('export default { PROFILES_CHANGED: { CONTROL: 1, BATTERY: 2, MIXER: 4 }, updateStatusBar() {}, updateProfileChange: (r) => globalThis.__profileSwitchGui.updateProfileChange(r) };') }));
 const { default: MSPCodes } = await import(urls.mspCodes);
 
 // The on time of the FC and the clock of the computer pass only where the test says so
 mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 0, 1) });
 const tab = read('tabs/servoWizard.js');
 const copy = (x) => JSON.parse(JSON.stringify(x));
-const part = (start, end) => { const i = tab.indexOf(start); assert.ok(i >= 0, start); return tab.slice(i, tab.indexOf(end, i) + end.length); };
+const part = (start, end, source = tab) => { const i = source.indexOf(start); assert.ok(i >= 0, start); return source.slice(i, source.indexOf(end, i) + end.length); };
 
 // Small lists, so that the switch can be tried at every request
 const RULES = 6;
@@ -144,16 +146,29 @@ class Fc {
 const FUNCTIONS = ['function readServoRulesPlain(', 'function saveToEeprom(', 'async function writeServoRule(', 'async function sendServoRules(', 'function readMotorRulesPlain(', 'function takeMotorMixer(', 'function writeMotorRule(',
     'async function writeMotorRules(', 'function motorPlanWrites(', 'function servoConfigPayload(', 'function putServoRules(', 'function saveRun(', 'function readRun(', 'async function readUptime(', 'async function markBoot(', 'function clearRun(',
     'async function continueTarget(', 'function hasProvisional(', 'async function requireRunProfile(', 'async function holdAbort(', 'async function restoreRunRam(', 'function currentFcPlain(', 'async function writeServoConfigs(', 'function setMixerConfigForBuild(', 'async function writeFinalToRam(',
-    'async function writeRunServoConfigs(', 'async function restoreBackupToFc(', 'function endRun(', 'async function abortAndRestore(', 'async function undoRun(', 'function resetRun(', 'async function releasePose(', 'async function restoreDeflectionBackup('];
-const CONSTANTS = ['const plainRule = ', 'const plainMotorRule = ', 'const onAirplane = ', 'const runServoConfigs = ', 'const ARMED_BIT = '];
+    'async function writeRunServoConfigs(', 'async function restoreBackupToFc(', 'function endRun(', 'async function abortAndRestore(', 'async function undoRun(', 'function resetRun(', 'async function releasePose(', 'async function restoreDeflectionBackup(',
+    'async function withPollPaused(', 'async function guarded(', 'function userAction(', 'function setBusy('];
+const CONSTANTS = ['const plainRule = ', 'const plainMotorRule = ', 'const onAirplane = ', 'const runServoConfigs = ', 'const ARMED_BIT = ', 'const savesAndReboots = '];
 // of the fix; the version before it has none of them, and saveMixerConfig as a constant
 const FIX = ['async function saveMixerConfig(', 'async function readOwnMixer(', 'function updateRun(', 'async function readProfiles(', 'async function readBeforeRun(', 'async function requireOtherProfile(', 'function mixedProfiles(', 'function runMixed(', 'async function requirePlanned(', 'async function freeServosDisarmed(', 'function tuningKind(',
-    'async function readBesidePage(', 'async function mixedByThrows(', 'async function readBeforeThrows(', 'async function refuseMixedThrows('];
+    'async function readBesidePage(', 'async function mixedByThrows(', 'async function readBeforeThrows(', 'async function refuseMixedThrows(', 'function writing('];
 const present = (list, end) => list.filter((s) => tab.includes(`\n${s}`)).map((s) => part(`\n${s}`, end));
 const SOURCE = [...FUNCTIONS.map((s) => part(`\n${s}`, '\n}')), ...present(FIX, '\n}'), ...CONSTANTS.map((s) => part(`\n${s}`, ';\n')), ...present(['const saveMixerConfig = ', 'const otherProfile = ', 'let throwsBefore = ', 'const switchedInThrows = '], ';\n'), part('\nconst fcIo = {', '\n};'),
     `const ACTIONS = { ${["    'build-next': async () => {", "    'write-provisional': async () => {", '    apply: async () => {', '    resume: async () => {'].map((s) => part(s, '\n    },')).join('\n')} };`,
     `async function ${part('writeDeflections(servos, backup', '\n    }')}`,
-    `const connect = { ${part('    async resume() {', '\n    },')} };`].join('\n');
+    `const connect = { ${part('    async resume() {', '\n    },')} };`,
+    part('\nconst pollRun = ', ';'),
+    // the ways a user starts them: a button, leaving the tab, "Save" of the Throws Wizard
+    `Object.assign(ACTIONS, { 'to-control': writeFinalToRam, abort: abortAndRestore, leave: undoRun });
+    let clicked;
+    const $view = { on: (event, selector, fn) => { clicked = fn; } };
+    ${part("    $view.on('click.servoWizard', '[data-action]'", '\n    });')}
+    const { cleanup } = { ${part('    cleanup(callback) {', '\n    },')} };
+    const servoWizard = { writeDeflections, fc: { writing: (fn) => writing(fn) } };
+    ${part('\nfunction save() {', '\n}', read('tabs/servoDeflections.js'))}`].join('\n');
+
+const POLL = 'global_data_refresh';
+const pollPaused = () => interval.list().find((i) => i.name === POLL).paused;
 
 /*
  * The page connected to `fc`; store: the configurator's, kept over a reconnect. motors: the build's
@@ -163,36 +178,65 @@ function page(fc, { store = {}, motors = [motor(1)], armed = false } = {}) {
     fc.armed = armed;
     const FC = Object.assign(mspFc, { CONFIG: { profile: 0, battery_profile: 0, mixer_profile: 0, armingFlags: 0 }, MIXER_CONFIG: {}, SERVO_CONFIG: [], SERVO_RULES: new ServoMixerRuleCollection(), MOTOR_RULES: new MotorMixerRuleCollection(),
         getServoMixInputName: (i) => `in${i}` });
-    const W = { page: 'build', build: { ailerons: 1 }, gen: { servoCount: 4, surfaces: [], build: {} }, backup: null, safety: {}, session: null, pose: null, otherRules: [], ownMotorRules: null, otherMotorRules: null, recovery: Promise.resolve(true) };
+    const W = { page: 'build', build: { ailerons: 1 }, gen: { servoCount: 4, surfaces: [], build: {} }, backup: null, safety: {}, session: null, pose: null, otherRules: [], ownMotorRules: null, otherMotorRules: null, recovery: Promise.resolve(true),
+        busy: false, working: false, leaving: false, queued: false, pollHolds: 0, pollPaused: false };
     const said = [];
+    // what the tab does on its own, off until live(): the status poll sees the switch as soon as it can,
+    // before every request of the page; a reload drops that request, as GUI.tab_switch_cleanup does
+    const ui = { on: false, events: [], requests: 0, flipAt: 0, dropped: false, alert: () => {}, text: (k, a) => `[${[k, ...a].join('|')}]` };
+    const status = () => {
+        const view = fc.answer(MSPCodes.MSPV2_INAV_STATUS);
+        mspHelper.processData({ code: MSPCodes.MSPV2_INAV_STATUS, message_buffer: view.buffer, message_length_expected: view.byteLength, unsupported: 0, callbacks: [] });
+    };
+    const GUI = globalThis.__profileSwitchGui = { PROFILES_CHANGED: { CONTROL: 1, BATTERY: 2, MIXER: 4 }, connected_to: true, log: (x) => { said.push(x); ui.events.push(`log ${x}`); },
+        updateActivatedTab: () => { if (ui.on) { ui.events.push('reload'); ui.dropped = true; } } };
+    new Function('GUI_control', 'GUI', 'FC', 'i18n', '$', part('GUI_control.prototype.updateProfileChange = ', '\n};', read('js/gui.js')))(
+        { prototype: GUI }, { ...GUI, get profile_change_held() { return GUI.profile_change_held; }, log: () => {} }, FC, { getMessage: (k) => k }, () => ({ val() {} }));
+    const request = () => {
+        if (!ui.on) return;
+        if (++ui.requests === ui.flipAt) fc.active = 1;
+        if (!pollPaused()) status();
+        if (ui.dropped) {
+            ui.dropped = false;
+            throw new Error('No answer to MSPV2_INAV_STATUS');
+        }
+    };
+    const D = { working: false, closing: false, saving: null, loaded: { 1: servoCfg() }, error: null };
     const plan = () => {
         const write = JSON.stringify(own.readMotorRulesPlain().map((r) => r.throttle)) !== JSON.stringify(motors.map((r) => r.throttle));
         return { write, rules: motors, slots: write ? MOTORS : 0, outputs: motors.length };
     };
     const env = {
-        ...G, ...S, W, FC, BitHelper, ServoMixRule, ServoMixerRuleCollection, MotorMixerRuleCollection, refusedByFc, MSPCodes, mspHelper, MSP: { getCodeName: (c) => NAMES[c] }, MSP2_INAV_MISC2: MISC2, WIZARD_HAS_FLAPS: false, FIRST_SERVO: 1, STORE_RUN: 'runs', STORE_RUN_SINGLE: 'run', PLATFORM: { AIRPLANE: 1 }, GUI: { log: (x) => said.push(x) },
+        ...G, ...S, W, FC, BitHelper, ServoMixRule, ServoMixerRuleCollection, MotorMixerRuleCollection, refusedByFc, MSPCodes, mspHelper, MSP: { getCodeName: (c) => NAMES[c] }, MSP2_INAV_MISC2: MISC2, WIZARD_HAS_FLAPS: false, FIRST_SERVO: 1, STORE_RUN: 'runs', STORE_RUN_SINGLE: 'run', PLATFORM: { AIRPLANE: 1 }, GUI, interval,
         mspCall: async (code, data) => {
+            request();
             const view = fc.answer(code, data);
             if (NAMES[code] !== 'MSP2_INAV_MISC2') mspHelper.processData({ code, message_buffer: view.buffer, message_length_expected: view.byteLength, unsupported: 0, callbacks: [] });
             return { data: view };
         },
         store: { get: (k, d) => store[k] ?? d, set: (k, v) => { store[k] = copy(v); }, delete: (k) => { delete store[k]; } },
         writePerFc: (s, key, _, v) => { store[key] = copy(v); return true; }, readPerFc: (s, key) => copy(store[key] ?? null), fcKey: () => 'FC-1',
-        t: (k, a = []) => `[${[k, ...a].join('|')}]`, errorText: (e) => e.message, normalizeBuild: (b) => b, freshVtol: () => ({}), isVtol: () => false, withPollPaused: (fn) => fn(), manualMode: { without: (fn) => fn() },
+        t: (k, a = []) => ui.text(k, a), errorText: (e) => e.message, normalizeBuild: (b) => b, freshVtol: () => ({}), isVtol: () => false, manualMode: { without: (fn) => fn(), want: async () => {} },
         generateBuild: () => ({ servoCount: 4 }), presetFor: () => PRESET, buildIndexes: () => [1, 2, 3, 4], motorPlanFor: plan, requireMotorRules: () => {}, checkDiffThrust: async () => {}, startBuildRun: () => {}, requireLogicConditions: () => {}, readLogicConditionsPlain: () => [],
         writeLogicConditionSlots: async () => {}, loadLogicConditions: async () => {}, backupSlots: () => [], writePwmOutput: async () => {}, outputWanted: () => false, provisionalReady: () => true, provisionalFrees: () => null, freedText: () => '', motorCount: () => 1, bootedWithMore: () => false,
-        toReboot: () => { W.page = 'reboot'; }, abortAsks: () => null, restoresOldMotors: () => false, stopWatchdog: () => {}, hideView: () => { W.page = null; }, skipServoPages: () => {}, open: async (p) => { W.page = p; }, leavePlan: () => ({ restoreBackup: W.ramDirty }), leaveState: () => ({}),
+        toReboot: () => { W.page = 'reboot'; }, abortAsks: () => null, restoresOldMotors: () => false, stopWatchdog: () => {}, hideView: () => { W.page = null; }, skipServoPages: () => {}, open: async (p) => { W.page = p; }, leavePlan: () => ({ hold: W.ramDirty, restoreBackup: W.ramDirty }), leaveState: () => ({}),
         refusePlanErrors: () => {}, runApplied: () => { store.runs = null; }, presetAirframe: () => null, fixedWingKind: () => null, applyTuning: async () => {},
         rebootFc: () => { fc.powerCycle(); }, rememberThrows: () => { said.push('stored'); },
+        dialog: { alert: async (x) => { ui.events.push(`alert ${x}`); ui.alert(); } }, render: () => {}, console: { error: () => {} }, closeNotice: () => {}, saving: (fn) => fn(), waitIdle: async () => {}, leaveSequence, LEAVE_TIMEOUT_MS: 60_000, IDLE_TIMEOUT_MS: 30_000, MSP_TIMEOUT_MS: 5000,
+        cleanupMotorStep: () => {}, stopMotorStep: () => {}, disposeViewer: () => {}, disposeTips: () => {}, MOTOR_ACTIONS: {}, VTOL_ACTIONS: {}, $: (x) => ({ hasClass: () => false, data: () => x, on() {}, off() {} }),
+        D, holder: () => ({ cancel() {}, release: async () => {}, releaseNow: async () => {}, forgetUnsaved() {} }), load: async () => { await own.fcIo.readServoRules(); D.error = null; }, positionMemory: () => ({}),
+        changedServos: () => [{ index: 1, ...servoCfg(1520) }], changedPositions: () => [{ slot: 1, ...rule(2, 0, 80), loaded: 100 }, { slot: 2, ...rule(3, 1, 60), loaded: 100 }],
     };
-    const own = new Function(...Object.keys(env), `${SOURCE}; return { ACTIONS, connect, writeFinalToRam, abortAndRestore, undoRun, writeDeflections, readMotorRulesPlain, takeMotorMixer, fcIo };`)(...Object.values(env));
+    const own = new Function(...Object.keys(env), `${SOURCE}; return { ACTIONS, connect, writeFinalToRam, abortAndRestore, undoRun, writeDeflections, readMotorRulesPlain, takeMotorMixer, fcIo, cleanup, save, click: (name) => clicked.call(name, { preventDefault() {} }) };`)(...Object.values(env));
     const attempt = async (fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
     const load = async () => { // as loadState
         W.mixerProfile = W.backup ? W.mixerProfile : await own.fcIo.mixerProfile();
         for (const name of ['MSP2_INAV_MIXER', 'MSP2_INAV_SERVO_MIXER', 'MSP2_INAV_SERVO_CONFIG']) await env.mspCall(MSPCodes[name]);
         own.takeMotorMixer(await env.mspCall(MSPCodes.MSP2_COMMON_MOTOR_MIXER));
     };
-    const s = { W, fc, store, said, plan, load, ...own,
+    const s = { W, fc, store, said, plan, load, ui, D, GUI, status, ...own,
+        live: () => { ui.on = true; interval.add(POLL, status, 1e6); },
+        clickThrough: async (name) => { own.click(name); while (W.working) await new Promise(setImmediate); },
         // a new run from the build page, up to the reboot page
         start: async () => { Object.assign(W, { lcTouched: [], motorSlots: 0, provisionalSaved: false, ramDirty: false }); await load(); await own.ACTIONS['build-next'](); },
         // the final mixer after the identification: the reviewed rules, a trimmed servo 1
@@ -903,8 +947,8 @@ describe('Throws Wizard: a save while the switch flips (writeDeflections)', () =
         });
     }
 
-    test('the page logs the error when the flip has reloaded the tab', () => {
-        assert.match(read('tabs/servoDeflections.js'), /D\.error = errorText\(e\);\s*\/\/[^\n]*\n\s*if \(D\.closing\) GUI\.log\(D\.error\);/);
+    test('the page logs the error: the flip reloads the tab after it', () => {
+        assert.match(read('tabs/servoDeflections.js'), /D\.error = errorText\(e\);\s*\/\/[^\n]*\n\s*GUI\.log\(D\.error\);/);
     });
 
     test('what the pilot reads: saved nothing; mixed: what, the power cycle, nothing saved until then', () => {
@@ -915,6 +959,147 @@ describe('Throws Wizard: a save while the switch flips (writeDeflections)', () =
         assert.match(de.servoDeflectionsProfilesMixed.message, /^Trenne den FC jetzt von USB und Akku und speichere vorher in keinem Tab etwas.*nichts gespeichert.*Mischerprofil \$2.*Flieg vorher nicht.*\$1/);
         // no run: neither of its buttons
         for (const l of [en, de]) assert.doesNotMatch(l.servoDeflectionsProfilesMixed.message, /Continue|Fortsetzen|Abort|Abbrechen/);
+    });
+});
+
+describe('a flip while the page writes: no reload of the tab before it is through, the pilot is told before that', () => {
+    const [en, de] = ['en', 'de'].map((l) => JSON.parse(read(`locale/${l}/messages.json`)));
+    const onControl = async () => { const s = await onReview(); await s.final(); return s; };
+    const interrupted = async () => { const s = await onSafety(); await s.connect.resume(); return s; };
+    const throwsPage = async () => { const s = page(new Fc()); await s.load(); return s; };
+    const click = (name) => (s) => s.clickThrough(name);
+    const PATHS = [
+        ['provisional mixer', onReboot, click('write-provisional')],
+        ['final mixer', onReview, click('to-control')],
+        ['Apply', onControl, click('apply')],
+        ['Abort and restore', onControl, click('abort')],
+        ['Continue', interrupted, click('resume')],
+        ['back to the mixer', onControl, click('leave')],
+        ['leaving the tab', onControl, (s) => new Promise((done) => { s.cleanup(done); })],
+        ['Throws Wizard', throwsPage, (s) => s.save()],
+    ];
+    afterEach(() => interval.remove(POLL));
+    const alertsOf = (s) => s.ui.events.filter((e) => e.startsWith('alert'));
+    const over = (s, at) => assert.deepEqual([pollPaused(), !!s.GUI.profile_change_held, s.D.working, s.W.working], [false, false, false, false], at);
+    async function requestsOf(prepare, run) {
+        const clean = await prepare();
+        clean.live();
+        await run(clean);
+        assert.ok(clean.ui.requests > 5);
+        assert.deepEqual([alertsOf(clean), clean.ui.events.includes('reload')], [[], false]);
+        return clean.ui.requests;
+    }
+
+    for (const [name, prepare, run] of PATHS) {
+        test(`${name}: the switch at every request`, async () => {
+            const count = await requestsOf(prepare, run);
+            let told = 0;
+            for (let on = 1; on <= count; on++) {
+                const s = await prepare();
+                const other = copy(s.fc.ram.p[1]);
+                s.ui.flipAt = on;
+                s.live();
+                await run(s);
+                const at = `flipped at ${on} of ${count}`;
+                assert.ok(!s.ui.events.includes('reload'), `${at}: reloaded while writing`);
+                over(s, at);
+                const alerts = alertsOf(s);
+                const mixed = JSON.stringify(s.fc.ram.p[1]) !== JSON.stringify(other);
+                if (mixed) assert.equal(alerts.length, 1, `${at}: rules in the other profile, but no dialog`);
+                for (const a of alerts) assert.match(a, name === 'Throws Wizard' ? /^alert \[servoDeflectionsProfilesMixed\|/ : /^alert \[servoWizardProfilesMixed\|/);
+                told += alerts.length;
+                // the poll goes on, sees the switch and reloads the tab, once
+                s.status();
+                s.status();
+                assert.deepEqual([s.ui.events.filter((e) => e === 'reload').length, s.ui.events.at(-1)], [1, 'reload'], at);
+            }
+            // "Continue" writes only what both profiles share
+            assert.equal(told > 0, name !== 'Continue');
+        });
+
+        test(`${name}: an answer lost at every request: the poll goes on, a later change of the profile reloads the tab`, async () => {
+            const count = await requestsOf(prepare, run);
+            for (let lost = 1; lost <= count; lost++) {
+                const s = await prepare();
+                s.live();
+                s.fc.before = () => { if (s.ui.requests === lost) throw new Error('No answer'); };
+                await run(s);
+                s.fc.before = () => {};
+                over(s, `lost ${lost}`);
+                s.fc.active = 1;
+                s.status();
+                assert.equal(s.ui.events.at(-1), 'reload');
+            }
+        });
+    }
+
+    test('there and back within the rules: told as well, and no reload: the tab is on its own profile', async () => {
+        for (const [, prepare, run] of [PATHS[0], PATHS[1], PATHS[7]]) {
+            const s = await prepare();
+            s.live();
+            flip(s.fc, SERVO_RULE, 1, 2);
+            await run(s);
+            assert.notDeepEqual(s.fc.ram.p[1], HOVER);
+            assert.equal(alertsOf(s).length, 1);
+            over(s);
+            s.status();
+            assert.ok(!s.ui.events.includes('reload'));
+        }
+    });
+
+    test('the dialog itself fails: the pause ends all the same', async () => {
+        for (const [, prepare, run] of [PATHS[0], PATHS[7]]) {
+            const count = await requestsOf(prepare, run);
+            let failed = 0;
+            for (let on = 1; on <= count; on++) {
+                const s = await prepare();
+                s.ui.flipAt = on;
+                s.ui.alert = () => { failed++; throw new Error('no window'); };
+                s.live();
+                await run(s);
+                over(s, `flipped at ${on}`);
+            }
+            assert.ok(failed > 0);
+        }
+    });
+
+    test('a connection made anew meanwhile keeps its own profiles', async () => {
+        const s = await onReboot();
+        s.live();
+        const fresh = { profile: -1, battery_profile: -1, mixer_profile: -1 };
+        s.fc.before = (name) => {
+            if (name === SERVO_RULE) mspFc.CONFIG = fresh;
+            if (mspFc.CONFIG === fresh) throw new Error('No answer');
+        };
+        await s.clickThrough('write-provisional');
+        assert.equal(mspFc.CONFIG, fresh);
+        assert.equal(fresh.mixer_profile, -1);
+    });
+
+    test('Throws Wizard: whatever fails, no text names a button of the servo wizard', async () => {
+        const english = (k, a) => en[k].message.replace(/\$(\d)/g, (_, i) => a[i - 1]);
+        const count = await requestsOf(throwsPage, (s) => s.save());
+        const texts = [];
+        for (const fail of ['flip', 'lost', 'skew']) {
+            for (let at = 1; at <= count; at++) {
+                const s = await throwsPage();
+                s.ui.text = english;
+                if (fail === 'flip') s.ui.flipAt = at;
+                if (fail === 'lost') s.fc.before = () => { if (s.ui.requests >= at) throw new Error('No answer'); };
+                // the FC takes a rule or a servo setting other than sent
+                if (fail === 'skew') s.fc.before = (name, _, d) => { if (s.ui.requests === at && name.startsWith('MSP2_INAV_SET_SERVO')) d[3] ^= 1; };
+                s.live();
+                await s.save();
+                texts.push(s.D.error, ...s.ui.events);
+            }
+        }
+        const all = texts.filter(Boolean).join('\n');
+        assert.doesNotMatch(all, /Abort and restore|"Continue"/);
+        assert.match(all, /alert Take USB and battery off/);
+        assert.match(all, /did not read back as they were sent \(servo mixer\)/);
+        assert.match(en.servoDeflectionsMismatch.message, /\$1.*saved nothing.*USB and battery off.*before you save anything or fly/);
+        assert.match(de.servoDeflectionsMismatch.message, /\$1.*nichts gespeichert.*USB und Akku, bevor du etwas speicherst oder fliegst/);
+        assert.doesNotMatch(de.servoDeflectionsMismatch.message, /Abbrechen|Fortsetzen/);
     });
 });
 

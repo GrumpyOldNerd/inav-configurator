@@ -10938,6 +10938,9 @@
     "servoDeflectionsProfileSwitched": {
         "message": "The mixer on the flight controller is not the one this page has loaded, or the mixer profile was switched while saving. The Throws Wizard has saved nothing. Select the mixer profile of the airplane, open the Throws Wizard again and set the throws once more. Leave the profile switch alone until they are saved."
     },
+    "servoDeflectionsMismatch": {
+        "message": "The throws did not read back as they were sent ($1). The Throws Wizard has saved nothing. Take USB and battery off the flight controller before you save anything or fly, then open the Throws Wizard again."
+    },
     "servoDeflectionsProfilesMixed": {
         "message": "Take USB and battery off the flight controller now, and save nothing in any tab before that. The Throws Wizard has saved nothing, so the mixer goes back to what was saved last. Then select mixer profile $2, connect again and set the throws once more. Do not fly before. Reason: $1 not as before the save, probably because the mixer profile was switched meanwhile."
     },
