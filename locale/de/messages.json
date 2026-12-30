@@ -7031,6 +7031,9 @@
     "logicWizardOwner_motorLock": {
         "message": "Servo Wizard: Motorsperre"
     },
+    "logicWizardOwner_diffThrust": {
+        "message": "Servo Wizard: Differenzschub"
+    },
     "logicConditionsIncomplete": {
         "message": "Die Logic Conditions konnten nicht vollständig vom Flight Controller gelesen werden. Damit keine überschrieben wird, ist das Speichern gesperrt. Verbindung prüfen, dann diesen Tab neu öffnen."
     },
@@ -7108,6 +7111,9 @@
     },
     "servoWizardChannelHelp": {
         "message": "Der RC-Kanal, der diese Funktion steuert. Lege im Sender den passenden Schalter, Poti oder Schieber auf diesen Kanal. Der Wizard macht das nicht für dich. Lass die Kanäle 5 bis 7 für Armen, Stabilisierung und Return to Home frei. Nimm hier nie den Kanal zum Armen."
+    },
+    "servoWizardChannel_diffThrustHelp": {
+        "message": "Der RC-Kanal des Potis für Differential Thrust. Er darf für nichts anderes benutzt werden. Ohne Poti auf diesem Kanal ist der Wert meist 50 %, nicht 0 %: Prüfe ihn vor dem Flug im Empfänger-Tab. Stell deinen Empfänger so ein, dass er diesen Kanal bei Signalverlust hält. Bei ExpressLRS im Hybrid-Modus haben die Kanäle 6 bis 11 nur sieben Stufen."
     },
     "servoWizardSafetyPropHelp": {
         "message": "Damit bestätigst du, dass alle Propeller ab sind. Der Wizard kann das nicht prüfen. In diesem Teil bewegt er nur Servos, aber die Motoren folgen weiter dem Gas, sobald der Flight Controller armed ist."
@@ -7272,13 +7278,31 @@
         "message": "Differenzschub"
     },
     "servoWizardDiffThrustHelp": {
-        "message": "So stark helfen die Motoren an der Fläche beim Lenken. Seitenruder rechts macht den linken Motor schneller und den rechten langsamer. Bei Teilgas und vollem Seitenruder kann der innere Motor bis auf Leerlauf fallen. 0 % schaltet das aus. Nach dem Anwenden kennt der Mixer die Seiten der Motoren nicht mehr: Der Schieber bleibt dann gesperrt, bis du im Mixer-Tab Yaw-Werte einträgst. Ohne Gas passiert nichts. Prüfe die Richtung ohne Propeller."
+        "message": "So stark helfen die Motoren an der Fläche beim Lenken. Seitenruder rechts macht den linken Motor schneller und den rechten langsamer. Bei Teilgas und vollem Seitenruder kann der innere Motor bis auf Leerlauf fallen. Hat die Firmware „Override Differential Thrust“, behält der innere Motor bei Teilgas mindestens 20 %. 0 % schaltet das aus. Nach dem Anwenden kennt der Mixer die Seiten der Motoren nicht mehr: Der Schieber bleibt dann gesperrt, bis du im Mixer-Tab Yaw-Werte einträgst. Ohne Gas passiert nichts. Prüfe die Richtung ohne Propeller."
+    },
+    "servoWizardDiffThrustAdjust": {
+        "message": "Im Flug verstellen"
+    },
+    "servoWizardDiffThrustAdjustHelp": {
+        "message": "Damit stellst du Differential Thrust im Flug mit einem Poti oder Slider am Sender ein: ein Ende ist 0 %, die Mitte 50 %, das andere Ende 100 %. Der Regler oben gilt dann nur noch im Failsafe: Stell ihn nicht zu niedrig ein, wenn das Modell kein Seitenruder hat. Bei einer Notlandung (Failsafe LAND oder RTH ohne GPS-Position) laufen beide Motoren gleich, dann hilft Differential Thrust nicht beim Steuern. Lege das Poti auf den RC-Kanal unten. Beginne den ersten Flug mit 0 %."
+    },
+    "servoWizardDiffThrustAdjustNoFirmware": {
+        "message": "Diese Firmware hat die Logikoperation „Override Differential Thrust“ nicht. Der Regler oben funktioniert auch ohne, der innere Motor kann dann aber bei Teilgas bis auf Leerlauf fallen."
+    },
+    "servoWizardDiffThrustAdjustZero": {
+        "message": "Stell den Regler oben zuerst auf mehr als 0 %. Sonst weiß der Flight Controller nicht, welcher Motor zu welcher Seite gehört."
+    },
+    "servoWizardDiffThrustNoSlot": {
+        "message": "Der Wizard braucht 2 freie Logic Conditions, um zu prüfen, ob die Firmware die Logikoperation „Override Differential Thrust“ hat. Ohne diese Prüfung kommt der Differenzschub nur aus den Motorregeln."
+    },
+    "servoWizardDiffThrustNoAnswer": {
+        "message": "Der FC hat die Logic Conditions nicht rechtzeitig berechnet. Ob die Firmware die Logikoperation „Override Differential Thrust“ hat, ist deshalb nicht bekannt. Unscharf lassen und noch einmal versuchen."
     },
     "servoWizardDiffThrustLocked": {
         "message": "Der Schieber ist gesperrt, weil der Wizard nicht weiß, welcher Motor auf welcher Seite sitzt. Trage zuerst im Mixer-Tab die Yaw-Werte ein, je einen für den linken und den rechten Motor, mit umgekehrtem Vorzeichen, bei normaler Motorrichtung links positiv, und wähle „Speichern und Neustarten“. Öffne dann den Wizard neu: Er übernimmt die Seiten daraus."
     },
     "servoWizardDiffThrustOtherProfile": {
-        "message": "Der Schieber ist gesperrt, weil auch das andere Mischerprofil Motoren hat: Der Wizard lässt die Motorregeln, wie sie sind. Stelle die Yaw-Werte im Mixer-Tab ein."
+        "message": "Der Schieber ist gesperrt, weil auch das andere Mischerprofil Motoren hat: Der Wizard lässt die Motorregeln, wie sie sind. Stelle die Yaw-Werte im Mixer-Tab ein. Dann wirken nur diese Yaw-Gewichte: Bei Teilgas und vollem Seitenruder kann der kurveninnere Motor auf Leerlauf fallen."
     },
     "servoWizardResult": {
         "message": "Ergebnis"
@@ -7349,6 +7373,9 @@
     "servoWizardChannel_gimbalRoll": {
         "message": "Gimbal Rollen"
     },
+    "servoWizardChannel_diffThrust": {
+        "message": "Differenzschub"
+    },
     "servoWizardBudgetServos": {
         "message": "Servos"
     },
@@ -7397,6 +7424,18 @@
     "servoWizardProblem_MOTOR_LOCK_IDLE": {
         "message": "throttle_idle steht auf $1 %. Die Motorsperre hält nur den Leerlauf, und im Failsafe oder in Auto-Modi stoppt Gas unten den Motor nicht: Ein eingefahrener Prop würde mit $1 % drehen. Für Klapptriebwerk oder EDF throttle_idle = 0 setzen."
     },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_LOGIC": {
+        "message": "RC-Kanal $1 stellt den Differenzschub ein, wird aber schon von Logic Conditions benutzt: $3. Anderen Kanal wählen oder diese Conditions im Programming-Tab ausschalten."
+    },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_RULES": {
+        "message": "RC-Kanal $1 stellt den Differenzschub ein, wird aber schon von Servos des anderen Mixerprofils benutzt. Anderen Kanal wählen."
+    },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_ADJUSTMENTS": {
+        "message": "RC-Kanal $1 stellt den Differenzschub ein, wird aber schon von einer Anpassung benutzt. Anderen Kanal wählen oder diese Anpassung im Tab „Anpassungen“ ausschalten."
+    },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN": {
+        "message": "Die Anpassungen des Flugcontrollers konnten nicht gelesen werden: Es ist nicht bekannt, ob sie RC-Kanal $1 schon benutzen, der den Differenzschub einstellt. Neu verbinden, um sie erneut zu lesen, oder „Im Flug verstellen“ ausschalten."
+    },
     "servoWizardProblem_CHANNEL_RADIO_CORE": {
         "message": "RC-Kanal $1 gehört zu den festen Schaltern des Radio Wizards (CH5 Arm, CH6 Stabilisierung, CH7 RTH): $3. Wähle CH8 oder höher."
     },
@@ -7410,7 +7449,7 @@
         "message": "Interner Fehler: ungültige Mischerregel."
     },
     "servoWizardProblem_NO_FREE_LOGIC_CONDITIONS": {
-        "message": "Der Wizard braucht $1 freie Logic Conditions (Motorsperre, Stellungen von Wölbklappen- und Butterfly-Schalter, Failsafe), frei sind nur $2."
+        "message": "Der Wizard braucht $1 freie Logic Conditions, frei sind nur $2."
     },
     "servoWizardProblem_DUPLICATE_SURFACE": {
         "message": "$1 wurde für mehr als ein Servo angeklickt."
@@ -7731,7 +7770,7 @@
         "message": "$1 Servos, $2 Mischerregeln, $3 Logic Conditions. „Übernehmen“ schreibt sie ins EEPROM und startet den FC neu."
     },
     "servoWizardApplyLogic": {
-        "message": "Vom Wizard genutzte Logic Conditions (Motorsperre, Stellungen von Wölbklappen- und Butterfly-Schalter, Failsafe: Butterfly aus, Wölbklappen neutral, Störklappen ein): $1"
+        "message": "Vom Wizard genutzte Logic Conditions (Motorsperre, Differenzschub, Stellungen von Wölbklappen- und Butterfly-Schalter, Failsafe: Butterfly aus, Wölbklappen neutral, Störklappen ein): $1"
     },
     "servoWizardApplyNote": {
         "message": "Feinabstimmung danach: Ausschläge (Endpunkte) im Throws Wizard, Gewichte im Mixer-Tab."
@@ -7852,6 +7891,21 @@
     },
     "servoWizardApplySpoilerReaders": {
         "message": "Logic Conditions $1 lesen den Störklappen-Kanal CH$2: Im Failsafe sehen sie ihn auf „eingefahren“."
+    },
+    "servoWizardApplyDiffThrustRule": {
+        "message": "Die Motoren folgen der Differenzschub-Regel der Firmware, nicht den reinen Yaw-Gewichten: Mit Seitenruder läuft der äußere Motor schneller, höchstens bis Vollgas, und Yaw bremst den inneren nicht unter 20 % des Gasbereichs."
+    },
+    "servoWizardApplyDiffThrustChannel": {
+        "message": "Liefert der Empfänger RC-Kanal $1 nicht, bleibt der Differenzschub meist bei 50 %: Prüfe den Kanal vor dem Flug im Empfänger-Tab."
+    },
+    "servoWizardApplyDiffThrustWeaker": {
+        "message": "Bei gleichem Wert steuert diese Regel deutlich schwächer als die reinen Yaw-Gewichte des Motormischers, auch im Failsafe. Für mehr Wirkung einen höheren Wert einstellen."
+    },
+    "servoWizardApplyDiffThrustPlain": {
+        "message": "Diese Firmware mischt nur die reinen Yaw-Gewichte: Bei Teilgas und vollem Seitenruder kann der innere Motor bis auf Leerlauf fallen. Diese Firmware hat die Logikoperation „Override Differential Thrust“ nicht."
+    },
+    "servoWizardApplyDiffThrustOther": {
+        "message": "Logic Conditions $1 stellen den Differenzschub ein und sind nicht von diesem Wizard. Sie bleiben. Sind mehrere aktiv, die des Wizards mitgezählt, gewinnt die mit der höchsten Nummer. Im Programming-Tab ausschalten, was nicht gelten soll."
     },
     "servoWizardSafetyProvisional": {
         "message": "Der vorläufige Mischer ist auf dem FC gespeichert: Keine Fläche folgt den Knüppeln, auch nicht nach dem Stromlos-Machen; Motoren folgen weiter dem Gas. „Abbrechen und wiederherstellen“ holt den bisherigen Mischer zurück. Reißt die Verbindung ab, neu verbinden: Der Wizard bietet Fortsetzen oder Wiederherstellen an."

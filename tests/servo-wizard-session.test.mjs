@@ -223,6 +223,6 @@ describe('hold recovery plan', () => {
 
     test('no record: nothing to do', async () => {
         const { holdRecoveryPlan } = await import('../js/servoWizardSession.js');
-        assert.deepEqual(holdRecoveryPlan({ record: null }), { slotWrite: null, servoWrites: [] });
+        assert.deepEqual(holdRecoveryPlan({ record: null }), { slotWrite: null, servoWrites: [], lcWrites: [] });
     });
 });

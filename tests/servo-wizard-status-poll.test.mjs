@@ -48,7 +48,7 @@ function wizard({ mixerProblems = [] } = {}) {
     const answered = () => (fc.slow ? new Promise((resolve) => { setTimeout(resolve, fc.slow); }) : Promise.resolve());
     interval.add(POLL, () => { fc.polls++; }, 300);
     const W = { page: 'safety', busy: false, working: false, error: null, session: null, pose: null, watchdog: null, pollPaused: false, pollHolds: 0, provisionalSaved: false, ramDirty: false, backup: { servoRules: [] },
-        applied: false, rebootDue: false, gen: { servoCount: 2, surfaces: [] }, driveOffset: 100, pos: 0, lcTouched: [], motorSlots: 0, safety: {} };
+        applied: false, rebootDue: false, build: {}, gen: { servoCount: 2, surfaces: [] }, driveOffset: 100, pos: 0, lcTouched: [], motorSlots: 0, safety: {} };
     const noop = () => {};
     const none = async () => {};
     const FC = { CONFIG: { profile: 0, armingFlags: 0 } };
@@ -72,7 +72,7 @@ function wizard({ mixerProblems = [] } = {}) {
         leavePlan: (s) => ({ hold: s.sessionActive, restoreSession: s.sessionActive, restoreBackup: false }),
         planFinal: () => ({ lc: { problems: [] }, lcWrites: [], mixer: { rules: [], servos: [], problems: mixerProblems, compensation: { kept: [], dropped: [], lost: [] } } }), problemText: (p) => p.code, motorPlanFor: () => ({ write: false, outputs: 1 }),
         readMotorRulesPlain: () => [], motorCount: () => 1, bootedWithMore: () => false, toReboot: () => { W.page = 'reboot'; }, abortAsks: () => null, restoresOldMotors: () => false,
-        endStopServos: () => [], runChecks: () => [], runGen: () => ({}), savedEntry: () => null,
+        endStopServos: () => [], isTwin: () => false, runChecks: () => [], runGen: () => ({}), savedEntry: () => null,
         applyFixedWingTuning: () => new Promise((resolve) => { fc.tuning = resolve; }), tuningLog: () => [], MSPCodes: { MSP_EEPROM_WRITE: 'EEPROM', MSPV2_INAV_STATUS: 'STATUS' },
         mspCall: async (code) => {
             if (code === 'STATUS') {

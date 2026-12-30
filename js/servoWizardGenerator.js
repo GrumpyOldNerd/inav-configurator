@@ -125,9 +125,15 @@ function defaultBuild() {
         drive: DRIVE.NOSE,
         gear: false,
         motorLock: true,                // only effective with a motor mast or retractable EDF
-        // Differential thrust of two wing motors, % (yaw weight of the motor rules x 100);
-        // null until the pilot sets it: then the FC's motor rules stay, or the preset's value
+        // Differential thrust of two wing motors, % (yaw weight of the motor rules x 100); null
+        // until the pilot sets it: then the weight of the FC's motor rules counts, or the preset's.
+        // Firmware with the logic operation gets the value through a condition too, also an
+        // untouched one, unless the pilot has one of his own or the other mixer profile has motors:
+        // the motors then follow the firmware's rule (diffThrustConditions)
         diffThrust: null,
+        // The differential thrust adjusted in flight from an RC channel (knob or slider); needs
+        // firmware with the logic operation (diffThrustConditions)
+        diffThrustAdjust: false,
         gimbal: { axes: 0, source: GIMBAL_SOURCE.HEADTRACKER },
         free: [],                       // [{ name, channel? }]
         channels: {},                   // spoiler, gear, mast, camber, butterfly, gimbalTilt, gimbalPan, gimbalRoll
@@ -213,6 +219,7 @@ function channelFunctions(b) {
     if (b.butterfly) needs.push('butterfly');
     if (b.gear) needs.push('gear');
     if (isMast(b.drive)) needs.push('mast');
+    if (b.diffThrustAdjust) needs.push('diffThrust');
     for (const axis of gimbalAxes(b.gimbal)) {
         if (gimbalAxisInput(b.gimbal.source, axis) === null) needs.push(gimbalChannelKey(axis));
     }
@@ -263,6 +270,7 @@ function normalizeBuild(input) {
     b.motorLock = !!b.motorLock && isMast(b.drive);
     const thrust = b.diffThrust === null || b.diffThrust === '' ? NaN : Number(b.diffThrust);
     b.diffThrust = isTwin(b.drive) && Number.isFinite(thrust) ? clampInt(thrust, 0, 100, 0) : null;
+    b.diffThrustAdjust = !!b.diffThrustAdjust && isTwin(b.drive);
     b.gimbal = normalizeGimbal(b.gimbal, d.gimbal);
     b.free = (Array.isArray(b.free) ? b.free : [])
         .map((f) => (typeof f === 'string' ? { name: f } : { ...f }))
@@ -506,8 +514,10 @@ function channelProblems(b, modeRanges) {
     };
     Object.entries(b.channels).forEach(([key, ch]) => noteChannel(ch, key));
     b.free.forEach((f, i) => noteChannel(f.channel, `free${i + 1}`));
+    // the differential thrust channel sets a motor mix in flight: never shared, never a mode
+    const exclusive = (list) => list.includes('diffThrust');
     Object.entries(used).forEach(([ch, list]) => {
-        if (list.length > 1) problems.push({ code: 'CHANNEL_SHARED', severity: 'warning', channel: +ch, functions: list });
+        if (list.length > 1) problems.push({ code: 'CHANNEL_SHARED', severity: exclusive(list) ? 'error' : 'warning', channel: +ch, functions: list });
         // CH5-7: the fixed core of the radio wizard (ARM, stabilisation, RTH), see AUTO_CHANNEL_START
         if (+ch < AUTO_CHANNEL_START) problems.push({ code: 'CHANNEL_RADIO_CORE', severity: 'warning', channel: +ch, functions: list });
     });
@@ -523,7 +533,7 @@ function channelProblems(b, modeRanges) {
         if (!list || modeSeen[key]) return;
         modeSeen[key] = true;
         const arms = m.permanentId === BOX_ARM;
-        problems.push({ code: arms ? 'CHANNEL_ARMS' : 'CHANNEL_USED_BY_MODE', severity: arms ? 'error' : 'warning',
+        problems.push({ code: arms ? 'CHANNEL_ARMS' : 'CHANNEL_USED_BY_MODE', severity: arms || exclusive(list) ? 'error' : 'warning',
             channel: m.channel, mode: m.name, functions: list });
     });
     // not read is not "none": which modes these channels switch is then unknown
@@ -1291,13 +1301,17 @@ const LC = {
     OP_AND: 7,
     OP_NOR: 11,
     OP_NOT: 12,
+    OP_SUB: 15,
+    OP_DIV: 17,
     OP_OVERRIDE_THROTTLE: 29,
     OP_OVERRIDE_RC_CHANNEL: 38, // channel A (1-based) reads as B us while it is on (logic_condition.c:438-443, rx.c:685-692)
     OP_DELAY: 48,
+    OP_OVERRIDE_DIFF_THRUST: 65, // operand A = differential thrust 0..100 %; not in every firmware (diffThrustProbeConditions)
     OPERAND_VALUE: 0,
     OPERAND_RC_CHANNEL: 1,      // 1-based channel number, logic_condition.c:1117-1121
     OPERAND_FLIGHT: 2,
     OPERAND_LC: 4,
+    FLIGHT_IS_ARMED: 17,        // logic_condition.h:129
     FLIGHT_IS_FAILSAFE: 24,     // 1 while the failsafe phase is not idle, logic_condition.h:136, logic_condition.c:916-917
 };
 
@@ -1369,6 +1383,13 @@ function linkedLogicConditions(conditions, rules = []) {
  * spoilerSlots: [A, B] already on the FC; B then keeps its value, else both get slots after the
  * gate, by the same rule.
  *
+ * Differential thrust of a twin (diffThrustConditions) after all of these, so it moves none of
+ * them. Without the gate: in failsafe the firmware takes the motor rules' weight by itself.
+ * thrustSlots: its slots of the last run, taken again while it needs as many; else new ones
+ * that nothing refers to (its parts are true or a raw number, and never what stood there).
+ * Of several operations the last one wins, so the wizard's stands above the user's if a slot is
+ * free there; for that it also leaves its old slots, unless something refers to them.
+ *
  * fixed: role -> index of a role condition kept from the last run (planLogicConditions): not
  * taken anew; its content stays as on the FC (it may have been changed since), written only to
  * get the gate (activator -1). A kept role on another activator (the user's) stays as it is.
@@ -1411,6 +1432,79 @@ function motorLockConditions([a, b, c, d], mastChannel) {
     ];
 }
 
+/*
+ * Differential thrust set by the logic conditions, for firmware that has the operation:
+ * build.diffThrustOp is the slider's percent then, null or missing on any other firmware
+ * (planFinal in tabs/servoWizard.js); then nothing is written and the motor rules do it alone.
+ * They always carry the slider's weight too: the side of each motor, and the value in failsafe.
+ *   fixed value:   OVERRIDE_DIFF_THRUST(percent); none at 0 %, nor next to one of the user's while
+ *                  the slider is not touched (diffThrust null): his would be overridden unasked
+ *   RC channel (diffThrustAdjust): 1000..2000 us as 0..100 %
+ *     A: SUB(channel, 1000)
+ *     B: DIV(A, 10)
+ *     C: OVERRIDE_DIFF_THRUST(B)         the operation clamps to 0..100
+ */
+const DIFF_THRUST_LC = { LOW_US: 1000, US_PER_PERCENT: 10 };
+const DIFF_THRUST_OPS = [LC.OP_SUB, LC.OP_DIV, LC.OP_OVERRIDE_DIFF_THRUST];
+
+const isDiffThrustOverride = (c) => !!c && !!c.enabled && c.operation === LC.OP_OVERRIDE_DIFF_THRUST;
+
+/*
+ * The differential thrust channel sets a motor mix in flight, so nothing else on the FC may read it
+ * (channelProblems for the build itself): conditions, otherRules of the other mixer profile, and the
+ * adjustments. adjustmentChannels: the RC channels those read, null if they could not be read.
+ */
+function diffThrustChannelProblems(b, conditions, otherRules, adjustmentChannels) {
+    if (diffThrustCount(b) !== DIFF_THRUST_OPS.length) return [];
+    const channel = b.channels.diffThrust;
+    const reads = (type, value) => type === LC.OPERAND_RC_CHANNEL && value === channel;
+    const positions = conditions.flatMap((c, i) => (c.enabled
+        && (reads(c.operandAType, c.operandAValue) || reads(c.operandBType, c.operandBValue)) ? [i] : []));
+    return [
+        ...(positions.length ? [{ code: 'DIFF_THRUST_CHANNEL_LOGIC', severity: 'error', channel, positions }] : []),
+        ...(rcChannelsInRules(otherRules).includes(channel) ? [{ code: 'DIFF_THRUST_CHANNEL_RULES', severity: 'error', channel }] : []),
+        ...(adjustmentChannels === null ? [{ code: 'DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN', severity: 'error', channel }] : []),
+        ...(adjustmentChannels?.includes(channel) ? [{ code: 'DIFF_THRUST_CHANNEL_ADJUSTMENTS', severity: 'error', channel }] : []),
+    ];
+}
+
+// Slots the differential thrust of a normalized build needs; others: the user has an operation of his own
+function diffThrustCount(b, others = false) {
+    if (!isTwin(b.drive) || !isSet(b.diffThrustOp)) return 0;
+    if (b.diffThrustAdjust) return DIFF_THRUST_OPS.length;
+    if (others && b.diffThrust === null) return 0;
+    return b.diffThrustOp > 0 ? 1 : 0;
+}
+
+const diffThrustFixed = (slot, percent) =>
+    logicCondition(slot, -1, LC.OP_OVERRIDE_DIFF_THRUST, operand.value(clampInt(percent, 0, 100, 0)), operand.value(0));
+
+const diffThrustFromChannel = ([a, b, c], channel) => [
+    logicCondition(a, -1, LC.OP_SUB, operand.channel(channel), operand.value(DIFF_THRUST_LC.LOW_US)),
+    logicCondition(b, -1, LC.OP_DIV, operand.lc(a), operand.value(DIFF_THRUST_LC.US_PER_PERCENT)),
+    logicCondition(c, -1, LC.OP_OVERRIDE_DIFF_THRUST, operand.lc(b), operand.value(0)),
+];
+
+// slots: diffThrustCount(b) of them
+function diffThrustConditions(slots, b) {
+    if (!slots.length) return [];
+    return b.diffThrustAdjust ? diffThrustFromChannel(slots, b.channels.diffThrust) : [diffThrustFixed(slots[0], b.diffThrustOp)];
+}
+
+/*
+ * Whether the firmware has OVERRIDE_DIFF_THRUST, tried in two free slots:
+ *   X: NOT(FLIGHT IS_ARMED)
+ *   Y: OVERRIDE_DIFF_THRUST(0), active on X   value 1 with the operation; firmware without it
+ *      computes an unknown operation as false (logic_condition.c, default): 0
+ * Left behind by a lost connection it never acts armed.
+ */
+function diffThrustProbeConditions([x, y]) {
+    return [
+        logicCondition(x, -1, LC.OP_NOT, [LC.OPERAND_FLIGHT, LC.FLIGHT_IS_ARMED], operand.value(0)),
+        logicCondition(y, x, LC.OP_OVERRIDE_DIFF_THRUST, operand.value(0), operand.value(0)),
+    ];
+}
+
 // Operation and operands of each role condition; roles: the slot of every role
 const ROLE_CONDITION = {
     camberSpeed: (b) => [LC.OP_GREATER_THAN, operand.channel(b.channels.camber), operand.value(CAMBER_SPEED_US)],
@@ -1440,7 +1534,7 @@ function retractsSpoilers(conditions, i, channel) {
 }
 
 function wizardLogicConditions(build, existing, fixed = {}, linked = linkedLogicConditions(existing),
-    { prevGate, referred = linked, retract = false, spoilerSlots } = {}) {
+    { prevGate, referred = linked, retract = false, spoilerSlots, thrustSlots = [] } = {}) {
     const b = normalizeBuild(build);
     const camber = hasCamberSwitch(b);
     // full span / snap rules carry when 'camberMid' whenever there is a camber switch
@@ -1458,21 +1552,29 @@ function wizardLogicConditions(build, existing, fixed = {}, linked = linkedLogic
         && !isFailsafeGate(existing[existing[fixed[r]].activatorId])).map((r) => fixed[r]);
     const needed = (b.motorLock ? MOTOR_LOCK.COUNT : 0) + wantRoles.filter((r) => fixed[r] === undefined).length
         + (helperRoles.length ? helperRoles.length + 1 : 0);
-    const reserved = new Set([...Object.values(fixed), ...linked]);
+    // the highest enabled differential thrust operation of the user's: the wizard's goes above it
+    const other = existing.reduce((last, c, i) => (isDiffThrustOverride(c) ? i : last), -1);
+    const thrustCount = diffThrustCount(b, other >= 0);
+    const keepThrust = thrustSlots.length === thrustCount && (thrustSlots.at(-1) > other || thrustSlots.some((i) => referred.has(i)));
+    const oldThrust = keepThrust ? thrustSlots : [];
+    const newThrust = thrustCount - oldThrust.length;
+    const reserved = new Set([...Object.values(fixed), ...oldThrust, ...linked]);
     const free = [];
     existing.forEach((c, i) => { if (free.length < needed && !reserved.has(i) && isFreeLogicCondition(c)) free.push(i); });
-    // a new gate and the spoilers' two after those, never in a slot anything refers to (the gate
-    // is true outside failsafe)
-    const extraNeeded = (newGate ? 1 : 0) + (retract && !spoilerSlots ? 2 : 0);
-    const extra = [];
-    existing.forEach((c, i) => {
-        if (extra.length < extraNeeded && !reserved.has(i) && !referred.has(i) && !free.includes(i) && isFreeLogicCondition(c)) extra.push(i);
-    });
-    if (free.length < needed || extra.length < extraNeeded) {
-        const problem = { code: 'NO_FREE_LOGIC_CONDITIONS', severity: 'error', needed: needed + extraNeeded, free: free.length + extra.length };
+    // a new gate, the spoilers' two and new differential thrust after those, in this order, never
+    // in a slot anything refers to (the gate is true outside failsafe, the differential thrust always)
+    const more = existing.flatMap((c, i) => (!reserved.has(i) && !referred.has(i) && !free.includes(i) && isFreeLogicCondition(c) ? [i] : []));
+    const newSpoilers = retract && !spoilerSlots ? 2 : 0;
+    const moreNeeded = (newGate ? 1 : 0) + newSpoilers + newThrust;
+    if (free.length < needed || more.length < moreNeeded) {
+        const problem = { code: 'NO_FREE_LOGIC_CONDITIONS', severity: 'error', needed: needed + moreNeeded, free: free.length + more.length };
         return { conditions: [], roles: {}, ruleConditions: {}, keep: [], problems: [problem] };
     }
-    const gate = newGate ? extra.shift() : prevGate;
+    const gate = newGate ? more.shift() : prevGate;
+    const pairSlots = spoilerSlots || more.splice(0, newSpoilers);
+    // ascending; the operation, the last one, above the user's if a slot is free there
+    const parts = more.slice(0, newThrust);
+    if (newThrust) parts[newThrust - 1] = more.find((i) => i >= parts.at(-1) && i > other) ?? parts.at(-1);
     const conditions = b.motorLock ? motorLockConditions(free.splice(0, MOTOR_LOCK.COUNT), b.channels.mast) : [];
     const roles = {};
     wantRoles.forEach((role) => { roles[role] = fixed[role] !== undefined ? fixed[role] : free.shift(); });
@@ -1494,13 +1596,14 @@ function wizardLogicConditions(build, existing, fixed = {}, linked = linkedLogic
     if (newGate) conditions.unshift({ index: gate, ...FAILSAFE_GATE });
     const keep = keepRoles.filter((r) => !toGate.includes(r)).map((r) => roles[r]);
     if (retract) {
-        const [a, i] = spoilerSlots || extra;
+        const [a, i] = pairSlots;
         const retracted = spoilerSlots ? existing[i].operandBValue : SPOILER_RETRACTED_US;
         const pair = [{ index: a, ...SPOILER_FAILSAFE },
             logicCondition(i, a, LC.OP_OVERRIDE_RC_CHANNEL, operand.value(b.channels.spoiler), operand.value(retracted))];
         conditions.push(...pair);
         keep.push(...pair.filter((c) => sameLogicCondition(existing[c.index], c)).map((c) => c.index));
     }
+    conditions.push(...diffThrustConditions([...oldThrust, ...parts], b));
     return { conditions, roles, ruleConditions, keep, ungated, problems: [] };
 }
 
@@ -1564,19 +1667,22 @@ function logicRoleMatches(role, c, roles) {
  * The spoilers' two are looked at apart from that set (planSpoilerSlots).
  * Returns { conditions (to write), all (every condition of the wizard now, for the store),
  * roles, ruleConditions, clears, ungated, spoilerShared (planSpoilerSlots), overrides, spoilerOverrides,
- * readers, problems };
+ * readers, diffThrustOther, problems };
  * clears are EMPTY conditions with an index. For the page to tell, never touched: overrides, those
  * of a channel of the build that are not the wizard's (the user's, or left from a run the store
  * does not know any more; switched off ones only on the spoiler channel, where they keep the
  * wizard from writing its own); spoilerOverrides, those of them that keep the spoilers from
  * retracting in failsafe (instead of the wizard's own override, or run after it); readers, the
- * conditions that see the spoiler channel retracted in failsafe: the user's, and role conditions on his activator (not off or neutral then).
+ * conditions that see the spoiler channel retracted in failsafe: the user's, and role conditions
+ * on his activator (not off or neutral then); diffThrustOther, the user's enabled conditions that
+ * set the differential thrust, also those below the wizard's (the last active one on the FC wins).
  * build: with spoilerShared from skipElements().lcBuild.
  * otherRules: servo rules of the other mixer profile, which stay. Empty slots they or a condition
  * refer to are not taken, except the wizard's own previous slots: what refers to those finds its
- * condition there again. spoilerServos: servo numbers of the spoilers, undefined = not known yet.
+ * condition there again (differential thrust: thrustSlots). spoilerServos: servo numbers of the
+ * spoilers, undefined = not known yet. adjustmentChannels: diffThrustChannelProblems.
  */
-function planLogicConditions(build, existing, previous, otherRules = [], spoilerServos = undefined) {
+function planLogicConditions(build, existing, previous, otherRules = [], spoilerServos = undefined, adjustmentChannels = []) {
     const prev = Array.isArray(previous) ? { lc: previous, roles: {} } : (previous || { lc: [], roles: {} });
     const prevRoles = prev.roles || {};
     const roleSlots = new Set(Object.values(prevRoles));
@@ -1604,8 +1710,12 @@ function planLogicConditions(build, existing, previous, otherRules = [], spoiler
     const linked = new Set(referred);
     if (prevValid) prevSlots.forEach((i) => linked.delete(i));
     const prevGate = prevValid ? [...roleAt.keys()].map((i) => existing[i].activatorId).find((a) => isFailsafeGate(existing[a])) : undefined;
-    const r = wizardLogicConditions(build, ex, prevValid ? fixed : {}, linked, { prevGate, referred, retract: spoilers.retract, spoilerSlots: spoilers.slots });
-    if (r.problems.length) return { conditions: [], all: [], roles: {}, ruleConditions: {}, clears: [], problems: r.problems };
+    const thrustSlots = prevValid ? prevLc.filter((p) => !roleAt.has(p.index) && DIFF_THRUST_OPS.includes(p.operation)).map((p) => p.index) : [];
+    const r = wizardLogicConditions(build, ex, prevValid ? fixed : {}, linked,
+        { prevGate, referred, retract: spoilers.retract, spoilerSlots: spoilers.slots, thrustSlots });
+    const problems = [...diffThrustChannelProblems(b, ex, otherRules, adjustmentChannels), ...r.problems];
+    if (problems.length) return { conditions: [], all: [], roles: {}, ruleConditions: {}, clears: [], diffThrustOther: [], problems };
+    const diffThrustOther = ex.flatMap((c, i) => (isDiffThrustOverride(c) ? [i] : []));
     const used = new Set(r.conditions.map((c) => c.index));
     // a previous slot is cleared only when no condition of this run takes it
     const clears = [...(prevValid ? prevSlots : []), ...spoilers.freed].filter((i) => !used.has(i)).sort((a, b) => a - b)
@@ -1628,7 +1738,8 @@ function planLogicConditions(build, existing, previous, otherRules = [], spoiler
     const readers = others((c) => spoilers.retract && c.enabled && operandsOf(c).some(([type, v]) => type === LC.OPERAND_RC_CHANNEL && v === spoiler));
     // stored: every condition but the gate
     return { conditions: r.conditions.filter((c) => !keep.has(c.index)), all: r.conditions.filter((c) => !isFailsafeGate(c)),
-        roles: r.roles, ruleConditions: r.ruleConditions, clears, ungated: r.ungated, spoilerShared: spoilers.shared, overrides, spoilerOverrides, readers, problems: [] };
+        roles: r.roles, ruleConditions: r.ruleConditions, clears, ungated: r.ungated, spoilerShared: spoilers.shared, overrides, spoilerOverrides, readers,
+        diffThrustOther, problems: [] };
 }
 
 // Does the other mixer profile (its rules) use the channel for anything but the spoilers? A copy of
@@ -1670,11 +1781,12 @@ function planSpoilerSlots(b, existing, stored, otherRules, spoilerServos) {
  * they do and which side is which, so the radio's mixer and the mode switches can be laid
  * out around them. Sorted by channel.
  *   { channel, function, name?, control, high }
- *   function: camber | butterfly | spoiler | gear | mast | gimbalTilt | gimbalPan | gimbalRoll | free<n>
+ *   function: camber | butterfly | spoiler | gear | mast | gimbalTilt | gimbalPan | gimbalRoll | diffThrust | free<n>
  *   control:  'switch3' (three positions), 'switch2' (two), 'proportional' (slider or knob)
  *   high:     what a high channel value (above 1500 us) does, in the generator's sign
  *             convention: camber 'speed' (reflex, low = thermal), butterfly 'on', spoiler / gear / mast
- *             'extended', gimbal 'up' / 'right' / 'right', free channels 'follows'
+ *             'extended', gimbal 'up' / 'right' / 'right', free channels 'follows', differential
+ *             thrust 'more'
  */
 const RADIO_CHANNEL = {
     camber: { control: 'switch3', high: 'speed' },
@@ -1685,6 +1797,7 @@ const RADIO_CHANNEL = {
     gimbalTilt: { control: 'proportional', high: 'up' },
     gimbalPan: { control: 'proportional', high: 'right' },
     gimbalRoll: { control: 'proportional', high: 'right' },
+    diffThrust: { control: 'proportional', high: 'more' },
 };
 
 // only: functions to keep (skipElements().functions), default all
@@ -1822,6 +1935,10 @@ export {
     planLogicConditions,
     isSpoilerCondition,
     lcLinks,
+    linkedLogicConditions,
+    isFreeLogicCondition,
+    DIFF_THRUST_OPS,
+    diffThrustProbeConditions,
     logicRoleMatches,
     isPlaceholder,
     sameLogicCondition,

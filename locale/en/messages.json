@@ -8071,6 +8071,9 @@
     "logicWizardOwner_motorLock": {
         "message": "Servo wizard: motor lock"
     },
+    "logicWizardOwner_diffThrust": {
+        "message": "Servo wizard: differential thrust"
+    },
     "logicConditionsIncomplete": {
         "message": "The logic conditions could not be read completely from the flight controller. To keep yours from being overwritten, saving them is blocked. Check the connection, then open this tab again."
     },
@@ -8148,6 +8151,9 @@
     },
     "servoWizardChannelHelp": {
         "message": "The RC channel that controls this function. Put the matching switch, knob or slider on this channel in your radio. The wizard does not do that for you. Keep channels 5 to 7 free for arming, stabilisation and return to home. Never use the arming channel here."
+    },
+    "servoWizardChannel_diffThrustHelp": {
+        "message": "The RC channel of the knob for differential thrust. It must be used for nothing else. Without a knob on this channel the value is usually 50 %, not 0 %: check it in the Receiver tab before you fly. Set your receiver to hold this channel when the signal is lost. With ExpressLRS in Hybrid mode, channels 6 to 11 have only seven steps."
     },
     "servoWizardSafetyPropHelp": {
         "message": "Confirms that you have taken all propellers off. The wizard cannot check this. This part of the wizard moves only servos, but the motors still follow the throttle once the flight controller is armed."
@@ -8312,13 +8318,31 @@
         "message": "Differential thrust"
     },
     "servoWizardDiffThrustHelp": {
-        "message": "How strongly the wing motors help to steer. Right rudder makes the left motor faster and the right one slower. At part throttle and full rudder the inner motor can drop to idle. 0 % switches this off, and after Apply the mixer no longer knows the motors' sides: this slider then stays locked until you enter yaw values in the Mixer tab. With the throttle closed it does nothing. Check the direction without propellers."
+        "message": "How strongly the wing motors help to steer. Right rudder makes the left motor faster and the right one slower. At part throttle and full rudder the inner motor can drop to idle. With firmware that has Override Differential Thrust, the inner motor keeps at least 20 % at part throttle. 0 % switches this off, and after Apply the mixer no longer knows the motors' sides: this slider then stays locked until you enter yaw values in the Mixer tab. With the throttle closed it does nothing. Check the direction without propellers."
+    },
+    "servoWizardDiffThrustAdjust": {
+        "message": "Adjust in flight"
+    },
+    "servoWizardDiffThrustAdjustHelp": {
+        "message": "Lets you change the differential thrust in flight with a knob or slider on the radio: one end is 0 %, the middle 50 %, the other end 100 %. The slider above then applies only in failsafe: do not set it too low if the model has no rudder. In an emergency landing (failsafe LAND, or RTH without a GPS position) both motors run the same, so differential thrust does not help to steer then. Put the knob on the RC channel below. Start the first flight at 0 %."
+    },
+    "servoWizardDiffThrustAdjustNoFirmware": {
+        "message": "This firmware does not have the logic operation Override Differential Thrust. The slider above also works without it, but the inner motor can then drop to idle at part throttle."
+    },
+    "servoWizardDiffThrustAdjustZero": {
+        "message": "Set the slider above to more than 0 % first. Otherwise the flight controller does not know which motor belongs to which side."
+    },
+    "servoWizardDiffThrustNoSlot": {
+        "message": "The wizard needs 2 free logic conditions to check whether the firmware has the logic operation Override Differential Thrust. Without that check the differential thrust comes from the motor rules only."
+    },
+    "servoWizardDiffThrustNoAnswer": {
+        "message": "The flight controller did not compute the logic conditions in time, so it is not known whether the firmware has the logic operation Override Differential Thrust. Keep it disarmed and try again."
     },
     "servoWizardDiffThrustLocked": {
         "message": "The slider is locked because the wizard does not know which motor is on which side. Enter the yaw values in the Mixer tab first, one for the left and one for the right motor: opposite signs, with normal motor direction positive for the left motor, and choose Save and Reboot. Then open the wizard again: it takes the sides from them."
     },
     "servoWizardDiffThrustOtherProfile": {
-        "message": "The slider is locked because the other mixer profile has motors too: the wizard leaves the motor rules as they are. Set the yaw values in the Mixer tab."
+        "message": "The slider is locked because the other mixer profile has motors too: the wizard leaves the motor rules as they are. Set the yaw values in the Mixer tab. Only these yaw weights apply then: at part throttle and full rudder the inner motor can drop to idle."
     },
     "servoWizardResult": {
         "message": "Result"
@@ -8389,6 +8413,9 @@
     "servoWizardChannel_gimbalRoll": {
         "message": "Gimbal roll"
     },
+    "servoWizardChannel_diffThrust": {
+        "message": "Differential thrust"
+    },
     "servoWizardBudgetServos": {
         "message": "Servos"
     },
@@ -8437,6 +8464,18 @@
     "servoWizardProblem_MOTOR_LOCK_IDLE": {
         "message": "throttle_idle is $1 %. The motor lock holds idle, and in failsafe or autonomous modes the motor is not stopped with the stick low: a retracted prop would turn at $1 %. Set throttle_idle = 0 for a mast or retractable EDF."
     },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_LOGIC": {
+        "message": "RC channel $1 sets the differential thrust, but logic conditions already use it: $3. Choose another channel or switch these conditions off in the Programming tab."
+    },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_RULES": {
+        "message": "RC channel $1 sets the differential thrust, but servos of the other mixer profile already use it. Choose another channel."
+    },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_ADJUSTMENTS": {
+        "message": "RC channel $1 sets the differential thrust, but an adjustment already uses it. Choose another channel or switch this adjustment off in the Adjustments tab."
+    },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN": {
+        "message": "The adjustments of the flight controller could not be read: it is not known whether they already use RC channel $1, which sets the differential thrust. Reconnect to read them again, or switch off \"Adjust in flight\"."
+    },
     "servoWizardProblem_CHANNEL_RADIO_CORE": {
         "message": "RC channel $1 is one of the fixed switches of the radio wizard (CH5 arm, CH6 stabilisation, CH7 RTH): $3. Choose CH8 or higher."
     },
@@ -8450,7 +8489,7 @@
         "message": "Internal error: invalid mixer rule."
     },
     "servoWizardProblem_NO_FREE_LOGIC_CONDITIONS": {
-        "message": "The wizard needs $1 free logic conditions (motor lock, camber and butterfly switch positions, failsafe), only $2 are free."
+        "message": "The wizard needs $1 free logic conditions, only $2 are free."
     },
     "servoWizardProblem_DUPLICATE_SURFACE": {
         "message": "$1 was clicked for more than one servo."
@@ -8771,7 +8810,7 @@
         "message": "$1 servos, $2 mixer rules, $3 logic conditions. Apply writes them to EEPROM and reboots the flight controller."
     },
     "servoWizardApplyLogic": {
-        "message": "Logic conditions used by the wizard (motor lock, camber and butterfly switch positions, failsafe: butterfly off, camber neutral, spoilers in): $1"
+        "message": "Logic conditions used by the wizard (motor lock, differential thrust, camber and butterfly switch positions, failsafe: butterfly off, camber neutral, spoilers in): $1"
     },
     "servoWizardApplyNote": {
         "message": "Fine tuning afterwards: throws (endpoints) in the Throws Wizard, weights on the Mixer tab."
@@ -8892,6 +8931,21 @@
     },
     "servoWizardApplySpoilerReaders": {
         "message": "Logic conditions $1 read the spoiler channel CH$2: in failsafe they see it at \"retracted\"."
+    },
+    "servoWizardApplyDiffThrustRule": {
+        "message": "The motors follow the differential thrust rule of the firmware, not the plain yaw weights: with rudder the outer motor speeds up, to full throttle at most, and yaw does not slow the inner one below 20 % of the throttle range."
+    },
+    "servoWizardApplyDiffThrustChannel": {
+        "message": "If the receiver does not deliver RC channel $1, the differential thrust usually stays at 50 %: check the channel in the Receiver tab before you fly."
+    },
+    "servoWizardApplyDiffThrustWeaker": {
+        "message": "At the same value this rule steers markedly less than the plain yaw weights of the motor mixer, also in failsafe. For more yaw, set a higher value."
+    },
+    "servoWizardApplyDiffThrustPlain": {
+        "message": "This firmware mixes only the plain yaw weights: at part throttle and full rudder the inner motor can drop to idle. This firmware does not have the logic operation Override Differential Thrust."
+    },
+    "servoWizardApplyDiffThrustOther": {
+        "message": "Logic conditions $1 set the differential thrust and are not from this wizard. They stay. If several are active, the wizard's included, the one with the highest number wins. Switch off in the Programming tab what is not to apply."
     },
     "servoWizardSafetyProvisional": {
         "message": "The provisional mixer is saved on the flight controller: no surface follows the sticks, also after a power cycle; motors still follow the throttle. \"Abort and restore\" brings your previous mixer back. If the connection drops, reconnect: the wizard offers to continue or restore."

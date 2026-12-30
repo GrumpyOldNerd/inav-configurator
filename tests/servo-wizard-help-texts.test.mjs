@@ -77,7 +77,7 @@ describe('every row of the build page has its own help', () => {
         const drive = (input) => { const b = build(input); return titles(page(b).driveRows(b, plan)); };
         assert.deepEqual(drive({ drive: 'nose' }), ['servoWizardDriveHelp']);
         assert.deepEqual(drive({ drive: 'mast' }), ['servoWizardDriveHelp', 'servoWizardMotorLockNote']);
-        assert.deepEqual(drive({ drive: 'twin' }), ['servoWizardDriveHelp servoWizardTwinNote', 'servoWizardDiffThrustHelp']);
+        assert.deepEqual(drive({ drive: 'twin' }), ['servoWizardDriveHelp servoWizardTwinNote', 'servoWizardDiffThrustHelp', 'servoWizardDiffThrustAdjustHelp']);
     });
 
     test('options; the source only with a gimbal', () => {
@@ -88,12 +88,14 @@ describe('every row of the build page has its own help', () => {
             ['servoWizardGearHelp', 'servoWizardGimbalHelp', 'servoWizardGimbalSourceHelp', 'servoWizardFreeHelp']);
     });
 
-    test('channels: one text for all', () => {
-        const b = build({ gear: true, spoilers: 'wing', free: ['lights'] });
+    test('channels: one text for all, differential thrust its own', () => {
+        const b = build({ drive: 'twin', diffThrust: 40, diffThrustAdjust: true, gear: true, spoilers: 'wing', free: ['lights'] });
         const html = page(b).channelRows(b);
-        // spoiler, gear and the free channel
-        assert.equal(count(html, ROWS), 3);
-        assert.deepEqual(titles(html), ['servoWizardChannelHelp', 'servoWizardChannelHelp', 'servoWizardChannelHelp']);
+        // spoiler, gear, differential thrust and the free channel
+        assert.equal(count(html, ROWS), 4);
+        assert.deepEqual(titles(html).sort(), ['servoWizardChannelHelp', 'servoWizardChannelHelp', 'servoWizardChannelHelp', 'servoWizardChannel_diffThrustHelp']);
+        const own = html.slice(html.indexOf('data-channel="diffThrust"'));
+        assert.equal(titles(own)[0], 'servoWizardChannel_diffThrustHelp');
     });
 });
 

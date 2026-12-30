@@ -19,7 +19,8 @@
  *   io.isArmed()                  -> Promise<boolean>
  */
 
-import { SW_INPUT, ruleActive, inputValue, isPlaceholder, sameLogicCondition as sameLogicConditionFields, sameMotorRule } from './servoWizardGenerator.js';
+import { SW_INPUT, ruleActive, inputValue, sameLogicCondition as sameLogicConditionFields, sameMotorRule,
+    LC, isFreeLogicCondition, isPlaceholder, linkedLogicConditions, diffThrustProbeConditions } from './servoWizardGenerator.js';
 
 // Distance from middle a servo is driven to while identifying, chosen on the safety page.
 // Small by default: a servo that is not centred, or a function whose end stop is near 1500 us
@@ -388,8 +389,13 @@ class ControlPose {
  *   - every recorded servo whose config still has the hold pattern (heldConfig: rate 0,
  *     endpoints only widened to the held middle) or still exactly its unsaved config gets its
  *     original config
- * modeRanges: FC.MODE_RANGES as read; servoConfig: [{ min, max, middle, rate }] as read.
- * Returns { slotWrite: MSP_SET_MODE_RANGE payload | null, servoWrites: [{ index, cfg }] }.
+ *   - the slots of an interrupted firmware probe (record.probe: { slots, before },
+ *     probeDiffThrustOperation) that still hold its conditions get back what they held before,
+ *     the override first
+ * modeRanges: FC.MODE_RANGES as read; servoConfig: [{ min, max, middle, rate }] as read;
+ * logicConditions: by slot as read (only needed with record.probe).
+ * Returns { slotWrite: MSP_SET_MODE_RANGE payload | null, servoWrites: [{ index, cfg }],
+ * lcWrites: [logic condition with index] }.
  */
 const RECOVERY_MANUAL_ID = 12;
 const RECOVERY_RANGE_US = [900, 2100];
@@ -401,9 +407,14 @@ function isHoldPattern(cfg, orig) {
         && (cfg.max === orig.max || cfg.max === cfg.middle);
 }
 
-function holdRecoveryPlan({ record, modeRanges = [], servoConfig = [] }) {
-    const plan = { slotWrite: null, servoWrites: [] };
+function holdRecoveryPlan({ record, modeRanges = [], servoConfig = [], logicConditions = [] }) {
+    const plan = { slotWrite: null, servoWrites: [], lcWrites: [] };
     if (!record) return plan;
+    if (record.probe) {
+        plan.lcWrites = diffThrustProbeConditions(record.probe.slots)
+            .flatMap((c, k) => (sameLogicConditionFields(logicConditions[c.index], c) ? [{ ...record.probe.before[k], index: c.index }] : []))
+            .reverse();
+    }
     const m = Number.isInteger(record.slot) ? modeRanges[record.slot] : null;
     const b = record.slotBefore;
     if (m && Array.isArray(b) && m.id === RECOVERY_MANUAL_ID && m.auxChannelIndex === 0
@@ -761,6 +772,48 @@ function continuePage({ provisionalSaved, provisionalOnFc, booted }) {
 }
 
 /*
+ * Does the FC's firmware have the logic operation OVERRIDE_DIFF_THRUST? There is no version or
+ * capability to ask. One already on the FC and always on tells it by its own value (a repeat run,
+ * also with no slot free). Else it is tried (diffThrustProbeConditions) in two free slots that no
+ * enabled condition and no servo rule refers to, so nothing else acts meanwhile; both get back
+ * what they held, also on an error. RAM only, only disarmed.
+ * io: { isArmed(), write(conditions), status() -> values by slot (MSP2_INAV_LOGIC_CONDITIONS_STATUS),
+ *       sleep(ms), mark(probe | null): the recovery record (holdRecoveryPlan), set before the
+ *       first write and cleared once both slots are back }.
+ * existing: the FC's logic conditions by slot; rules: the servo rules of both mixer profiles.
+ * Resolves true / false; rejects 'ARMED', 'NO_FREE_LOGIC_CONDITIONS', or 'NO_LC_CYCLE' when the
+ * conditions were not computed in time (task late, or armed meanwhile): that is no answer.
+ */
+const LC_CYCLE_MS = 100; // logic conditions run at 10 Hz
+const PROBE_READS = 10;
+
+async function probeDiffThrustOperation(io, existing, rules = []) {
+    if (await io.isArmed()) throw new Error('ARMED');
+    const running = existing.findIndex((c) => c.enabled && c.operation === LC.OP_OVERRIDE_DIFF_THRUST && c.activatorId === -1);
+    if (running >= 0) return (await io.status())[running] === 1;
+    const used = linkedLogicConditions(existing, rules);
+    const slots = existing.flatMap((c, i) => (isFreeLogicCondition(c) && !used.has(i) ? [i] : [])).slice(0, 2);
+    if (slots.length < 2) throw new Error('NO_FREE_LOGIC_CONDITIONS');
+    const before = slots.map((i) => ({ ...existing[i] }));
+    io.mark({ slots, before });
+    try {
+        // The operation first: a cycle between the two writes computes neither, so once the NOT
+        // reads 1 the operation was computed in the same cycle
+        await io.write(diffThrustProbeConditions(slots).reverse());
+        for (let i = 0; i < PROBE_READS; i++) {
+            await io.sleep(LC_CYCLE_MS);
+            const values = await io.status();
+            if (values[slots[0]] === 1) return values[slots[1]] === 1;
+        }
+        throw new Error('NO_LC_CYCLE');
+    } finally {
+        // the override first: a link lost in between leaves nothing that acts
+        await io.write(slots.map((index, k) => ({ ...before[k], index })).reverse());
+        io.mark(null);
+    }
+}
+
+/*
  * Whether a reboot leaves fewer motor outputs than there are: outputs that drove a motor can then
  * carry a servo signal. before: motor counts the FC may have now (rules, backup, boot); a count
  * that is not known (null) counts as yes.
@@ -791,6 +844,7 @@ function motorSlotGap(slots) {
 }
 
 export {
+    probeDiffThrustOperation,
     freesMotorOutputs, motorMixerSlots, motorSlotGap, hasMotorSlots,
     ServoWizardSession, needsProvisionalMixer, isProvisionalMixer, makeBackup, resumePlan, isLeftover,
     driveTarget, servoRange, preflight, restoreMismatches, mspResult, closePlan, safetyNote, DRIVE_OFFSET_US, DRIVE_OFFSETS_US,

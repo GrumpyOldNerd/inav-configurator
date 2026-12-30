@@ -120,14 +120,14 @@ function wizard(motorRules, { build = TWIN, platformType = AIRPLANE, other = [],
         t: (k, a = []) => `[${[k, ...a].join('|')}]`, noteP: (x) => `<note>${x}</note>`, warningP: (x) => `<warn>${x}</warn>`,
         selectRow: () => '', options: () => '', DRIVE_NAMES: {}, button: () => '', abortButton: () => '', cliBlock: () => '', mixerSetLines: () => [],
         inputRow: (input) => input, smixLines: () => [], motorPlanLines: () => [], provisionalFrees: () => null, propRow: () => '', FIRST_SERVO: 1,
-        servoOutputs: () => ({ positions: [] }), DRIVE_OFFSETS_US: [], toggleRow: () => '', endStopFunctions: () => false, safetyComplete: () => true, servoLines: () => [], drivingServos: () => [], buildIndexes: () => [],
+        servoOutputs: () => ({ positions: [] }), DRIVE_OFFSETS_US: [], toggleRow: () => '', checkDiffThrust: noop, endStopFunctions: () => false, safetyComplete: () => true, servoLines: () => [], drivingServos: () => [], buildIndexes: () => [],
         readMotorRulesPlain: () => copy(fc.motors.filter((r) => r.throttle)), readServoRulesPlain: () => copy(fc.servoRules), preflightProblems: () => [], problemText: (p) => p.code, requireMotorRules: () => {}, requireRunProfile: noop,
         currentFcPlain: () => ({ mixer: {}, servoRules: fc.servoRules, servoConfig: [], motorRules: fc.motors }),
         saveBuild: () => {}, saveRun: (phase) => { fc.log.push(`run ${phase} ${W.motorSlots}`); }, provisionalReady: () => true, bootedWithMore: () => false, toReboot: () => { W.page = 'reboot'; }, setMixerConfigForBuild: () => {},
         putServoRules: () => {}, saveMixerConfig: noop, sendServoRules: noop, readUptime: async () => 1, restoreBackupToFc: noop,
         writeMotorRules: async (rules) => { rules.forEach(({ index, ...r }) => { fc.motors[index] = r; }); fc.log.push(`motors ${rules.length}`); },
         saveToEeprom: async () => { fc.log.push('saved'); }, rebootFc: () => { fc.log.push('reboot'); } };
-    const source = [...['function motorSign() {', 'function motorPlanFor(', 'function motorPlanWrites(', 'function diffThrustRow(', 'function lostMotorsNote(', 'function twinWarning(', 'function driveRows(',
+    const source = [...['function motorSign() {', 'function motorPlanFor(', 'function motorPlanWrites(', 'function diffThrustRow(', 'function diffThrustAdjustRow(', 'function lostMotorsNote(', 'function twinWarning(', 'function driveRows(',
         'function contentApply() {', 'function contentReboot(', 'function contentSafety('].map((s) => part(s, '\n}')), ...['const motorRulesBefore = ', 'const onAirplane = ', 'const otherMotors = ', 'const motorBuild = ', 'const sharedMotors = ', 'const motorCount = ', 'const fewerMotorRules = ', 'const freshTwins = '].map((s) => part(s, ';\n')),
     `const ACTIONS = { ${["'build-next': async () => {", "'write-provisional': async () => {", 'start: async () => {'].map((s) => part(s, '\n    },')).join('\n')} };`].join('\n');
     const page = new Function(...Object.keys(env), `${source}; return { ACTIONS, driveRows, motorPlanFor, contentApply, contentReboot, contentSafety };`)(...Object.values(env));

@@ -367,7 +367,7 @@ describe('"Continue" of a run of an earlier version, which moved the only motor 
     test('connected again with such a run: the page with "Abort and restore", not the one it was on', async () => {
         for (const [problems, page] of [[[{}], 'interrupted'], [[], 'reboot']]) {
             const W = { recovery: true, build: {}, buildFc: 1, resumed: true, backup: {} };
-            const env = { W, fcKey: () => 1, FC: { MIXER_CONFIG: {} }, showView: () => {}, guarded: (f) => f(), loadState: async () => {}, generateForFc: () => ({}), motorProblems: () => problems };
+            const env = { W, fcKey: () => 1, FC: { MIXER_CONFIG: {} }, showView: () => {}, guarded: (f) => f(), loadState: async () => {}, generateForFc: () => ({}), diffThrustFor: () => ({ locked: false }), motorRulesBefore: () => [], onAirplane: () => true, otherMotors: () => false, motorProblems: () => problems };
             await new Function(...Object.keys(env), `${part('async function open(', '\n}')}\nreturn open;`)(...Object.values(env))('reboot');
             assert.equal(W.page, page);
         }
