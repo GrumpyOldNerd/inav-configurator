@@ -9,7 +9,7 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { read } from './helpers/cut.mjs';
+import { cut, read } from './helpers/cut.mjs';
 import { dataModule } from './helpers/dataModule.mjs';
 import { makeHarness } from './helpers/harness.mjs';
 import { motorWord } from './helpers/firmwareMotor.mjs';
@@ -492,10 +492,11 @@ test('"Continue": a VTOL restores no RAM and is not refused; both forget the tic
     for (const vtol of [true, false]) {
         const log = [];
         const W = { backup: {}, safety: { prop: true } };
+        W.stopped = 'servoWizardStoppedSaved';
         const env = { W, isVtol: () => vtol, requireRunProfile: async () => log.push('profile'), requireMotorRules: () => log.push('rules'), freeServosDisarmed: async () => log.push('servos'),
             restoreRunRam: async () => log.push('ram'), continueTarget: async () => 'safety', toReboot: () => {}, skipServoPages: () => {} };
         await new Function(...Object.keys(env), `return ({ ${part('    resume: async () => {', '\n    },')} }).resume();`)(...Object.values(env));
-        assert.deepEqual([log, W.page, W.safety.prop], [vtol ? [] : ['servos', 'profile', 'rules', 'ram'], 'safety', false]);
+        assert.deepEqual([log, W.page, W.safety.prop, W.stopped], [vtol ? [] : ['servos', 'profile', 'rules', 'ram'], 'safety', false, false]);
     }
 });
 
@@ -807,7 +808,7 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
             ownMotorRules: slots(motors(now[0])), otherMotorRules: slots(motors(now[1])), backup: before && { profiles: before.map(profile), servoConfig: [] } };
         const env = { ...G, ...S, W, LAYOUTS, FC: { OUTPUT_MAPPING: newMapping(), motorsUseTimers: () => true, MIXER_CONFIG: { platformType: 1 }, MOTOR_RULES: { getMotorCount: () => SLOTS } }, isVtol: () => true, outputWanted: () => false,
             preflight: () => [], vtolPreflight: () => [], isSitl: () => false, readServoRulesPlain: () => [], readMotorRulesPlain: () => W.ownMotorRules.filter((r) => r.throttle), onAirplane: () => true,
-            t: (k) => k, startBuildRun: () => {}, writing: (fn) => fn(), refuseMixedThrows: async () => {}, readUptime: async () => 1, saveRun: (x) => { log.push(x); }, endSession: async () => { log.push('servos stop'); }, restoreServos: async () => { log.push('servos back'); }, restoreRunRam: async () => { throw new Error('airplane only'); },
+            t: (k) => k, startBuildRun: () => {}, writing: (fn) => fn(), refuseMixedThrows: async () => {}, readUptime: async () => 1, saveRun: (x) => { log.push(x); }, endSession: async () => { log.push('servos stop'); }, freeServosDisarmed: async () => {}, restoreServos: async () => { log.push('servos back'); }, restoreRunRam: async () => { throw new Error('airplane only'); },
             vtolTask: async () => { log.push('task'); }, writeFailed: async (e) => { throw e; }, reasonText: String, markBoot: async () => {}, endRun: () => {}, hideView: () => {}, rebootFc: () => { log.push('reboot'); }, GUI: { log: () => {} } };
         const source = [...['function preflightProblems(', 'function motorProblems(', 'function motorSign(', 'function motorPlanFor(', 'function backupMotorCount(', 'function motorPads(', 'function motorsFreed(', 'function provisionalFrees(', 'function toReboot(', 'function abortFrees(', 'function abortAsks(', 'async function holdAbort(']
             .map((x) => part(x, '\n}')), ...['const motorCount = ', 'const motorSlotsKnown = ', 'const freedText = ', 'const fewerMotorRules = ', 'const motorRulesBefore = ', 'const rebootAsks = ', 'const provisionalReady = '].map((x) => part(x, ';\n')),
@@ -832,7 +833,7 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
         const s = vtol({ layout: 'quadplane', now: [5, 5], before: [1, 0], saved: true });
         s.W.page = 'control';
         await s.abort();
-        assert.deepEqual([s.W.page, s.W.safety.prop, s.W.stopped, s.log], ['interrupted', false, true, ['restore', 'servos stop', 'servos back']]);
+        assert.deepEqual([s.W.page, s.W.safety.prop, s.W.stopped, s.log], ['interrupted', false, 'servoWizardStopped', ['restore', 'servos stop', 'servos back']]);
         await assert.rejects(s.abort(), /MotorOutputsFreed/);
         s.log.length = 0;
         s.W.safety.prop = true;
@@ -871,7 +872,7 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
         const log = [];
         const W = { page: 'control', safety: {}, vtol: { holder: { held } }, backup: {} };
         const env = { W, log, saveRun: () => { if (saveFails) throw new Error('store'); log.push('saved'); }, logError: () => log.push('logged'),
-            startWatchdog: () => log.push('watchdog'), endSession: async () => log.push('session ended'),
+            startWatchdog: () => log.push('watchdog'), endSession: async () => log.push('session ended'), freeServosDisarmed: async () => {},
             restoreServos: async () => { if (restoreFails) throw new Error('servos'); log.push('servos back'); }, abortAsks: () => null, freedText: String,
             vtolTask: async () => log.push('restored'), restoreVtol: () => {}, t: (k) => k, plain: (k) => k, reasonText: (e) => e.message, endRun: () => log.push('ended'),
             hideView: () => {}, GUI: { log: () => {} }, rebootFc: () => log.push('reboot') };
@@ -920,19 +921,38 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
 
     const writeFailedOf = (W, log) => {
         const env = { W, motorsFreed: (before, after) => (before.length === 0 && after === 1 ? { pads: ['S4'] } : null), backupMotorCount: () => 1, freedText: ({ pads }) => `freed ${pads}`,
-            endRun: () => log.push('ended'), GUI: { log: () => {} }, dialog: { alert: async (text) => log.push(text) }, hideView: () => {}, rebootFc: () => log.push('reboot'),
+            endRun: () => log.push('ended'), GUI: { log: () => {} }, dialog: { alert: async (text) => log.push(text) }, hideView: () => {}, rebootFc: () => log.push('reboot'), saveRun: (phase) => log.push(`run ${phase}`), logError: () => {},
             t: (k, a) => `${k}|${a}`, plain: (k, a) => `${k}|${a}`, reasonText: (e) => e.message };
         return new Function(...Object.keys(env), `${cutPage('async function writeFailed(', '\n}')}; return writeFailed;`)(...Object.values(env));
     };
 
-    test('a write that failed and was restored: the reboot back names the outputs since the boot that lose their motor', async () => {
+    test('a write that failed and was restored: a reboot back that takes a motor from an output waits for the tick', async () => {
         const log = [];
-        await writeFailedOf({ safety: {}, backup: { profiles: [] } }, log)(Object.assign(new Error('x'), { restored: true }));
-        assert.deepEqual(log, ['ended', 'servoWizardVtolNotWritten|x freed S4', 'reboot']);
+        const W = { page: 'reboot', stopped: false, safety: { prop: true }, backup: { profiles: [] } };
+        await assert.rejects(writeFailedOf(W, log)(Object.assign(new Error('x'), { restored: true })), { message: 'x' });
+        // the page of "Abort and restore", with the outputs and an untouched tick; the run stays for the next connection
+        assert.deepEqual([W, log], [{ page: 'interrupted', stopped: 'servoWizardStoppedSaved', safety: { prop: false }, backup: { profiles: [] } }, ['run restore']]);
         // failed before its backup of the profiles: nothing written, nothing to say
         log.length = 0;
         await writeFailedOf({ safety: {}, backup: { servoConfig: [] } }, log)(Object.assign(new Error('x'), { restored: true }));
         assert.deepEqual(log, ['ended', 'servoWizardVtolNotWritten|x', 'reboot']);
+    });
+
+    test('from the failed write to the reboot: only with "Propeller removed"', async () => {
+        // five motors since the boot, the backup has one; the backup is on the FC again
+        const s = vtol({ layout: 'quadplane', now: [5, 5], before: [1, 0], saved: true });
+        const env = { W: s.W, motorsFreed: () => ({ pads: [] }), backupMotorCount: () => 1, saveRun: () => {}, reasonText: (e) => e.message, logError: () => {},
+            endRun: () => {}, hideView: () => {}, GUI: { log: () => {} }, dialog: { alert: async () => {} }, t: (k) => k, plain: (k) => k, freedText: () => '', rebootFc: () => s.log.push('reboot') };
+        const writeFailed = new Function(...Object.keys(env), `${cutPage('async function writeFailed(', '\n}')}; return writeFailed;`)(...Object.values(env));
+        await assert.rejects(writeFailed(Object.assign(new Error('x'), { restored: true })), { message: 'x' });
+        await assert.rejects(s.abort(), /MotorOutputsFreed/);
+        assert.ok(!s.log.includes('reboot'));
+        const says = () => cut(tab, 'function contentInterrupted() {', { W: s.W, t: (k) => k, abortFrees: () => null, restoresOldMotors: () => false, motorProblems: () => [], isVtol: () => true, noteP: () => '', abortButton: () => '', button: () => '' })();
+        assert.match(says(), /servoWizardStoppedSaved/, 'its mixer is saved, only the reboot is missing');
+        s.W.safety.prop = true;
+        await s.abort();
+        assert.equal(s.log.at(-1), 'reboot');
+        assert.doesNotMatch(says(), /Stopped/, 'no longer once another write began');
     });
 
     test('a write whose restore failed too: "Abort and restore" asks anew, a tick from before does not count', async () => {

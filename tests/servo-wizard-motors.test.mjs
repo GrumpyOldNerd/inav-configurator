@@ -693,7 +693,7 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
             const log = [];
             let run = { fc: 'A', phase: 'safety', backup, provisionalSaved: true };
             let during = null;
-            const abort = cutLoose(source, 'async function abort() {', { W, abortAsks: () => null, holdAbort: async () => {}, endSession: async () => {}, restoreServos: async () => { during = run; },
+            const abort = cutLoose(source, 'async function abort() {', { W, abortAsks: () => null, holdAbort: async () => {}, endSession: async () => {}, freeServosDisarmed: async () => {}, restoreServos: async () => { during = run; },
                 saveRun: (phase) => { run = { ...run, phase, provisionalBoot: W.provisionalBoot }; }, vtolTask: (fn) => fn({}),
                 restoreVtol: restore, t: (k) => k, plain: (k) => k, reasonText: (e) => e.message, GUI: { log: () => {} },
                 endRun: () => { run = null; log.push('ended'); }, hideView: () => log.push('closed'), rebootFc: () => log.push('reboot') });

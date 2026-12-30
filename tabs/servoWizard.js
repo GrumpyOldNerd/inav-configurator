@@ -1453,7 +1453,7 @@ function abortAsks(asked, confirmed = !!W.safety.prop) {
 
 async function holdAbort(freed, asked) {
     W.safety.prop = false; // confirmed for something else
-    W.stopped = true;
+    W.stopped = 'servoWizardStopped';
     await restoreRunRam();
     if (asked) throw new Error(freedText(freed));
 }
@@ -1850,7 +1850,7 @@ function contentApply() {
 function contentInterrupted() {
     const freed = abortFrees();
     const [refused] = W.backup ? motorProblems() : [];
-    return `<p>${t(W.stopped ? 'servoWizardStopped' : 'servoWizardInterrupted')} ${t('servoWizardContinueOverwrites')}</p>
+    return `<p>${t(W.stopped || 'servoWizardInterrupted')} ${t('servoWizardContinueOverwrites')}</p>
     ${refused ? errorP(t('servoWizardContinueRefused', [problemText(refused, plain)])) : ''}
     ${freed ? warningP(freedText(freed)) + propRow() : ''}
     ${restoresOldMotors() ? warningP(t('servoWizardMotorSlotsCheck')) : ''}
@@ -2733,14 +2733,15 @@ const ACTIONS = {
         }
         // the backup is the run's: no way back to the build, which would take a new one
         W.resumed = true;
+        W.stopped = false;
         const page = await continueTarget();
         if (page === 'reboot') toReboot();
         else W.page = page;
         skipServoPages();
     },
-    // Back to the mixer: undo what the run holds in RAM first; on an error the page stays
+    // Back to the mixer: undo what the run holds in RAM first; on an error the page stays, with the watchdog
     leave: async () => {
-        await undoRun();
+        await undoRun().catch((e) => { startWatchdog(); throw e; });
         hideView();
     },
 };
@@ -2957,12 +2958,13 @@ function endRun() {
 }
 
 /*
- * Before "Abort and restore" and "Continue" write anything: a session or pose lets go of the servos,
- * always and first, so the surfaces follow the mixer again. Armed, nothing else is written: the FC
+ * Before "Abort and restore", "Continue" and leaving write anything: a session, a pose or held tilt servos
+ * let go, always and first, so the surfaces follow the mixer again. Armed, nothing else is written: the FC
  * takes a mixer in flight too, and refuses only the save.
  */
 async function freeServosDisarmed() {
     const free = W.session && W.session.pending ? await W.session.restore() : true;
+    if (isVtol()) await W.vtol.holder.release();
     await releasePose();
     if (!(await fcIo.isArmed())) return;
     const held = free ? '' : ` ${t('servoWizardRestoreMismatch', [t('servoWizardPart_servoConfig')])}`;
@@ -3018,17 +3020,17 @@ async function abortAndRestore() {
 async function undoRun() {
     stopWatchdog();
     const plan = leavePlan({ ...leaveState(), busy: false });
-    if (plan.restoreSession) {
-        const identical = await W.session.restore();
-        // the backup below writes and checks the whole servo config again
-        if (!identical && !plan.restoreBackup) throw new Error(t('servoWizardRestoreMismatch', [t('servoWizardPart_servoConfig')]));
+    if (plan.restoreBackup) {
+        await freeServosDisarmed(); // ends the session too
+        await restoreBackupToFc();
+    } else if (plan.restoreSession && !(await W.session.restore())) {
+        throw new Error(t('servoWizardRestoreMismatch', [t('servoWizardPart_servoConfig')]));
     }
-    if (plan.restoreBackup) await restoreBackupToFc();
     if (plan.restoreBackup && !isVtol()) GUI.log(t('servoWizardClosedRestored'));
     else if (plan.restoreBackup || plan.restoreSession) GUI.log(t('servoWizardRamRestored'));
     // Nothing was saved on the FC: no interrupted run to offer next time
     if (!W.provisionalSaved) clearRun();
-    else if (!W.applied && W.page !== 'reboot') GUI.log(t('servoWizardProvisionalStillSaved'));
+    else if (!W.applied && W.page !== 'reboot' && W.stopped !== 'servoWizardStoppedSaved') GUI.log(t('servoWizardProvisionalStillSaved'));
 }
 
 // Resolves once no action and no watchdog tick talks to the FC (or after timeoutMs)
@@ -3176,8 +3178,8 @@ async function withPollPaused(fn) {
 // other mixer profile, whichever is active now, else null. After a boot a difference is the pilot's change
 async function mixedLeft() {
     const mark = W.backup?.other && W.lastWrite;
-    // a session writes no mixer, and its watchdog waits for this
-    if (W.session?.active || (!throwsBefore && !mark)) return null;
+    // a session or a pose writes no mixer, and its watchdog waits for this
+    if (W.session?.active || W.pose?.posed || (!throwsBefore && !mark)) return null;
     const clock = { at: Date.now(), uptime: await readUptime() };
     const mixed = await throwsLeft(clock);
     if (mixed && !mixed.ownOnly) return mixed;
@@ -3426,13 +3428,16 @@ const servoWizard = {
             // Motor rule slots the run wrote (saved with the provisional mixer or in RAM):
             // "abort" writes the backup's back and compares, "continue" plans them anew
             W.motorSlots = plan.motorSlots;
-            if (plan.restoreServoConfig) {
+            // Armed, nothing is written: the page asks, and neither its buttons nor leaving it write while armed
+            const armed = (plan.restoreServoConfig || W.lcTouched.length > 0) && await fcIo.isArmed();
+            if (armed) GUI.log(t('servoWizardArmed'));
+            if (plan.restoreServoConfig && !armed) {
                 // FC still powered since the interruption: the driving state out first (RAM only)
                 await writeServoConfigs(run.backup.servoConfig);
                 await fcIo.readServoConfig();
                 GUI.log(t('servoWizardRamRestored'));
             }
-            if (W.lcTouched.length && W.backup) {
+            if (W.lcTouched.length && W.backup && !armed) {
                 // Motor lock slots of the run back as before (RAM); "abort" may save, "continue" plans anew
                 await writeLogicConditionSlots(backupSlots(W.lcTouched));
                 GUI.log(t('servoWizardLogicRestored', [W.lcTouched.join(', ')]));
@@ -3447,11 +3452,11 @@ const servoWizard = {
             W.enableOutput = W.outputEnabled = !!run.outputEnabled;
             W.resumed = true;
             // Straight to the safety page only after the boot with the provisional mixer
-            const page = plan.page === 'safety' ? await continueTarget() : plan.page;
+            const page = plan.page === 'safety' && !armed ? await continueTarget() : 'interrupted';
             // The final mixer may still be in RAM (control page). After an interruption the
             // mixer in RAM is not known either (connection lost while it was written), so
             // leaving restores the backup there too.
-            W.ramDirty = run.phase === 'control' || (plan.page === 'interrupted' && !!W.backup);
+            W.ramDirty = run.phase === 'control' || (page === 'interrupted' && !!W.backup);
             open(page).catch(logError);
         } catch (e) {
             logError(e);
@@ -3670,13 +3675,13 @@ export function servoWizardRunPending() {
     return !!readRun();
 }
 
-// For tabs/servoWizardVtol.js and tabs/vtolSwitch.js
+// For tabs/servoWizardVtol.js, tabs/vtolSwitch.js, tabs/vtolReorder.js and js/motorReorderOutputs.js
 export {
     W, t, plain, esc, logError, fcIo, manualMode, mspCall, loadLogicConditions, readLogicConditionsPlain, writeLogicConditionSlots, putServoRules, sendServoRules,
-    writeMotorRule, writeServoConfigs, savedEntry, saveBuild, generateForFc,
+    plainMotorRule, readMotorRulesPlain, motorPlanWrites, writeMotorRule, writeMotorRules, readBesidePage, writeServoConfigs, savedEntry, saveBuild, generateForFc,
     render, box, button, helpIcon, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, toReboot, motorPlanFor, otherMotors, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
-    runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
+    runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose, freeServosDisarmed,
     runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused, withTimeout, MSP_TIMEOUT_MS, writing, refuseMixedThrows, readUptime,
 };
 export default servoWizard;
