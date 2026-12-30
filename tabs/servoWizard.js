@@ -1634,7 +1634,7 @@ function contentApply() {
     // or others set it too
     const twin = isTwin(W.gen.build.drive);
     const steers = twin && !otherMotors() && diffThrustFor(motorBuild(W.build), motorRulesBefore(), onAirplane()).percent > 0;
-    const notAsked = steers && W.diffThrustLc === undefined;
+    const notAsked = steers && W.diffThrustLc === undefined && !W.lc?.diffThrustOther?.length;
     const plainYaw = steers && W.diffThrustLc === false;
     const others = twin && W.diffThrustLc !== false ? W.lc?.diffThrustOther ?? [] : [];
     // the slider's fixed value through the logic operation: no longer the plain yaw weights

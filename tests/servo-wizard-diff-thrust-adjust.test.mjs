@@ -704,6 +704,14 @@ describe('the tab: probe before the final logic conditions', () => {
         assert.equal(a.W.build.diffThrustAdjust, true, 'the tick stays: slots can be freed');
     });
 
+    test('no free slots and a switched operation of the pilot\'s: it is named, no word of the motor rules alone', async () => {
+        const full = empty().map((c, i) => (i ? lc(1, 0, i, 1) : c));
+        full[6] = lc(OP.DIFF, 0, 77, 0, 5);
+        const html = await applyPage(TWIN, { slots: full });
+        assert.match(html, /<warning servoWizardApplyDiffThrustOther 6>/);
+        assert.doesNotMatch(html, /servoWizardDiffThrustNoSlot/);
+    });
+
     test('a repeat run on a full FC knows the wizard\'s own operation', async () => {
         const { first, fc } = ran(FIXED, empty().map((c, i) => (i ? lc(1, 0, i, 1) : c)));
         const s = wizard(TWIN, { slots: fc, result: { lc: first.all, lcRoles: first.roles } });
