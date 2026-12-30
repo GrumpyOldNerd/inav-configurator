@@ -97,14 +97,16 @@ describe('motor rules with roll or pitch on an airplane', () => {
         assert.equal(planMotorRules({ ...build, motorOrder: ['L', 'R'] }, rules).write, false);
     });
 
-    test('the motor step twitches the first outputs: not with placeholders there', () => {
+    test('the motor step twitches the first outputs: not with placeholders there, nor with motors in the other mixer profile', () => {
         const page = read('tabs/servoWizardMotors.js');
         const i = page.indexOf('const hasMotorStep = ');
-        const has = (build, rules, vtol = false) => new Function('W', 'wizardMotors', 'isVtol', 'motorPlanFor', `${page.slice(i, page.indexOf('\n};', i) + 3)} return hasMotorStep();`)(
-            { build }, wizardMotors, () => vtol, () => ({ rules }));
+        const has = (build, rules, vtol = false, other = false) => new Function('W', 'wizardMotors', 'isVtol', 'motorPlanFor', 'otherMotors', `${page.slice(i, page.indexOf('\n};', i) + 3)} return hasMotorStep();`)(
+            { build }, wizardMotors, () => vtol, () => ({ rules }), () => other);
         const [hold, one] = [rule(-1, 0, 0, 0), rule(1, 0, 0, 0)];
         assert.deepEqual([has({ drive: 'nose' }, [one]), has({ drive: 'nose' }, [one, hold]), has(TWIN, [one, one]), has(G.startBuild(null, 39), [], true)], [true, true, true, true]);
         assert.deepEqual([has({ drive: 'nose' }, [hold, one]), has(TWIN, [hold, hold, one, one]), has(TWIN, [one, hold, one]), has({ drive: 'none' }, [one])], [false, false, false, false]);
+        // lift motors in the other profile: an airplane build has no step, a VTOL's motors are its layout's
+        assert.deepEqual([has(TWIN, [one, one], false, true), has({ drive: 'nose' }, [one], false, true), has(G.startBuild(null, 39), [], true, true)], [false, false, true]);
     });
 
     test('no drive in the build: the motors stay; all weights of a multirotor go, yaw too, and are named; yaw alone may be a twin and stays', () => {
@@ -157,7 +159,7 @@ function wizard(motorRules, { build = TWIN, platformType = AIRPLANE, other = [],
         startBuildRun: () => {}, outputWanted: () => false, markBoot: async () => { fc.log.push('run safety ' + W.motorSlots); }, endStopFunctions: () => false, safetyComplete: () => true, servoLines: () => [], drivingServos: () => [], buildIndexes: () => [],
         readMotorRulesPlain: () => copy(fc.motors.filter((r) => r.throttle)), readServoRulesPlain: () => copy(fc.servoRules), preflightProblems: () => [], problemText: (p) => p.code, requireMotorRules: () => {}, requireRunProfile: noop,
         currentFcPlain: () => ({ mixer: {}, servoRules: fc.servoRules, servoConfig: [], motorRules: fc.motors }),
-        saveBuild: () => {}, saveRun: (phase) => { fc.log.push(`run ${phase} ${W.motorSlots}`); }, provisionalReady: () => true, bootedWithMore: () => false, toReboot: () => { W.page = 'reboot'; }, setMixerConfigForBuild: () => {},
+        saveBuild: () => {}, saveRun: (phase) => { fc.log.push(`run ${phase} ${W.motorSlots}`); }, provisionalReady: () => true, rebootAsks: () => false, bootedWithMore: () => false, toReboot: () => { W.page = 'reboot'; }, setMixerConfigForBuild: () => {},
         putServoRules: () => {}, saveMixerConfig: noop, sendServoRules: noop, readUptime: async () => 1, restoreBackupToFc: noop,
         writeMotorRules: async (rules) => { rules.forEach(({ index, ...r }) => { fc.motors[index] = r; }); fc.log.push(`motors ${rules.length}`); },
         saveToEeprom: async () => { fc.log.push('saved'); }, rebootFc: () => { fc.log.push('reboot'); } };

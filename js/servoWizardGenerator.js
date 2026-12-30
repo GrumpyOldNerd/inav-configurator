@@ -895,20 +895,23 @@ function diffThrustFor(build, before, airplane = true) {
 /*
  * Rules of two wing motors with the sides the motor step found (motorOrder, by running motor), sign as
  * in motorRulesFor. Yaw both ways on the wrong sides: the two change slots, tuned weights and all. Yaw
- * that does not tell the sides (one motor only, or the same sign twice): both get the larger weight
- * with the sign of their side. No yaw at all stays: differential thrust is off.
+ * that does not tell the sides (one motor only, or the same sign twice, or none): both get the larger
+ * weight with the sign of their side; 0 stays 0 (the slider is locked for them, diffThrustFor). Such an
+ * order is the motor step's of this run: a new run starts without one (withFcWiring).
  */
-function withSides(rules, motorOrder, sign) {
-    if (!motorOrder || running(rules) !== 2 || rules.every((r) => r.yaw === 0)) return rules;
-    const [a, b] = rules.flatMap((r, i) => (r.throttle > 0 ? [i] : []));
-    const left = (motorOrder[0] === 'L' ? 1 : -1) * sign; // sign of the first one's yaw
+function withSides(rules, b, sign) {
+    const slots = rules.flatMap((r, k) => (r.throttle > 0 ? [k] : [])); // behind any -1 placeholders
+    if (!b.motorOrder || slots.length !== 2) return rules;
+    const [i, j] = slots;
+    const [left, right] = b.motorOrder.map((side) => (side === 'L' ? sign : -sign));
     const out = [...rules];
-    if (!twinSidesKnown(rules)) {
-        const yaw = Math.max(...rules.map((r) => Math.abs(r.yaw)));
-        [[a, left], [b, -left]].forEach(([i, side]) => { out[i] = { ...rules[i], yaw: side * yaw }; });
-    } else if (Math.sign(rules[a].yaw) !== left) {
-        [out[a], out[b]] = [rules[b], rules[a]];
+    if (twinSidesKnown([rules[i], rules[j]])) {
+        if (Math.sign(rules[i].yaw) !== left) [out[i], out[j]] = [rules[j], rules[i]];
+        return out;
     }
+    const weight = outerYaw(rules);
+    out[i] = { ...rules[i], yaw: left * weight || 0 };
+    out[j] = { ...rules[j], yaw: right * weight || 0 };
     return out;
 }
 
@@ -946,12 +949,12 @@ const usedMotorRules = (rules) => {
  *           slots: motor rule slots it writes (0..slots-1; unused ones get throttle 0) }.
  */
 function planMotorRules(build, current, sign = 1, before = current, airplane = true) {
-    const { drive, diffThrust, motorOrder } = normalizeBuild(build);
+    const b = normalizeBuild(build);
     const now = usedMotorRules(current);
     const kept = keptMotorRules(build, usedMotorRules(before), airplane);
     let rules = kept || motorRulesFor(build, sign);
-    if (kept && isTwin(drive) && diffThrust !== null) rules = withDiffThrust(rules, diffThrust);
-    if (kept) rules = withSides(rules, motorOrder, sign);
+    if (kept && isTwin(b.drive) && b.diffThrust !== null) rules = withDiffThrust(rules, b.diffThrust);
+    if (kept) rules = withSides(rules, b, sign);
     return sameMotorRules(rules, now) ? { rules: now, write: false, slots: 0 } : { rules, write: true, slots: Math.max(now.length, rules.length) };
 }
 

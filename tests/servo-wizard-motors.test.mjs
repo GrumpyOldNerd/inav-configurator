@@ -683,7 +683,7 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
         const backup = { servoConfig: [{ min: 1000, max: 2000, middle: 1500, rate: 100 }] };
         // restore: what the FC does with the backup; returns the run record while the servos are written back, the first thing sent
         async function abortWith(restore) {
-            const W = { page: 'motors', backup, provisionalSaved: true, provisionalBoot: { uptime: 5, at: 0 } };
+            const W = { page: 'motors', backup, provisionalSaved: true, provisionalBoot: { uptime: 5, at: 0 }, safety: {} };
             const log = [];
             let run = { fc: 'A', phase: 'safety', backup, provisionalSaved: true };
             let during = null;

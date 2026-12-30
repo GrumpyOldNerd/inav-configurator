@@ -19,7 +19,7 @@ import dialog from './../js/dialog';
 import i18n from './../js/localization';
 import { PLATFORM } from './../js/model';
 import { endStopServos, isTailsitter, planLogicConditions, provisionalMixer, TAIL, PRIMARY_ROLES, SW_LIMITS } from './../js/servoWizardGenerator';
-import { ControlPose, preflight, sameConfig } from './../js/servoWizardSession';
+import { ControlPose, preflight, sameConfig, motorSlotGap } from './../js/servoWizardSession';
 import { profileLines, servoLines, logicLines } from './../js/servoWizardUi';
 import { sliderRange } from './../js/servoDeflections';
 import { fixedWingKind, tuningLog } from './../js/fixedWingTuning.js';
@@ -33,7 +33,7 @@ import { motorOrderOf } from './../js/servoWizardMotors.js';
 import { hasMotorStep, toMotors } from './servoWizardMotors.js';
 import {
     W, t, fcIo, manualMode, mspCall, readLogicConditionsPlain, putServoRules, sendServoRules, writeMotorRule, writeServoConfigs, savedEntry,
-    render, box, button, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, abortAsks, holdAbort, toReboot, isPosed, problemText, checkTable,
+    render, box, button, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, holdAbort, toReboot, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
     runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
     runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused,
@@ -152,7 +152,18 @@ function vtolPreflight(state) {
     if (!hasHoverProfile()) return [{ code: 'ONE_MIXER_PROFILE' }];
     if (!W.vtol.fc) return [{ code: 'NOT_LOADED' }];
     const texts = problemTexts(switchProblems());
-    return [...preflight({ ...state, platformType: PLATFORM.AIRPLANE }), ...texts.map((text) => ({ code: 'VTOL_SWITCH', text }))];
+    return [...preflight({ ...state, platformType: PLATFORM.AIRPLANE }), ...slotGaps(), ...texts.map((text) => ({ code: 'VTOL_SWITCH', text }))];
+}
+
+// A gap in the motor slots of either profile, from the answer as read (takeMotorMixer): refused as for
+// an airplane (preflight), so that nothing moves to another slot; -1 placeholders are used slots
+function slotGaps() {
+    const active = FC.CONFIG.mixer_profile === 1 ? 1 : 0;
+    return [W.ownMotorRules, W.otherMotorRules].flatMap((slots, i) => {
+        const gap = motorSlotGap(slots || []);
+        const profile = i ? 1 - active : active;
+        return gap ? [{ code: 'MOTOR_SLOT_GAP', text: `${profileName(profile)}: ${t('servoWizardProblem_MOTOR_SLOT_GAP', [gap.empty, gap.used])}` }] : [];
+    });
 }
 
 /* ---------------- build ---------------- */
@@ -255,14 +266,18 @@ const contentReboot = () => (W.backup ? warningP(t('servoWizardVtolContinued')) 
 async function writeFailed(e) {
     const text = reasonText(e);
     if (e.restored) {
+        // the reboot that follows gives the backup's outputs back: an ESC on an output that drives a
+        // motor since the last boot, and no more after it, says so; without its backup nothing was written
+        const freed = W.backup?.profiles ? motorsFreed([], backupMotorCount()) : null;
         endRun();
         GUI.log(t('servoWizardVtolNotWritten', [text]));
-        await dialog.alert(t('servoWizardVtolNotWritten', [text]));
+        await dialog.alert(t('servoWizardVtolNotWritten', [text]) + (freed ? ` ${freedText(freed)}` : ''));
         hideView();
         rebootFc();
         return;
     }
     if (e.restoreFailed) {
+        W.safety.prop = false; // "Abort and restore" there asks anew
         W.page = 'interrupted';
         throw new Error(t('servoWizardVtolRestoreFailed', [text, reasonText(e.restoreFailed)]));
     }
@@ -270,7 +285,7 @@ async function writeFailed(e) {
 }
 
 async function writeProvisional() {
-    if (!provisionalReady()) throw new Error(freedText(provisionalFrees()));
+    if (!provisionalReady()) throw new Error(provisionalFrees() ? freedText(provisionalFrees()) : t('servoWizardVtolPropsReboot'));
     const keep = (backup) => {
         W.backup = backup;
         W.provisionalSaved = true;
@@ -622,11 +637,14 @@ async function restoreServos() {
 async function abort() {
     // First of all: cut off anywhere from here, the next connection asks (resumePlan; as 'safety' it
     // would open that box as if the run went on) and "continue" starts with the provisional mixer.
+    // "Propellers removed" counts for this try only, and only from the page that asks for it
     const asked = W.page === 'interrupted';
+    const confirmed = !!W.safety.prop;
+    W.safety.prop = false;
     W.provisionalBoot = null;
     saveRun('restore');
     await endSession();
-    const freed = abortAsks(asked);
+    const freed = abortAsks(asked, confirmed);
     if (freed) {
         W.page = 'interrupted';
         await holdAbort(freed, asked, restoreServos);

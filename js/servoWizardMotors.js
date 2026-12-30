@@ -54,7 +54,8 @@ function motorOrderOf(build) {
  * Placeholders (throttle below 0) are no motors.
  * VTOL: the order wiredMotors() reads from the hover rules if the FC carries this layout, else the
  * layout order. Two wing motors: by the yaw sign of rule 1 (left yaws positive, times sign), else
- * left, right. Spins stay: their sign on the FC depends on motor_direction_inverted too.
+ * none: an order with unknown sides is only the motor step's of this run (withSides).
+ * Spins stay: their sign on the FC depends on motor_direction_inverted too.
  */
 function withFcWiring(build, fc) {
     const b = normalizeBuild(build);

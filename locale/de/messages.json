@@ -8663,6 +8663,9 @@
     "servoWizardVtolRebootIntro": {
         "message": "Dieser Aufbau hat $2 Motoren und $1 Servos, und der FC richtet seine Ausgänge nur beim Start ein. Der Wizard sichert beide Mixer-Profile, schreibt Motoren, Einstellungen und einen vorläufigen Servo-Mixer in beide, speichert und startet neu. Die Sicherung bleibt im Configurator: Bis der Wizard fertig ist, bringt <b>Abbrechen und wiederherstellen</b> alles zurück, auch nach einem Verbindungsabbruch. Bis dahin folgt kein Ruder den Knüppeln, und es gibt keinen VTOL-Schalter."
     },
+    "servoWizardVtolPropsReboot": {
+        "message": "Bei diesem Neustart fahren die Servos in ihre Mitte, und je nach Board kann ein Ausgang zwischen Motor und Servo wechseln. Vorher alle Propeller abnehmen."
+    },
     "servoWizardVtolNotWritten": {
         "message": "Nicht geschrieben: $1 Beide Mixer-Profile, Modi und Logic Conditions sind wie vor dem Lauf. Der FC startet jetzt neu."
     },

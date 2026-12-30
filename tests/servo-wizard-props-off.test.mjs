@@ -123,7 +123,7 @@ function wizard({ now, plan, booted = now, backup, other = [], board = 'MATEKF40
     const functions = ['function readMotorRulesPlain(', 'function takeMotorMixer(', 'function preflightProblems(', 'function startBuildRun(', 'function rebootHtml(', 'function abortAsks(', 'function requireMotorRules(', 'async function requireRunProfile(', 'function motorPlanLines(', 'function helpButton(', 'function backupMotorCount(', 'function motorPads(', 'function motorsFreed(', 'function abortFrees(', 'async function holdAbort(', 'function contentReboot(', 'function contentInterrupted(',
         'async function abortAndRestore(',
         'function provisionalFrees(', 'function toReboot(', 'async function restoreRunRam(', 'function motorPlanWrites(', ...(drive ? ['function motorSign(', 'function motorPlanFor(', 'function motorProblems('] : [])];
-    const constants = ['const motorCount = ', 'const motorSlotsKnown = ', 'const otherMotors = ', 'const motorBuild = ', 'const freedText = ', 'const bootedWithMore = ', 'const fewerMotorRules = ', 'const plainMotorRule = ', 'const motorRulesBefore = ', 'const onAirplane = ', 'const restoresOldMotors = ', 'const provisionalReady = ', 'const propRow = ', 'const abortButton = '];
+    const constants = ['const motorCount = ', 'const motorSlotsKnown = ', 'const otherMotors = ', 'const motorBuild = ', 'const freedText = ', 'const bootedWithMore = ', 'const fewerMotorRules = ', 'const plainMotorRule = ', 'const motorRulesBefore = ', 'const onAirplane = ', 'const restoresOldMotors = ', 'const rebootAsks = ', 'const provisionalReady = ', 'const propRow = ', 'const abortButton = '];
     const source = [...functions.map((s) => part(s, '\n}')), ...constants.map((s) => part(s, ';\n')),
         `const ACTIONS = { ${["    'build-next': async () => {", "    'write-provisional': async () => {", '    start: async () => {', '    resume: async () => {'].map((s) => part(s, '\n    },')).join('\n')} };`].join('\n');
     const own = new Function(...Object.keys(env), `${source}; return { ACTIONS, contentReboot, contentInterrupted, abortAndRestore, motorPlanFor, motorPlanWrites, takeMotorMixer, readMotorRulesPlain, motorPlanLines };`)(...Object.values(env));
@@ -797,7 +797,7 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
             t: (k) => k, startBuildRun: () => {}, saveRun: (x) => { log.push(x); }, endSession: async () => { log.push('servos stop'); }, restoreServos: async () => { log.push('servos back'); }, restoreRunRam: async () => { throw new Error('airplane only'); },
             vtolTask: async () => { log.push('task'); }, writeFailed: async (e) => { throw e; }, reasonText: String, markBoot: async () => {}, endRun: () => {}, hideView: () => {}, rebootFc: () => { log.push('reboot'); }, GUI: { log: () => {} } };
         const source = [...['function preflightProblems(', 'function motorSign(', 'function motorPlanFor(', 'function backupMotorCount(', 'function motorPads(', 'function motorsFreed(', 'function provisionalFrees(', 'function toReboot(', 'function abortFrees(', 'function abortAsks(', 'async function holdAbort(']
-            .map((x) => part(x, '\n}')), ...['const motorCount = ', 'const freedText = ', 'const fewerMotorRules = ', 'const motorRulesBefore = ', 'const provisionalReady = '].map((x) => part(x, ';\n')),
+            .map((x) => part(x, '\n}')), ...['const motorCount = ', 'const freedText = ', 'const fewerMotorRules = ', 'const motorRulesBefore = ', 'const rebootAsks = ', 'const provisionalReady = '].map((x) => part(x, ';\n')),
         cutPage('async function writeProvisional(', '\n}'), cutPage('async function abort(', '\n}'), `const NEXT = { ${cutPage("'build-next': async () => {", '\n    },')} };`].join('\n');
         return { W, log, ...new Function(...Object.keys(env), `${source}; return { next: NEXT['build-next'], writeProvisional, abort, provisionalFrees, preflightProblems };`)(...Object.values(env)) };
     }
@@ -835,5 +835,169 @@ describe('a VTOL (tabs/servoWizardVtol.js): motors in both profiles, written by 
         // rules an airplane build would have to change
         s.W.ownMotorRules = [...slotsOf(-1, -1, -1, -1), { throttle: 1, roll: 0.5, pitch: 0, yaw: 0 }];
         assert.deepEqual(s.preflightProblems(), []);
+    });
+
+    test('"Abort and restore" whose stop fails: a tick from before does not count for the next try', async () => {
+        const W = { page: 'interrupted', safety: { prop: true } };
+        const env = { W, saveRun: () => {}, endSession: async () => { throw new Error('stop'); }, abortAsks: () => null };
+        const abort = new Function(...Object.keys(env), `${cutPage('async function abort(', '\n}')}; return abort;`)(...Object.values(env));
+        await assert.rejects(abort(), /stop/);
+        assert.equal(W.safety.prop, false);
+    });
+
+    test('as many motors: the reboot still waits for the tick, its servos move', async () => {
+        const s = vtol({ layout: 'quadplane', now: [5, 0] });
+        await s.next();
+        assert.equal(s.provisionalFrees(), null);
+        await assert.rejects(s.writeProvisional(), /servoWizardVtolPropsReboot/);
+        assert.deepEqual(s.log, []);
+        s.W.safety.prop = true;
+        await s.writeProvisional();
+        assert.deepEqual(s.log, ['task', 'reboot']);
+    });
+
+    test('a gap in the motor slots of either profile is refused and named, -1 placeholders pass', () => {
+        const FC = { CONFIG: { mixer_profile: 0 } };
+        const W = {};
+        const slotGaps = new Function('W', 'FC', 'motorSlotGap', 'profileName', 't', `${cutPage('function slotGaps(', '\n}')}; return slotGaps;`)(
+            W, FC, S.motorSlotGap, (i) => `P${i}`, (k, a) => `${k}|${a}`);
+        const gap = slots(slotsOf(1, 0, 1));
+        Object.assign(W, { ownMotorRules: gap, otherMotorRules: slots(slotsOf(-1, -1, 1, 1)) });
+        assert.deepEqual(slotGaps(), [{ code: 'MOTOR_SLOT_GAP', text: 'P0: servoWizardProblem_MOTOR_SLOT_GAP|1,2' }]);
+        FC.CONFIG.mixer_profile = 1;
+        assert.deepEqual(slotGaps().map((p) => p.text), ['P1: servoWizardProblem_MOTOR_SLOT_GAP|1,2']);
+        Object.assign(W, { ownMotorRules: slots(motors(2)), otherMotorRules: gap });
+        assert.deepEqual(slotGaps().map((p) => p.text), ['P0: servoWizardProblem_MOTOR_SLOT_GAP|1,2']);
+        W.otherMotorRules = null;
+        assert.deepEqual(slotGaps(), []);
+    });
+
+    const writeFailedOf = (W, log) => {
+        const env = { W, motorsFreed: (before, after) => (before.length === 0 && after === 1 ? { pads: ['S4'] } : null), backupMotorCount: () => 1, freedText: ({ pads }) => `freed ${pads}`,
+            endRun: () => log.push('ended'), GUI: { log: () => {} }, dialog: { alert: async (text) => log.push(text) }, hideView: () => {}, rebootFc: () => log.push('reboot'),
+            t: (k, a) => `${k}|${a}`, reasonText: (e) => e.message };
+        return new Function(...Object.keys(env), `${cutPage('async function writeFailed(', '\n}')}; return writeFailed;`)(...Object.values(env));
+    };
+
+    test('a write that failed and was restored: the reboot back names the outputs since the boot that lose their motor', async () => {
+        const log = [];
+        await writeFailedOf({ safety: {}, backup: { profiles: [] } }, log)(Object.assign(new Error('x'), { restored: true }));
+        assert.deepEqual(log, ['ended', 'servoWizardVtolNotWritten|x freed S4', 'reboot']);
+        // failed before its backup of the profiles: nothing written, nothing to say
+        log.length = 0;
+        await writeFailedOf({ safety: {}, backup: { servoConfig: [] } }, log)(Object.assign(new Error('x'), { restored: true }));
+        assert.deepEqual(log, ['ended', 'servoWizardVtolNotWritten|x', 'reboot']);
+    });
+
+    test('a write whose restore failed too: "Abort and restore" asks anew, a tick from before does not count', async () => {
+        const W = { page: 'reboot', safety: { prop: true } };
+        await assert.rejects(writeFailedOf(W, [])(Object.assign(new Error('x'), { restoreFailed: new Error('y') })), /servoWizardVtolRestoreFailed/);
+        assert.deepEqual([W.page, W.safety.prop], ['interrupted', false]);
+    });
+
+    test('the preflight of a VTOL refuses such a gap', () => {
+        const W = { vtol: { fc: {} }, ownMotorRules: slots(motors(2)), otherMotorRules: slots(slotsOf(1, 0, 1)) };
+        const env = { W, FC: { CONFIG: { mixer_profile: 0 } }, hasHoverProfile: () => true, problemTexts: () => [], switchProblems: () => [], preflight: () => [], PLATFORM: { AIRPLANE: 1 },
+            motorSlotGap: S.motorSlotGap, profileName: (i) => `P${i}`, t: (k) => k };
+        const vtolPreflight = new Function(...Object.keys(env), `${cutPage('function vtolPreflight(', '\n}')}${cutPage('function slotGaps(', '\n}')}; return vtolPreflight;`)(...Object.values(env));
+        assert.deepEqual(vtolPreflight({}).map((p) => p.code), ['MOTOR_SLOT_GAP']);
+    });
+
+    test('the reboot page of a VTOL: the warning, the toggle, and the button only once ticked', () => {
+        const W = { safety: {}, resumed: false, provisionalSaved: false };
+        const env = { W, t: (k) => k, isVtol: () => true, outputWanted: () => false, provisionalFrees: () => null, freedText: () => 'freed', warningP: (x) => `<w>${x}</w>`, propRow: () => '[prop]',
+            abortButton: () => '[abort]', button: (action, label, cls, disabled) => `[${action}${disabled ? ' off' : ''}]`, cliBlock: () => '' };
+        const rebootHtml = new Function(...Object.keys(env), `${part('function rebootHtml(', '\n}')}${part('const rebootAsks = ', ';\n')}${part('const provisionalReady = ', ';\n')} return rebootHtml;`)(...Object.values(env));
+        const html = rebootHtml('intro', []);
+        assert.match(html, /<w>servoWizardVtolPropsReboot<\/w>\[prop\]/);
+        assert.match(html, /\[write-provisional off\]/);
+        W.safety.prop = true;
+        assert.match(rebootHtml('intro', []), /\[write-provisional\]/);
+    });
+});
+
+// planMotorRules gives two wing motors the sides of their order: only the motor step of this run sets
+// one where the FC's rules do not tell the sides (withFcWiring), so none of an earlier run comes in
+describe('the order the motor step found: this run\'s, and only this run\'s', () => {
+    const motorsPage = read('tabs/servoWizardMotors.js');
+    const cutIn = (src, start, end) => { const i = src.indexOf(start); assert.ok(i >= 0, start); return src.slice(i, src.indexOf(end, i) + end.length); };
+    const rule = (yaw) => ({ throttle: 1, roll: 0, pitch: 0, yaw });
+    const unknown = [[0, 0], [0.3, 0.3], [0, 0.3]].map(([a, b]) => [rule(a), rule(b)]);
+    const twin = (patch) => ({ ...G.startBuild(null, 26), drive: 'twin', ...patch });
+    const found = (M) => M.withMotorResult(twin({}), [{ id: 'R', spin: 'cw' }, { id: 'L', spin: 'cw' }]);
+    const startRun = (M, build, rules) => {
+        const W = { build };
+        new Function('W', 'preflightProblems', 'withFcWiring', 'generateForFc', 'fcWiring', 'saveBuild', `${part('function startBuildRun() {', '\n}')}; return startBuildRun;`)(
+            W, () => [], M.withFcWiring, () => ({}), () => ({ vtolLayout: null, hover: [], rules, sign: 1 }), () => {})();
+        return W.build;
+    };
+    // the step as entered; "Keep order and rotation" leaves the build as it is, cancel takes the one before it
+    const step = (build) => {
+        const W = { build, gen: { problems: [] }, page: 'identify' };
+        const env = { W, S: {}, wizardMotors: () => [], probe: () => {}, problemKey: String, stopTwitch: () => {}, generateForFc: () => ({ problems: [] }) };
+        const [enter, cancel] = new Function(...Object.keys(env), `${cutIn(motorsPage, 'function enterMotors() {', '\n}')}${cutIn(motorsPage, 'function resetMotorStep() {', '\n}')} return [enterMotors, resetMotorStep];`)(...Object.values(env));
+        return { W, enter, cancel };
+    };
+
+    test('a new run: an order stored with an earlier one goes if the FC\'s rules do not tell the sides, also at 0 / 0', async () => {
+        const M = await import('../js/servoWizardMotors.js');
+        for (const rules of unknown) {
+            const build = startRun(M, twin({ motorOrder: ['R', 'L'], diffThrust: 30 }), rules);
+            assert.equal(build.motorOrder, undefined, JSON.stringify(rules));
+            assert.deepEqual(G.planMotorRules(build, rules), { rules, write: false, slots: 0 });
+        }
+        assert.deepEqual(startRun(M, twin({}), [rule(-0.3), rule(0.3)]).motorOrder, ['R', 'L'], 'from the FC\'s yaws');
+    });
+
+    test('"Keep order and rotation" without a measurement: no order, so no yaw is made up', async () => {
+        const M = await import('../js/servoWizardMotors.js');
+        for (const rules of unknown) {
+            const s = step(startRun(M, twin({ motorOrder: ['L', 'R'] }), rules));
+            s.enter();
+            assert.equal(s.W.build.motorOrder, undefined);
+            assert.equal(G.planMotorRules(s.W.build, rules).write, false);
+        }
+    });
+
+    test('measured once, it stays for the run: "redo" and the step again, kept or cancelled', async () => {
+        const s = step(found(await import('../js/servoWizardMotors.js')));
+        s.enter();
+        assert.deepEqual(s.W.build.motorOrder, ['R', 'L'], 'kept');
+        s.cancel();
+        assert.deepEqual(s.W.build.motorOrder, ['R', 'L'], 'cancelled');
+        assert.deepEqual(G.planMotorRules(s.W.build, unknown[1]).rules.map((r) => r.yaw), [-0.3, 0.3]);
+    });
+
+    test('a reboot and "continue" take the stored build as it is; only the build page and "Next" there start from the FC', () => {
+        const lines = tab.split('\n').filter((l) => l.includes('withFcWiring(W.build, fcWiring())')).map((l) => l.trim());
+        assert.deepEqual(lines, ['W.build = withFcWiring(W.build, fcWiring());', "if (W.page === 'build') W.build = withFcWiring(W.build, fcWiring());"]);
+        assert.match(part('function startBuildRun() {', '\n}'), /W\.build = withFcWiring/);
+        const calls = [...tab.matchAll(/startBuildRun\(\);/g), ...read('tabs/servoWizardVtol.js').matchAll(/startBuildRun\(\);/g)].length;
+        assert.equal(calls, 2, "'build-next' of the airplane and of the VTOL, nowhere else");
+    });
+
+    test('the order found is in the stored build and the run record at once, "continue" takes it back from there', async () => {
+        const M = await import('../js/servoWizardMotors.js');
+        const log = [];
+        const W = { build: twin({}) };
+        const S = { found: [{ id: 'R', spin: 'cw' }, { id: 'L', spin: 'cw' }] };
+        const env = { W, S, withMotorResult: M.withMotorResult, wizardMotors: M.wizardMotors, generateForFc: () => ({}),
+            saveBuild: (b) => log.push(['build', b.motorOrder]), saveRun: () => log.push(['run', W.build.motorOrder]) };
+        new Function(...Object.keys(env), `${cutIn(motorsPage, 'function finish() {', '\n}')}; return finish;`)(...Object.values(env))();
+        assert.deepEqual(log, [['build', ['R', 'L']], ['run', ['R', 'L']]]);
+        assert.match(tab, /W\.build = normalizeBuild\(run\.build\);/);
+        assert.deepEqual(G.normalizeBuild(W.build).motorOrder, ['R', 'L']);
+    });
+
+    test('the order found gives two wing motors their yaw; an airplane whose other profile has motors refuses it (OTHER_PROFILE_MOTORS)', async () => {
+        const W = { otherMotorRules: slots([]) };
+        const env = { ...G, W, readMotorRulesPlain: () => [rule(0.3), rule(0.3)], motorSign: () => 1, motorRulesBefore: () => [rule(0.3), rule(0.3)], isVtol: () => false,
+            motorSlotsKnown: () => true, onAirplane: () => true, FC: { MOTOR_RULES: { getMotorCount: () => SLOTS } }, LAYOUTS: {} };
+        const [motorPlanFor, motorProblems] = new Function(...Object.keys(env), `${part('const otherMotors = ', ';\n')}${part('const motorBuild = ', ';\n')}${part('function motorPlanFor(', '\n}')}${part('function motorProblems(', '\n}')}; return [motorPlanFor, motorProblems];`)(...Object.values(env));
+        W.build = found(await import('../js/servoWizardMotors.js'));
+        assert.deepEqual(motorPlanFor(W.build).rules.map((r) => r.yaw), [-0.3, 0.3]);
+        assert.deepEqual(motorProblems(), []);
+        W.otherMotorRules = slots(motors(4));
+        assert.deepEqual(motorProblems().map((p) => p.code), ['OTHER_PROFILE_MOTORS']);
     });
 });

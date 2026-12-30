@@ -828,7 +828,7 @@ function preflightProblems() {
         rules: readServoRulesPlain(),
         otherRules: W.otherRules,
         servoConfig: FC.SERVO_CONFIG,
-        motorSlots: isVtol() ? [] : W.ownMotorRules, // a VTOL's are written slot by slot, gaps and all
+        motorSlots: isVtol() ? [] : W.ownMotorRules, // a VTOL's: both profiles (slotGaps)
         // switched on in the wizard: saved with the provisional mixer
         pwmOutput: outputWanted() || W.pwmOutput,
         sitl: isSitl(),
@@ -1156,10 +1156,10 @@ function rebootHtml(intro, lines) {
     // After an interruption, or once the provisional mixer may be on the FC, the backup is the run's:
     // no way back to the build (a new backup would be taken from the provisional mixer), only write again and reboot, or restore
     const back = W.resumed || W.provisionalSaved ? abortButton() : button('back-build', t('servoWizardBack'));
-    // The first boot with output signals, or with servo signals where motors were: propellers off before it
+    // The first boot with output signals, or with servo signals where motors were, or of a VTOL: propellers off before it
     const freed = provisionalFrees();
-    const output = (outputWanted() ? warningP(t('servoWizardOutputOnReboot')) : '') + (freed ? warningP(freedText(freed)) : '')
-        + (outputWanted() || freed ? propRow() : '');
+    const output = (outputWanted() ? warningP(t('servoWizardOutputOnReboot')) : '') + (isVtol() ? warningP(t('servoWizardVtolPropsReboot')) : '')
+        + (freed ? warningP(freedText(freed)) : '') + (rebootAsks() ? propRow() : '');
     return `${W.resumed && W.provisionalBoot ? warningP(t('servoWizardRebootMissing')) : ''}
     ${W.resumed ? lostMotorsNote(W.build) : ''}
     ${W.resumed && motorPlanFor(W.build).write ? warningP(t('servoWizardContinueOverwrites')) : ''}
@@ -1277,7 +1277,9 @@ async function holdAbort(freed, asked, restore = restoreRunRam) {
     if (asked) throw new Error(freedText(freed));
 }
 
-const provisionalReady = () => !(outputWanted() || provisionalFrees()) || !!W.safety.prop;
+// A VTOL asks before every reboot with the provisional mixer: its servos move, and the pads differ by board
+const rebootAsks = () => isVtol() || outputWanted() || !!provisionalFrees();
+const provisionalReady = () => !rebootAsks() || !!W.safety.prop;
 // "Propellers removed": on the safety page, and before a reboot that switches the output on or frees motor outputs
 const propRow = () => toggleRow('data-safety', 'prop', !!W.safety.prop, t('servoWizardSafetyProp'), t('servoWizardSafetyPropHelp'));
 
@@ -3334,7 +3336,7 @@ export function servoWizardRunPending() {
 export {
     W, t, fcIo, manualMode, mspCall, loadLogicConditions, readLogicConditionsPlain, writeLogicConditionSlots, putServoRules, sendServoRules,
     writeMotorRule, writeServoConfigs, savedEntry, saveBuild, generateForFc,
-    render, box, button, helpIcon, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, abortAsks, holdAbort, toReboot, motorPlanFor, isPosed, problemText, checkTable,
+    render, box, button, helpIcon, redoButton, abortButton, selectRow, toggleRow, options, noteP, warningP, errorP, errorHtml, cliBlock, rebootHtml, provisionalReady, provisionalFrees, freedText, motorsFreed, backupMotorCount, abortAsks, holdAbort, toReboot, motorPlanFor, otherMotors, isPosed, problemText, checkTable,
     surfaceName, surfaceById, dirsFor, pickSurface,
     runGen, lastLogic, spoilerWarnings, compensationNotes, startBuildRun, motorsToApply, refusePlanErrors, saveRun, markBoot, endSession, startWatchdog, takeFinal, runServoConfigs, showCheck, releasePose,
     runChecks, identifyAgain, runApplied, endRun, hideView, rebootFc, withPollPaused, withTimeout, MSP_TIMEOUT_MS,
