@@ -182,3 +182,33 @@ for (const [id, example] of Object.entries(examples)) {
         assert.deepEqual(lost(compile(example.code).commands), []);
     });
 }
+
+// The value of each depends on itself, so there is no expression for it
+test('an edge in a cycle of activators and operands does not stop the decompiler', () => {
+    for (const operation of [47, 48]) {
+        const { code } = decompile(['logic 0 1 1 3 4 1 0 1 0', `logic 1 1 0 ${operation} 4 0 0 500 0`,
+            'logic 2 1 -1 3 4 1 0 1 0', 'logic 3 1 2 29 0 1000 0 0 0']);
+        assert.equal(compile(code).success, false, code);
+        // two that read each other directly
+        const pair = decompile([`logic 0 1 -1 ${operation} 4 1 0 500 0`, `logic 1 1 -1 ${operation} 4 0 0 500 0`,
+            'logic 2 1 -1 3 4 1 0 1 0', 'logic 3 1 2 29 0 1000 0 0 0']);
+        assert.equal(compile(pair.code).success, false, pair.code);
+    }
+});
+
+// The compiler removes an if whose condition is never true, with everything in it
+test('what is in an if that is never true is reported', () => {
+    const never = 'logic 0 1 -1 1 0 5 0 6 0'; // 5 === 6
+    const throttle = 'logic 1 1 0 29 0 1500 0 0 0';
+    assert.deepEqual(compile(decompile([never, throttle]).code).commands, []);
+    assert.deepEqual(lost([never]), [0]);
+    assert.deepEqual(lost([never, throttle]), [0, 1]);
+    assert.deepEqual(lost(['logic 0 1 -1 1 0 5 0 5 0', throttle]), []);
+    // its else always runs, and is kept with the condition it reads
+    assert.deepEqual(lost([never, throttle, 'logic 2 1 -1 12 4 0 0 0 0', 'logic 3 1 2 25 0 3 0 0 0']), [1]);
+});
+
+test('a condition that reads itself does not stop the decompiler', () => {
+    assert.deepEqual(lost(['logic 0 1 1 12 4 0 0 0 0']), [0]);
+    assert.deepEqual(lost([RC5_HIGH, 'logic 2 1 1 7 4 3 4 0 0', 'logic 3 1 1 7 4 2 4 0 0']), [0, 2, 3]);
+});
