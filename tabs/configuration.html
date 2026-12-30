@@ -365,6 +365,7 @@
             <div class="config-section gui_box grey config-headtracker">
                 <div class="gui_box_titlebar">
                     <div class="spacer_box_title" data-i18n="configurationHeadtracker"></div>
+                    <div class="helpicon cf_tip" data-i18n_title="configurationHeadtrackerHelp"></div>
                 </div>
                 <div class="spacer_box">
                     <div class="number">
@@ -372,6 +373,42 @@
                         <label for="headtrack-type">
                             <span data-i18n="configurationHeadtrackerType"></span>
                         </label>
+                        <div for="headtracker-type" class="helpicon cf_tip" data-i18n_title="configurationHeadtrackerTypeHelp"></div>
+                    </div>
+                    <div class="number headtracker-channel-fields" hidden>
+                        <input type="number" min="0" max="32" id="headtracker_yaw_channel" data-setting="headtracker_yaw_channel">
+                        <label for="headtracker_yaw_channel">
+                            <span data-i18n="configurationHeadtrackerPanChannel"></span>
+                        </label>
+                        <div for="headtracker_yaw_channel" class="helpicon cf_tip" data-i18n_title="configurationHeadtrackerChannelHelp"></div>
+                    </div>
+                    <div class="number headtracker-channel-fields" hidden>
+                        <input type="number" min="0" max="32" id="headtracker_pitch_channel" data-setting="headtracker_pitch_channel">
+                        <label for="headtracker_pitch_channel">
+                            <span data-i18n="configurationHeadtrackerTiltChannel"></span>
+                        </label>
+                        <div for="headtracker_pitch_channel" class="helpicon cf_tip" data-i18n_title="configurationHeadtrackerChannelHelp"></div>
+                    </div>
+                    <div class="number headtracker-channel-fields" hidden>
+                        <input type="number" min="0" max="32" id="headtracker_roll_channel" data-setting="headtracker_roll_channel">
+                        <label for="headtracker_roll_channel">
+                            <span data-i18n="configurationHeadtrackerRollChannel"></span>
+                        </label>
+                        <div for="headtracker_roll_channel" class="helpicon cf_tip" data-i18n_title="configurationHeadtrackerChannelHelp"></div>
+                    </div>
+                    <div class="number sbus-mode-setting" hidden>
+                        <select id="headtracker_sbus_mode" data-setting="headtracker_sbus_mode"></select>
+                        <label for="headtracker_sbus_mode">
+                            <span data-i18n="configurationHeadtrackerSbusMode"></span>
+                        </label>
+                        <div for="headtracker_sbus_mode" class="helpicon cf_tip" data-i18n_title="configurationHeadtrackerSbusModeHelp"></div>
+                    </div>
+                    <div class="number sbus-mode-setting" hidden>
+                        <select id="headtracker_reverse" data-setting="headtracker_reverse"></select>
+                        <label for="headtracker_reverse">
+                            <span data-i18n="configurationHeadtrackerReverse"></span>
+                        </label>
+                        <div for="headtracker_reverse" class="helpicon cf_tip" data-i18n_title="configurationHeadtrackerReverseHelp"></div>
                     </div>
                     <div class="number">
                         <input type="number" data-step="0.01" min="0" max="5" id="headtracker_pan_ratio" data-setting="headtracker_pan_ratio">

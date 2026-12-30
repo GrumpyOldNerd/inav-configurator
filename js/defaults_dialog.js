@@ -15,8 +15,11 @@ import defaultsDialogData from './defaults_dialog_entries.js';
 import Settings from './settings.js';
 import wizardUiBindings from './wizard_ui_bindings';
 import wizardSaveFramework from './wizard_save_framework';
+import { cleanCraftName, isValidCraftName, craftNameForDisplay, craftNamePayload } from './craftName';
+import dialog from './dialog';
 
 var savingDefaultsModal;
+var craftNameTip;
 
 var defaultsDialog = (function () {
 
@@ -220,6 +223,7 @@ var defaultsDialog = (function () {
         undoChainer.setExitPoint(function () {
             savingDefaultsModal.close();
             periodicStatusUpdater.resume();
+            privateScope.applying = false;
             $container.show();
         });
         undoChainer.execute();
@@ -321,7 +325,77 @@ var defaultsDialog = (function () {
         settingsChainer.execute();        
     }
 
+    // The craft name field: cleaned while typing; the presets stay locked until it holds a name
+    privateScope.craftName = function () {
+        return craftNameForDisplay($container.find('#defaults-craft-name').val());
+    };
+
+    // original classes: main.css .default_btn a.disabled and .inputRequiredWarning
+    privateScope.updateCraftNameLock = function () {
+        const ok = isValidCraftName(privateScope.craftName());
+        $container.find('.defaults_btn a').toggleClass('disabled', !ok);
+        $container.find('#defaults-craft-name').toggleClass('inputRequiredWarning', !ok);
+    };
+
+    privateScope.bindCraftName = function () {
+        const $input = $container.find('#defaults-craft-name');
+        $input.val(cleanCraftName(FC.CONFIG.name));
+        $input.off('input.craftName').on('input.craftName', function () {
+            const clean = cleanCraftName(this.value);
+            if (clean !== this.value) this.value = clean;
+            privateScope.updateCraftNameLock();
+        });
+        privateScope.updateCraftNameLock();
+        privateScope.bindCraftNameHelp();
+        setTimeout(() => $input.trigger('focus'), 0);
+    };
+
+    // The icon has no .cf_tip: this dialog outlives the tabs, and GUI.content_ready would attach one more
+    // tooltip with every tab. Made new each time, because some tabs remove every .jBox-wrapper when they are left.
+    privateScope.bindCraftNameHelp = function () {
+        craftNameTip?.destroy();
+        craftNameTip = new jBox('Tooltip', {
+            attach: $container.find('.defaults-dialog__craft-name .helpicon'),
+            content: i18n.getMessage('defaultsDialogCraftNameHelp'),
+            delayOpen: 100,
+            delayClose: 100,
+            position: { x: 'right', y: 'center' },
+            outside: 'x'
+        });
+    };
+
     privateScope.onPresetClick = function (event) {
+        event.preventDefault();
+        // one preset only: a second click during the name's MSP round trip would start the
+        // whole chain again
+        if (privateScope.applying) {
+            return;
+        }
+        const name = privateScope.craftName();
+        if (!isValidCraftName(name)) {
+            privateScope.updateCraftNameLock();
+            $container.find('#defaults-craft-name').trigger('focus');
+            return;
+        }
+        privateScope.applying = true;
+        const { currentTarget } = event;
+        // the name goes to the FC first; the preset's EEPROM save keeps it. A write the FC
+        // never got (refused, or dropped after the retries) or answered as error stops here;
+        // the dialog stays open
+        MSP.promise(MSPCodes.MSP_SET_NAME, craftNamePayload(name)).then((r) => r !== false && !r.error, () => false).then((landed) => {
+            if (!landed) {
+                privateScope.applying = false;
+                GUI.log(i18n.getMessage('defaultsDialogCraftNameFailed'));
+                dialog.alert(i18n.getMessage('defaultsDialogCraftNameFailed'));
+                return;
+            }
+            FC.CONFIG.name = name;
+            periodicStatusUpdater.updateCraftName();
+            privateScope.applyPreset({ currentTarget });
+        }).catch((error) => console.error('Applying the preset failed:', error));
+    };
+
+    privateScope.applyPreset = function (event) {
         savingDefaultsModal = new jBox('Modal', {
             width: 400,
             height: 120,
@@ -350,6 +424,7 @@ var defaultsDialog = (function () {
     };
 
     privateScope.render = function () {
+        privateScope.applying = false;
         $container.find('.defaults-dialog__content').show();
         $container.find('.defaults-dialog__wizard').hide();
         let $place = $container.find('.defaults-dialog__options');
@@ -370,6 +445,7 @@ var defaultsDialog = (function () {
                 $element.appendTo($place);
             }
         }
+        privateScope.bindCraftName();
     }
 
     return publicScope;

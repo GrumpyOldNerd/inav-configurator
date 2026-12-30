@@ -375,6 +375,24 @@ const LOGIC_OPERATORS = {
         hasOperand: [true, false],
         output: "boolean"
     },
+    62: {
+        name: "Activate RTH",
+        operandType: "Set Flight Parameter",
+        hasOperand: [false, false],
+        output: "boolean"
+    },
+    63: {
+        name: "Activate Landing",
+        operandType: "Set Flight Parameter",
+        hasOperand: [false, false],
+        output: "boolean"
+    },
+    65: {
+        name: "Override Differential Thrust",
+        operandType: "Set Flight Parameter",
+        hasOperand: [true, false],
+        output: "boolean"
+    },
 };
 
 export { LOGIC_OPERATORS };

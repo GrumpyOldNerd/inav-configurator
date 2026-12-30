@@ -4,6 +4,7 @@ import CONFIGURATOR from './data_storage';
 import FC from './fc';
 import { globalSettings } from './globalSettings';
 import i18n from './localization';
+import { BETA_NAME, isBetaFirmware } from './unofficialBeta';
 
 var update = {
 
@@ -15,7 +16,7 @@ var update = {
 
     firmwareVersion: function() {
         if (CONFIGURATOR.connectionValid) {
-            $('#logo .firmware_version').text(FC.CONFIG.flightControllerVersion + " [" + FC.CONFIG.target + "]");
+            $('#logo .firmware_version').text((isBetaFirmware(FC.CONFIG) ? BETA_NAME : FC.CONFIG.flightControllerVersion) + " [" + FC.CONFIG.target + "]");
             globalSettings.docsTreeLocation = 'https://github.com/iNavFlight/inav/blob/' + FC.CONFIG.flightControllerVersion + '/docs/';
             globalSettings.configuratorTreeLocation = 'https://github.com/iNavFlight/inav-configurator/tree/' + FC.CONFIG.flightControllerVersion + '/';
 

@@ -17,11 +17,18 @@ import {
   getOperationName
 } from './inav_constants.js';
 import apiDefinitions from './../api/definitions/index.js';
+import { LOGIC_OPERATORS } from './../../logicConditionOperators.js';
 import { ConditionDecompiler } from './condition_decompiler.js';
 import { indexLcs, readsOf, writesBetween, writesOf, overlaps, effectsOf, conflicts, activatorChain, inlinedLcs, isStaleAt, directReads } from './decompile_order.js';
 import { ActionDecompiler } from './action_decompiler.js';
 import { buildReverseMapping } from './api_mapping_utility.js';
 import { ActivatorHoistingManager } from './activator_hoisting.js';
+import { JavaScriptParser } from './parser.js';
+import { Optimizer } from './optimizer.js';
+
+/** Whether an LC slot holds anything, enabled or not */
+const isConfigured = lc => !!(lc.enabled || lc.activatorId !== -1 || lc.operation ||
+  lc.operandAType || lc.operandAValue || lc.operandBType || lc.operandBValue);
 
 /**
  * Decompiler class
@@ -29,6 +36,7 @@ import { ActivatorHoistingManager } from './activator_hoisting.js';
 class Decompiler {
   constructor() {
     this.warnings = [];
+    this.isReordered = false;
     this.variableMap = null;
 
     // Build reverse mapping from API definitions
@@ -61,6 +69,7 @@ class Decompiler {
       decompileOperand: this.decompileOperand.bind(this),
       getVarNameForGvar: this.getVarNameForGvar.bind(this),
       addWarning: this.addWarning.bind(this),
+      markInexpressible: lc => this.inexpressibleLcs.add(lc.index),
       isBooleanOperation: this.isBooleanOperation.bind(this),
       isHoisted: index => !!this.hoistingManager?.getHoistedVarName(index),
       isUserName: name => this.userNames.has(name),
@@ -78,6 +87,12 @@ class Decompiler {
    */
   addWarning(message) {
     this.warnings.push(message);
+  }
+
+  /** The code does not keep the order of two conditions that affect each other */
+  addOrderWarning(message) {
+    this.isReordered = true;
+    this.addWarning(message);
   }
 
   /**
@@ -194,6 +209,9 @@ class Decompiler {
    */
   decompile(logicConditions, variableMap = null) {
     this.warnings = [];
+    this.isReordered = false;
+    this.writtenLcs = new Set(); // LCs that have a statement of their own in the code
+    this.inexpressibleLcs = new Set(); // LCs the code has only a placeholder for
     this.variableMap = variableMap;
     this.stickyVarNames = new Map(); // Map LC index -> generated variable name
     this.predeclaredStickyVars = new Set(); // Track stickys with activators that need pre-declaration
@@ -202,6 +220,8 @@ class Decompiler {
     this.tempNames = new Set(); // Names given to parts of long expressions (e.g., min, min2, min3)
     this.lcToLineMapping = {}; // Track which LC maps to which line in final JavaScript (for active LC highlighting)
     this._tempLcLines = []; // Temporary storage: [{lcIndex, relativeLineOffset}] during generation
+
+    if (Array.isArray(logicConditions)) this.dropMovedVarNames(logicConditions);
 
     // Create hoisting manager for activator-wrapped LCs
     this.userNames = this.getUserVariableNames();
@@ -235,7 +255,7 @@ class Decompiler {
             consecutiveGaps = 0;
         }
         if (lc.enabled) {
-            enabled.push(lc);
+            enabled.push(this.hasLatchFlag(lc) ? this.withoutOperation(lc) : lc);
             consecutiveGaps = 0;
         }
     }
@@ -246,6 +266,7 @@ class Decompiler {
         success: true,
         code: this.generateBoilerplate('// No logic conditions found'),
         lcToLineMapping: {},
+        lostLcs: this.findLostLcs(logicConditions),
         warnings: this.warnings,
         stats: { total: logicConditions.length, enabled: 0, groups: 0 }
       };
@@ -253,6 +274,14 @@ class Decompiler {
 
     // Use tree-based decompilation for proper nesting
     const codeBlocks = this.decompileWithTrees(enabled);
+
+    // The names were checked against all LCs. Without the gvars that only the lost ones use the compiler
+    // would give a name another gvar, so such a name is dropped as well.
+    const lostLcs = this.findLostLcs(logicConditions);
+    const nameCount = () => Object.keys(this.variableMap?.var_variables ?? {}).length;
+    const names = nameCount();
+    this.dropMovedVarNames(logicConditions.filter(lc => !lostLcs.includes(lc)));
+    if (nameCount() < names) return this.decompile(logicConditions, this.variableMap);
 
     const code = this.generateBoilerplate(codeBlocks.join('\n\n'));
 
@@ -264,6 +293,8 @@ class Decompiler {
       success: true,
       code,
       lcToLineMapping: this.lcToLineMapping,
+      lostLcs,
+      isReordered: this.isReordered,
       warnings: this.warnings,
       stats: {
         total: logicConditions.length,
@@ -271,6 +302,105 @@ class Decompiler {
         groups: codeBlocks.length
       }
     };
+  }
+
+  /**
+   * Whether the firmware keeps the value once the LC is true. approxEqual() is not counted: earlier
+   * versions wrote its tolerance to the flags, so it is written without them, with a warning of its own.
+   */
+  hasLatchFlag(lc) {
+    return (lc.flags & 1) !== 0 && lc.operation !== OPERATION.APPROX_EQUAL;
+  }
+
+  /** The LC as one with an unknown operation, for what JavaScript has no way to write */
+  withoutOperation(lc) {
+    this.addWarning(`LC ${lc.index} has the latch flag, which JavaScript cannot show`);
+    this.inexpressibleLcs.add(lc.index);
+    return { ...lc, operation: null };
+  }
+
+  /**
+   * LCs that compiling the decompiled code does not give back: those that neither have a statement
+   * nor are inlined, directly or through other LCs, in one that does, and the disabled ones
+   * @private
+   * @returns {Array<Object>}
+   */
+  findLostLcs(logicConditions) {
+    const byIndex = indexLcs(logicConditions.filter(lc => lc.enabled));
+    const kept = new Set();
+    const keep = (lc) => {
+      if (!lc || kept.has(lc.index) || this.inexpressibleLcs.has(lc.index)) return false;
+      kept.add(lc.index);
+      const [hasA, hasB] = LOGIC_OPERATORS[lc.operation]?.hasOperand ?? [true, true];
+      if (hasA && lc.operandAType === OPERAND_TYPE.LC) keepInlined(byIndex.get(lc.operandAValue));
+      if (hasB && lc.operandBType === OPERAND_TYPE.LC) keepInlined(byIndex.get(lc.operandBValue));
+      return true;
+    };
+    // An inlined LC tests its activator itself. A latch or action needs a statement of its own.
+    const keepInlined = (lc) => {
+      if (!lc || this.stickyVarNames.has(lc.index) || this.isActionOperation(lc.operation)) return;
+      if (keep(lc)) keepInlined(byIndex.get(lc.activatorId));
+    };
+    for (const index of this.writtenLcs) keep(byIndex.get(index));
+    return logicConditions.filter(lc => isConfigured(lc) && !kept.has(lc.index));
+  }
+
+  /**
+   * The compiler gives each `var`, in declaration order, the highest gvar that the code does not
+   * use by number. A variable map saved for other code can name a gvar that rule would not give
+   * the name; such a name is dropped.
+   * @private
+   */
+  dropMovedVarNames(logicConditions) {
+    const { var_variables, latch_variables } = this.variableMap ?? {};
+    if (!var_variables) return;
+
+    const used = this.numberedGvars(logicConditions);
+
+    const isLatch = name => latch_variables ? name in latch_variables : /^latch\d+$/.test(name);
+    const named = Object.entries(var_variables)
+      .filter(([name]) => !isLatch(name))
+      .sort(([, a], [, b]) => b.gvar - a.gvar);
+    for (;;) {
+      const namedGvars = new Set(named.map(([, info]) => info.gvar));
+      const slots = [7, 6, 5, 4, 3, 2, 1, 0].filter(gvar => namedGvars.has(gvar) || !used.has(gvar));
+      const moved = named.findIndex(([, info], i) => info.gvar !== slots[i]);
+      if (moved === -1) break;
+      const [[name, info]] = named.splice(moved, 1);
+      if (used.has(info.gvar)) {
+        this.addWarning(`Variable '${name}' no longer matches gvar[${info.gvar}]; the gvar is shown by number`);
+      }
+    }
+    this.variableMap = { ...this.variableMap, var_variables: Object.fromEntries(named) };
+  }
+
+  /**
+   * Gvars the enabled LCs use by number, as an operand or as the target of a write
+   * @private
+   */
+  numberedGvars(logicConditions) {
+    const writes = new Set([OPERATION.GVAR_SET, OPERATION.GVAR_INC, OPERATION.GVAR_DEC]);
+    const used = new Set();
+    for (const lc of logicConditions.filter(c => c.enabled)) {
+      // An operand that the operation ignores is not in the code
+      const [hasA, hasB] = LOGIC_OPERATORS[lc.operation]?.hasOperand ?? [true, true];
+      if (hasA && lc.operandAType === OPERAND_TYPE.GVAR) used.add(lc.operandAValue);
+      if (hasB && lc.operandBType === OPERAND_TYPE.GVAR) used.add(lc.operandBValue);
+      if (writes.has(lc.operation) && lc.operandAType === OPERAND_TYPE.VALUE) used.add(lc.operandAValue);
+    }
+    return used;
+  }
+
+  /**
+   * A duration or threshold. The syntax takes a number, but the firmware takes any operand;
+   * one that is not a number is written as what it reads, not as that operand's index.
+   * @private
+   */
+  constantOperand(lc, type, value, allConditions) {
+    if (type === OPERAND_TYPE.VALUE) return value;
+    const warning = `LC ${lc.index} takes its duration or threshold from a value that can change, which JavaScript cannot express`;
+    if (!this.warnings.includes(warning)) this.addWarning(warning);
+    return this.decompileOperand(type, value, allConditions);
   }
 
   /**
@@ -358,7 +488,7 @@ class Decompiler {
         this.stickyVarNames.set(lc.index, varName);
         // Track stickys with activators for pre-declaration
         // These are defined inside if blocks but may be referenced from outside
-        if (lc.activatorId !== -1) {
+        if (lc.operation === OPERATION.STICKY && lc.activatorId !== -1) {
           this.predeclaredStickyVars.add(lc.index);
         }
       }
@@ -479,15 +609,7 @@ class Decompiler {
     for (const { lcIndex, line } of topConsts) {
       if (this.hoistingManager.hoistedActivatorVars.get(lcIndex)?.scopeLcIndex === -1) codeBlocks.push(line);
     }
-    // Pre-declare sticky variables that have activators
-    // These are defined inside if-blocks but may be referenced from outside
-    // Pre-declaration makes scope explicit: var latch1; ... if (cond) { latch1 = sticky({...}); }
-    for (const lcIndex of this.predeclaredStickyVars) {
-      const varName = this.stickyVarNames.get(lcIndex);
-      if (varName) {
-        codeBlocks.push(`var ${varName};`);
-      }
-    }
+    const latchDeclarationsAt = codeBlocks.length;
 
     let previousIf = null; // root if rendered last, for its else branch (see renderSiblings)
     items.forEach((item, i) => {
@@ -499,36 +621,45 @@ class Decompiler {
         codeBlocks.push(this.positionedConst(item.lc, conditions, item.at));
         previousIf = null;
       } else {
-        previousIf = this.renderRoot(item, conditions, codeBlocks, previousIf, positioned);
+        previousIf = this.onlyIfCompiled(codeBlocks, () => this.renderRoot(item, conditions, codeBlocks, previousIf, positioned));
       }
       for (const group of deferred.get(i) || []) {
-        codeBlocks.push(this.renderDeferred(group, conditions));
+        this.onlyIfCompiled(codeBlocks, () => codeBlocks.push(this.renderDeferred(group, conditions)));
         previousIf = null;
       }
     });
 
-    // Handle any orphaned conditions (with non-root activators that weren't processed)
-    for (const lc of conditions) {
-      if (lc._gap) continue;
-      if (processed.has(lc.index)) continue;
-      if (referencedBySpecialOps.has(lc.index)) continue;
-      if (referencedAsOperand.has(lc.index)) continue; // Skip helper conditions
-
-      // This condition has an activator that doesn't exist or wasn't processed
-      if (this.isActionOperation(lc.operation)) {
-        // Action with missing activator - warn and output as orphaned
-        this.addWarning(`Logic condition ${lc.index} has unprocessed activator ${lc.activatorId}`);
-        const action = this.decompileAction(lc, conditions);
-        codeBlocks.push(`// Orphaned action (activator ${lc.activatorId} not found)\n${action}`);
-      } else if (this.couldBeExternallyReferenced(lc.operation)) {
-        // Non-action with missing activator - could be externally referenced
-        const condStr = this.decompileCondition(lc, conditions);
-        codeBlocks.push(`if (${condStr}) { /* LC ${lc.index}: for external reference */ }`);
-      }
-      processed.add(lc.index);
-    }
+    // Pre-declare sticky variables that have activators
+    // These are defined inside if-blocks but may be referenced from outside
+    // Pre-declaration makes scope explicit: var latch1; ... if (cond) { latch1 = sticky({...}); }
+    // One that is never assigned would compile to a gvar, so its reader must not find it declared
+    const assigned = [...this.predeclaredStickyVars].filter(index => this.writtenLcs.has(index));
+    codeBlocks.splice(latchDeclarationsAt, 0, ...assigned.map(index => `var ${this.stickyVarNames.get(index)};`));
 
     return codeBlocks;
+  }
+
+  /**
+   * Runs render, which may add a statement to codeBlocks. The compiler drops an `if` whose condition
+   * is never true, such as `5 === 6`, so the LCs of such a statement do not count as written.
+   * @private
+   */
+  onlyIfCompiled(codeBlocks, render) {
+    const written = new Set(this.writtenLcs);
+    const count = codeBlocks.length;
+    const result = render();
+    if (codeBlocks.length > count && this.isDropped(codeBlocks.at(-1))) this.writtenLcs = written;
+    return result;
+  }
+
+  /** @private */
+  isDropped(statement) {
+    try {
+      const ast = new JavaScriptParser().parse(statement);
+      return ast.statements.length > 0 && new Optimizer().optimize(ast).statements.length === 0;
+    } catch {
+      return false; // does not compile at all, so nothing can be saved
+    }
   }
 
   /**
@@ -538,21 +669,27 @@ class Decompiler {
   renderRoot({ lc: rootLc, tree, declared }, conditions, codeBlocks, previousIf, positioned) {
     if (previousIf && this.isElseOf(rootLc, previousIf.lc)) {
       const elseBody = this.renderSiblings(tree.children, conditions, 1);
+      this.markElseWritten(tree);
       codeBlocks[previousIf.at] = codeBlocks[previousIf.at].replace(/\}$/, '} else {') +
         elseBody.map(code => '\n' + code).join('') + '\n}';
       return null;
     }
     if (positioned.has(rootLc.index) && !declared) codeBlocks.push(this.positionedConst(rootLc, conditions));
     const hasChildren = conditions.some(c => c.activatorId === rootLc.index);
-    if (hasChildren && tree.children.length === 0) return null; // all moved by deferOutOfOrderChildren
+    const isAction = this.isActionOperation(rootLc.operation);
+    // all moved by deferOutOfOrderChildren; the moved code tests the latch of a sticky, so that stays
+    if (hasChildren && tree.children.length === 0 && !isAction && !this.referencedStickyLCs.has(rootLc.index)) return null;
 
     // A standalone condition that could be externally referenced
     // (no children, not an action, could be read by Global Functions or other features)
     if (!hasChildren &&
-        !this.isActionOperation(rootLc.operation) &&
+        !isAction &&
+        rootLc.operation !== OPERATION.STICKY &&
         !this.referencedStickyLCs.has(rootLc.index) &&
         this.couldBeExternallyReferenced(rootLc.operation)) {
       const condStr = this.hoistingManager.getHoistedVarName(rootLc.index) || this.decompileCondition(rootLc, conditions);
+      if (this.inexpressibleLcs.has(rootLc.index)) return null;
+      this.writtenLcs.add(rootLc.index);
       codeBlocks.push(`if (${condStr}) { /* LC ${rootLc.index}: for external reference */ }`);
       return { lc: rootLc, at: codeBlocks.length - 1 };
     }
@@ -663,7 +800,8 @@ class Decompiler {
   /**
    * A const declared at the top of the program is evaluated before every LC. One that reads a
    * value written before the firmware evaluates it is inlined where it is read instead, and
-   * findStaleReads declares it at its own position if that is stale too.
+   * findStaleReads declares it at its own position if that is stale too. So is one that reads
+   * a latch, whose variable is assigned further down.
    * @private
    */
   unhoistStaleTopConsts(byIndex) {
@@ -671,8 +809,10 @@ class Decompiler {
     for (const { lcIndex } of this.hoistingManager.getHoistedVarsInScope(-1)) {
       const lc = byIndex.get(lcIndex);
       if (!lc) continue;
-      const { inlined } = inlinedLcs(lc, byIndex, new Set(), isNamed);
-      if (isStaleAt(inlined, -1, byIndex)) this.hoistingManager.hoistedActivatorVars.delete(lcIndex);
+      const { inlined, named } = inlinedLcs(lc, byIndex, new Set(), isNamed);
+      if (isStaleAt(inlined, -1, byIndex) || named.some(x => this.stickyVarNames.has(x.index))) {
+        this.hoistingManager.hoistedActivatorVars.delete(lcIndex);
+      }
     }
   }
 
@@ -726,7 +866,19 @@ class Decompiler {
       }
       return result;
     };
-    const subtreeEffects = indices => withNames(indices, effectsOf(indices, byIndex));
+    // A sticky assigns its latch variable, so whatever reads the latch runs after it
+    const isNamed = index => this.isReadByName(byIndex.get(index));
+    const withLatches = (indices, result) => {
+      for (const index of indices) {
+        if (this.stickyVarNames.has(index)) result.writes.add(`lc${index}`);
+        const { named } = inlinedLcs(byIndex.get(index), byIndex, new Set(), i => i !== index && isNamed(i));
+        for (const x of named) {
+          if (x.index !== index && this.stickyVarNames.has(x.index)) result.reads.add(`lc${x.index}`);
+        }
+      }
+      return result;
+    };
+    const subtreeEffects = indices => withLatches(indices, withNames(indices, effectsOf(indices, byIndex)));
     const effects = items.map(item => {
       if (item.gap) return null;
       if (item.positioned) return { reads: readsOf(item.lc, byIndex), writes: new Set([`lc${item.lc.index}`]) };
@@ -741,7 +893,7 @@ class Decompiler {
     // whose subtree straddles a later item it conflicts with is split the same way, one level down.
     // Returns the last position a child went to; later siblings run after it in the firmware.
     const place = (parent, path, at) => {
-      const splittable = !this.isActionOperation(parent.lc.operation) && !this.detectSpecialPatternForNode(parent, conditions);
+      const splittable = !this.detectSpecialPatternForNode(parent, conditions);
       const keep = [];
       let after = at;
       for (const child of parent.children) {
@@ -752,7 +904,7 @@ class Decompiler {
           if (conflictsWith(childEffects, j)) mustFollow = j;
         }
         if (mustFollow !== after && !splittable) {
-          this.addWarning(`LC ${child.lc.index} runs after LC ${items[mustFollow].lc.index} in the firmware but before it in the decompiled code`);
+          this.addOrderWarning(`LC ${child.lc.index} runs after LC ${items[mustFollow].lc.index} in the firmware but before it in the decompiled code`);
           mustFollow = after;
         }
         const lastIndex = Math.max(...subtree);
@@ -764,13 +916,14 @@ class Decompiler {
           // LC kept for external reference) is not worth that
           if (child.children.length > 0 && effects[j].writes.size > 0) {
             after = Math.max(after, place(child, [...path, child.lc], mustFollow));
-            if (child.children.length === 0) child.moved = true;
+            // A sticky is still needed where it is: the moved code tests its latch
+            if (child.children.length === 0 && child.lc.operation !== OPERATION.STICKY) child.moved = true;
             straddled.length = 0;
             break;
           }
         }
         for (const j of straddled) {
-          this.addWarning(`LCs under LC ${child.lc.index} run after LC ${items[j].lc.index} in the firmware but before it in the decompiled code`);
+          this.addOrderWarning(`LCs under LC ${child.lc.index} run after LC ${items[j].lc.index} in the firmware but before it in the decompiled code`);
         }
         if (child.moved) continue; // its condition is tested where its children went
         if (mustFollow === at) {
@@ -784,6 +937,10 @@ class Decompiler {
           last.nodes.push(child);
         } else {
           groups.push({ path, nodes: [child] });
+        }
+        // The split part tests the latch, so its sticky is declared even with nothing left in it
+        for (const lc of path) {
+          if (lc.operation === OPERATION.STICKY) this.referencedStickyLCs.add(lc.index);
         }
         for (const lc of [...path, child.lc]) this.nameStaleInlined(lc, child.lc.index, items, byIndex, positioned, newStatements);
         deferred.set(mustFollow, groups);
@@ -904,7 +1061,7 @@ class Decompiler {
         if (first.named !== undefined) {
           this.addWarning(`LC ${Math.floor(first.at)} reads LC ${first.named} before the decompiled code declares it`);
         } else {
-          this.addWarning(`LC ${Math.floor(first.at)} runs after LC ${Math.floor(second.at)} in the firmware but before it in the decompiled code`);
+          this.addOrderWarning(`LC ${Math.floor(first.at)} runs after LC ${Math.floor(second.at)} in the firmware but before it in the decompiled code`);
         }
         return;
       }
@@ -915,7 +1072,9 @@ class Decompiler {
   renderDeferred({ path, nodes }, conditions) {
     const pad = depth => '  '.repeat(depth);
     const open = path.map((lc, depth) => {
-      const condition = this.hoistingManager.getHoistedVarName(lc.index) || (depth === 0
+      const latch = lc.operation === OPERATION.STICKY ? this.stickyVarNames.get(lc.index) : null;
+      if (!latch) this.writtenLcs.add(lc.index); // a latch is only read here, its sticky is written where it is
+      const condition = latch || this.hoistingManager.getHoistedVarName(lc.index) || (depth === 0
         ? this.decompileCondition(lc, conditions)
         : this.decompileConditionWithActivatorContext(lc, conditions, new Set(), lc.activatorId));
       return `${pad(depth)}if (${condition}) {`;
@@ -974,6 +1133,9 @@ class Decompiler {
       children: []
     };
 
+    // An action's result has no JavaScript name, so what it gates would lose its gate
+    if (this.isActionOperation(rootLc.operation)) return node;
+
     // Get direct children
     const directChildren = this.getDirectChildren(rootLc.index, allConditions);
 
@@ -1013,11 +1175,7 @@ class Decompiler {
       // Render pattern - stickys use variable + if style, others use callback style
       if (pattern.type === 'sticky') {
         const varName = this.stickyVarNames.get(node.lc.index);
-        const isReferenced = this.referencedStickyLCs && this.referencedStickyLCs.has(node.lc.index);
-        // Skip empty stickys unless they're referenced elsewhere
-        if (childCodes.length === 0 && !isReferenced) {
-          return '';
-        }
+        this.writtenLcs.add(node.lc.index);
         lines.push(...this.renderStickyWithLatch(pattern, childCodes, indent, varName, node.lc.index, allConditions));
       } else {
         // For edge/delay with no children, still output for external reference
@@ -1025,11 +1183,13 @@ class Decompiler {
         if (childCodes.length === 0) {
           lines.push(indentStr + `/* LC ${node.lc.index}: ${pattern.type}(${pattern.condition || pattern.value}, ${pattern.duration || pattern.onMs}) for external reference */`);
         } else {
+          this.writtenLcs.add(node.lc.index);
           lines.push(...this.renderSpecialPatternWithCode(pattern, childCodes, indent));
         }
       }
     } else if (this.isActionOperation(node.lc.operation)) {
       // This is an action - render it
+      this.writtenLcs.add(node.lc.index);
       const action = this.decompileAction(node.lc, allConditions);
       // Handle multi-line actions (e.g., hoisted variables) - indent each line
       const actionLines = action.split('\n');
@@ -1041,14 +1201,10 @@ class Decompiler {
           this.inlineDeclaredVars.add(letMatch[1]);
         }
       }
-
-      // Actions can still have children (dependent actions)
-      for (const child of node.children) {
-        lines.push(this.decompileTree(child, allConditions, indent));
-      }
     } else if (this.isBooleanOperation(node.lc.operation) || node.children.length > 0) {
       // A boolean condition, or a value that gates its children (the firmware runs an LC when
       // its activator's value is nonzero, which is the value's JS truthiness)
+      this.writtenLcs.add(node.lc.index);
       // Check if this LC was hoisted to a variable - if so, use the variable name
       const hoistedVarName = this.hoistingManager?.getHoistedVarName(node.lc.index);
       const condition = hoistedVarName || this.decompileConditionWithActivatorContext(node.lc, allConditions, new Set(), node.lc.activatorId);
@@ -1080,7 +1236,9 @@ class Decompiler {
         }
 
         // Skip conditions that are consumed as operands by STICKY/EDGE/DELAY siblings
-        const bodyNodes = node.children.filter(child => !consumedBySpecial.has(child.lc.index));
+        // A sticky is read by its latch name, not inlined, so it is still assigned here
+        const bodyNodes = node.children.filter(child =>
+          child.lc.operation === OPERATION.STICKY || !consumedBySpecial.has(child.lc.index));
 
         // Build if statement
         const ifLine = indentStr + `if (${condition}) {`;
@@ -1122,6 +1280,7 @@ class Decompiler {
     for (const node of nodes) {
       if (previousIf && this.isElseOf(node.lc, previousIf.node.lc)) {
         const elseBody = this.renderSiblings(node.children, allConditions, indent + 1);
+        this.markElseWritten(node);
         const indentStr = '  '.repeat(indent);
         codes[previousIf.at] = codes[previousIf.at].replace(/\}$/, '} else {') +
           elseBody.map(code => '\n' + code).join('') + '\n' + indentStr + '}';
@@ -1136,6 +1295,12 @@ class Decompiler {
       previousIf = isPlainIf ? { node, at: codes.length - 1 } : null;
     }
     return codes;
+  }
+
+  /** The compiler drops an else whose body has no statement */
+  markElseWritten(node) {
+    const hasStatement = ({ lc }) => this.writtenLcs.has(lc.index) && !this.inexpressibleLcs.has(lc.index);
+    if (node.children.some(hasStatement)) this.writtenLcs.add(node.lc.index);
   }
 
   /** An else of ifLc with no sibling between them, so it is rendered as the if's `else` */
@@ -1166,7 +1331,7 @@ class Decompiler {
 
     if (lc.operation === OPERATION.EDGE) {
       const conditionId = lc.operandAValue;
-      const duration = lc.operandBValue;
+      const duration = this.constantOperand(lc, lc.operandBType, lc.operandBValue, allConditions);
       // Use decompileOperand to handle action LCs properly
       return {
         type: 'edge',
@@ -1195,7 +1360,7 @@ class Decompiler {
 
     if (lc.operation === OPERATION.DELAY) {
       const conditionId = lc.operandAValue;
-      const duration = lc.operandBValue;
+      const duration = this.constantOperand(lc, lc.operandBType, lc.operandBValue, allConditions);
       // Use decompileOperand to handle action LCs properly
       return {
         type: 'delay',
@@ -1207,8 +1372,8 @@ class Decompiler {
     if (lc.operation === OPERATION.TIMER) {
       return {
         type: 'timer',
-        onMs: lc.operandAValue,
-        offMs: lc.operandBValue
+        onMs: this.constantOperand(lc, lc.operandAType, lc.operandAValue, allConditions),
+        offMs: this.constantOperand(lc, lc.operandBType, lc.operandBValue, allConditions)
       };
     }
 
@@ -1217,7 +1382,7 @@ class Decompiler {
       return {
         type: 'whenChanged',
         value: valueOperand,
-        threshold: lc.operandBValue
+        threshold: this.constantOperand(lc, lc.operandBType, lc.operandBValue, allConditions)
       };
     }
 
@@ -1477,7 +1642,7 @@ class Decompiler {
               // If we're inside the same activator context, inline the expression
               // to avoid redundant wrapping (e.g., latch3 ? (latch3 ? ... : 0) : 0)
               // A positioned const holds the value from before later writes, so it is never inlined
-              if (this._currentActivatorContext !== null &&
+              if (referencedLC.activatorId !== -1 &&
                   referencedLC.activatorId === this._currentActivatorContext &&
                   this.hoistingManager.hoistedActivatorVars.get(value)?.scopeLcIndex !== 'positioned') {
                 // Inline the expression while preserving activator context
@@ -1507,26 +1672,26 @@ class Decompiler {
             }
             // EDGE: returns true on rising edge of condition for duration ms
             if (referencedLC.operation === OPERATION.EDGE) {
-              const underlyingCond = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.operandAValue, allConditions, visited);
-              const edgeExpr = `edge(${underlyingCond}, ${referencedLC.operandBValue})`;
+              const underlyingCond = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.operandAValue, allConditions, new Set([...visited, value]));
+              const edgeExpr = `edge(${underlyingCond}, ${this.constantOperand(referencedLC, referencedLC.operandBType, referencedLC.operandBValue, allConditions)})`;
               // Wrap with activator check if LC has one
               // UNLESS we're already inside the same activator context
               if (referencedLC.activatorId !== -1 && referencedLC.activatorId !== this._currentActivatorContext &&
                   !this.isActivatorInContext(referencedLC, allConditions)) {
-                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set(visited));
+                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set([...visited, value]));
                 return `(${activatorExpr} ? ${edgeExpr} : 0)`;
               }
               return edgeExpr;
             }
             // DELAY: returns true after condition held for duration ms
             if (referencedLC.operation === OPERATION.DELAY) {
-              const underlyingCond = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.operandAValue, allConditions, visited);
-              const delayExpr = `delay(${underlyingCond}, ${referencedLC.operandBValue})`;
+              const underlyingCond = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.operandAValue, allConditions, new Set([...visited, value]));
+              const delayExpr = `delay(${underlyingCond}, ${this.constantOperand(referencedLC, referencedLC.operandBType, referencedLC.operandBValue, allConditions)})`;
               // Wrap with activator check if LC has one
               // UNLESS we're already inside the same activator context
               if (referencedLC.activatorId !== -1 && referencedLC.activatorId !== this._currentActivatorContext &&
                   !this.isActivatorInContext(referencedLC, allConditions)) {
-                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set(visited));
+                const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set([...visited, value]));
                 return `(${activatorExpr} ? ${delayExpr} : 0)`;
               }
               return delayExpr;
@@ -1543,7 +1708,7 @@ class Decompiler {
               : this.decompileCondition(referencedLC, allConditions, visited);
             visited.delete(value);
             if (wrap) {
-              const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set(visited));
+              const activatorExpr = this.decompileOperand(OPERAND_TYPE.LC, referencedLC.activatorId, allConditions, new Set([...visited, value]));
               return `(${activatorExpr} ? (${result}) : 0)`;
             }
             return result;
@@ -1835,4 +2000,4 @@ class Decompiler {
   }
 }
 
-export { Decompiler };
+export { Decompiler, isConfigured };

@@ -13,12 +13,15 @@ import FC from './../js/fc.js';
 import i18n from './../js/localization.js';
 import interval from './../js/intervals.js';
 import { Transpiler } from './../js/transpiler/index.js';
-import { Decompiler } from './../js/transpiler/transpiler/decompiler.js';
+import { Decompiler, isConfigured } from './../js/transpiler/transpiler/decompiler.js';
 import * as MonacoLoader from './../js/transpiler/editor/monaco_loader.js';
 import * as LCHighlighting from './../js/transpiler/lc_highlighting.js';
 import * as GvarDisplay from './../js/transpiler/gvar_display.js';
+import { LOGIC_OPERATORS } from './../js/logicConditionOperators.js';
 import examples from './../js/transpiler/examples/index.js';
 import settingsCache from './../js/settingsCache.js';
+import { wizardLcOwners, sidesOfOwners, remapLogicLines, LC_COUNT, fcLogicConditionAt, wizardLinkedSlots, placeAroundOwners } from './../js/servoWizardLcOwners.js';
+import store from './../js/store.js';
 import dialog from './../js/dialog.js';
 import * as monaco from 'monaco-editor';
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
@@ -50,6 +53,10 @@ const javascriptProgrammingTab = {
 
     // Gvar display state
     gvarWidgets: [],
+
+    // LCs on the FC that the code does not contain, so saving deletes them
+    lostLcs: [],
+    isReordered: false, // the script has conditions in another order than the FC
 
     analyticsChanges: {},
 
@@ -547,6 +554,20 @@ if (inav.flight.homeDistance > 100) {
     },
 
     /**
+     * Text naming the LCs that saving deletes, or '' if there are none
+     */
+    lostLcsMessage: function() {
+        if (this.lostLcs.length === 0) {
+            return '';
+        }
+        const list = this.lostLcs
+            .map(lc => `LC ${lc.index} (${LOGIC_OPERATORS[lc.operation]?.name ?? lc.operation}` +
+                `${lc.enabled ? '' : ', ' + i18n.getMessage('javascriptDisabledLogicCondition')})`)
+            .join(', ');
+        return i18n.getMessage('javascriptLostLogicConditions', { 1: list, interpolation: { escapeValue: false } });
+    },
+
+    /**
      * Escape HTML to prevent XSS
      */
     escapeHtml: function(text) {
@@ -574,7 +595,8 @@ if (inav.flight.homeDistance > 100) {
         const loadChainer = new MSPChainerClass();
 
         loadChainer.setChain([
-            mspHelper.loadLogicConditions
+            mspHelper.loadLogicConditions,
+            mspHelper.loadModeRanges
         ]);
 
         loadChainer.setExitPoint(function() {
@@ -590,8 +612,18 @@ if (inav.flight.homeDistance > 100) {
     onLogicConditionsLoaded: function(callback) {
         const self = this;
 
-        // Get logic conditions from FC object
-        const logicConditions = self.getLogicConditionsArray();
+        // Get logic conditions from FC object; the servo wizard's stay out of the script
+        // (js/servoWizardLcOwners.js): they are its own, the save keeps them as they are
+        const owners = wizardLcOwners(store, FC);
+        const logicConditions = self.getLogicConditionsArray().filter((c) => !owners.has(c.index));
+        // All of them, until the decompiler has shown which ones the code contains
+        self.lostLcs = logicConditions.filter(isConfigured);
+        if (owners.size) GUI.log(i18n.getMessage('javascriptWizardSlots', [[...owners.keys()].join(', ')]));
+        // conditions linked to the wizard's (activator, LC operand) do not survive the script:
+        // saving from here is refused (saveToFC)
+        const linked = owners.size ? wizardLinkedSlots(fcLogicConditionAt(FC), new Set(owners.keys())) : [];
+        const linkedMessage = linked.length ? i18n.getMessage('javascriptWizardLinkedLoad', [linked.join(', ')]) : '';
+        if (linkedMessage) GUI.log(linkedMessage);
 
         if (!logicConditions || logicConditions.length === 0) {
             GUI.log(i18n.getMessage('noLogicConditions') || 'No logic conditions found on FC');
@@ -609,16 +641,6 @@ if (inav.flight.homeDistance > 100) {
         }
 
         GUI.log(`Found ${logicConditions.length} logic conditions, decompiling...`);
-
-        // Track which slots were occupied before we modify them
-        // This is used when saving to clear stale conditions
-        self.previouslyOccupiedSlots = new Set();
-        const conditions = FC.LOGIC_CONDITIONS.get();
-        for (let i = 0; i < conditions.length; i++) {
-            if (conditions[i].getEnabled() !== 0) {
-                self.previouslyOccupiedSlots.add(i);
-            }
-        }
 
         // Retrieve variable map for name preservation
         const variableMap = settingsCache.get('javascript_variables') || {
@@ -639,6 +661,8 @@ if (inav.flight.homeDistance > 100) {
 
                 // Store LC-to-line mapping for active highlighting
                 self.lcToLineMapping = result.lcToLineMapping || {};
+                self.lostLcs = result.lostLcs;
+                self.isReordered = result.isReordered;
 
                 // Show stats
                 if (result.stats) {
@@ -649,8 +673,10 @@ if (inav.flight.homeDistance > 100) {
                 }
 
                 // Show warnings if any
-                if (result.warnings && result.warnings.length > 0) {
-                    self.showDecompilerWarnings(result.warnings);
+                // (with linked conditions no save can delete anything)
+                const warnings = [linkedMessage || self.lostLcsMessage(), ...result.warnings].filter(Boolean);
+                if (warnings.length > 0) {
+                    self.showDecompilerWarnings(warnings);
                 } else {
                     $('#transpiler-warnings').hide();
                 }
@@ -746,14 +772,52 @@ if (inav.flight.homeDistance > 100) {
             return;
         }
 
+        // The list has a gap: the conditions to keep or clear would be written to the wrong slots
+        if (!mspHelper.logicConditionsComplete()) {
+            this.showError(i18n.getMessage('logicConditionsIncomplete'));
+            return;
+        }
+
+        // The servo wizard's conditions keep their slots: the script goes into the others
+        const owners = wizardLcOwners(store, FC);
+        // a condition linked to the wizard's would lose its activator or operand (always active)
+        const linked = owners.size ? wizardLinkedSlots(fcLogicConditionAt(FC), new Set(owners.keys())) : [];
+        if (linked.length) {
+            this.showError(i18n.getMessage('javascriptWizardLinkedSave', [linked.join(', ')]));
+            return;
+        }
+        if (owners.size) {
+            try {
+                const owned = new Set(owners.keys());
+                const lost = new Set(this.lostLcs.map((lc) => lc.index));
+                const replaced = this.getLogicConditionsArray().filter((lc) => !owned.has(lc.index) && !lost.has(lc.index));
+                const sides = sidesOfOwners(result.commands, replaced, owned, fcLogicConditionAt(FC), this.isReordered);
+                const moved = remapLogicLines(result.commands, owned, LC_COUNT, sides);
+                result.commands = moved.lines;
+                if (result.lcToLineMapping) {
+                    const mapping = {};
+                    Object.entries(result.lcToLineMapping).forEach(([lc, line]) => { mapping[moved.map.has(+lc) ? moved.map.get(+lc) : lc] = line; });
+                    result.lcToLineMapping = mapping;
+                }
+            } catch (e) {
+                if (e.own) {
+                    this.showError(i18n.getMessage('javascriptWizardOrder', [e.own.join(', '), e.owned.join(', ')]));
+                    return;
+                }
+                this.showError(i18n.getMessage('javascriptWizardNoSlots', [result.logicConditionCount, LC_COUNT - owners.size]));
+                return;
+            }
+        }
+
         // Store LC-to-line mapping for transpiler-side highlighting
         if (result.lcToLineMapping) {
             self.lcToLineMapping = result.lcToLineMapping;
         }
 
         // Confirm save
-        const confirmMsg = i18n.getMessage('confirmSaveLogicConditions', [result.logicConditionCount]) ||
+        const saveMsg = i18n.getMessage('confirmSaveLogicConditions', [result.logicConditionCount]) ||
             `Save ${result.logicConditionCount} logic conditions to flight controller?`;
+        const confirmMsg = [self.lostLcsMessage(), saveMsg].filter(Boolean).join('\n\n');
         // The dialog is non-modal: the tab may have been left or the script edited meanwhile
         if (!await dialog.confirm(confirmMsg) || self.editor !== editor || editor.getValue() !== code) {
             return;
@@ -765,6 +829,9 @@ if (inav.flight.homeDistance > 100) {
         if (result.variableMap) {
             settingsCache.set('javascript_variables', result.variableMap);
         }
+
+        // Before clearing: the servo wizard's conditions are put back unchanged at their slots
+        const before = FC.LOGIC_CONDITIONS.get().slice();
 
         // Clear existing logic conditions
         FC.LOGIC_CONDITIONS.flush();
@@ -824,21 +891,13 @@ if (inav.flight.homeDistance > 100) {
             }
         }
 
-        // Add empty conditions for previously-occupied slots that aren't in the new script
-        if (self.previouslyOccupiedSlots) {
-            for (const oldSlot of self.previouslyOccupiedSlots) {
-                if (!conditionMap.has(oldSlot)) {
-                    // This slot was occupied before but isn't in new script - clear it
-                    conditionMap.set(oldSlot, createEmptyCondition());
-                }
-            }
+        // Every slot is sent in its place (sendLogicConditions writes by position), so nothing that was
+        // there before stays active, except the servo wizard's: those stay as they were
+        for (let slotIndex = 0; slotIndex < LC_COUNT; slotIndex++) {
+            if (!conditionMap.has(slotIndex)) conditionMap.set(slotIndex, createEmptyCondition());
         }
-
-        // Sort by slot index and add to FC.LOGIC_CONDITIONS in order
-        const sortedSlots = Array.from(conditionMap.keys()).sort((a, b) => a - b);
-        for (const slotIndex of sortedSlots) {
-            FC.LOGIC_CONDITIONS.put(conditionMap.get(slotIndex));
-        }
+        placeAroundOwners(conditionMap, new Set(owners.keys()), before, createEmptyCondition)
+            .forEach((c) => FC.LOGIC_CONDITIONS.put(c));
 
         const saveChainer = new MSPChainerClass();
 
@@ -850,6 +909,8 @@ if (inav.flight.homeDistance > 100) {
         saveChainer.setExitPoint(function() {
             GUI.log(i18n.getMessage('logicConditionsSaved') || 'Logic conditions saved successfully');
             self.isDirty = false;
+            self.lostLcs = [];
+            self.isReordered = false;
             self.updateSaveButtonState();
 
             // Optionally reboot (commented out for safety - user can reboot manually)

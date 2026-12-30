@@ -100,13 +100,17 @@ if (osxSign && hasApiKeyNotarize) {
 
 export default {
   packagerConfig: {
-    executableName: "inav-configurator",
+    executableName: "inav-configurator-test",
     asar: false,
+    electronZipDir: process.env.ELECTRON_ZIP_DIR, // folder with the Electron ZIPs, to package without internet
     icon: 'images/inav',
     osxSign,
     osxNotarize,
     extraResource: [
       'resources/public/sitl',
+      'resources/firmware',
+      'resources/radio_voices',
+      'LICENSE',
       'assets/linux/45-inav.rules'
     ],
     afterCopyExtraResources: [pruneSitlBinaries],
@@ -124,6 +128,11 @@ export default {
         build: [
           {
             entry: 'js/main/main.js',
+            config: 'vite.main.config.js',
+          },
+          {
+            // Child process of the Ethos simulator (js/main/ethosSim.js), started by the main process per run
+            entry: 'js/main/ethosSimChild.js',
             config: 'vite.main.config.js',
           },
           {
@@ -166,13 +175,13 @@ export default {
     // Uniform artifact file names
     postMake: async (config, makeResults) => {
       makeResults.forEach(result => {
-        var baseName = `${result.packageJSON.productName.replace(' ', '-')}_${result.platform}_${result.arch}_${result.packageJSON.version}`;
+        var baseName = `${result.packageJSON.productName.replaceAll(' ', '-').replaceAll("'", '')}_${result.platform}_${result.arch}_${result.packageJSON.version}`;
         result.artifacts.forEach(artifact => {
           var artifactStr = artifact.toString();
           var newPath = path.join(path.dirname(artifactStr), baseName + path.extname(artifactStr));
-          newPath = newPath.replace('Configurator_win32_ia32', 'Configurator_Win32');
-          newPath = newPath.replace('Configurator_win32_x64', 'Configurator_Win64');
-          newPath = newPath.replace('Configurator_darwin', 'Configurator_MacOS');
+          newPath = newPath.replace('Beta_win32_ia32', 'Beta_Win32');
+          newPath = newPath.replace('Beta_win32_x64', 'Beta_Win64');
+          newPath = newPath.replace('Beta_darwin', 'Beta_MacOS');
           fs.renameSync(artifactStr, newPath);
           console.log('Artifact: ' + newPath);
         });
@@ -183,16 +192,17 @@ export default {
     {
       name: '@electron-forge/maker-wix',
       config: {
-        name: "INAV Configurator",
-        shortName: "INAV",
-        exe: "inav-configurator",
-        description: "Configurator for the open source flight controller software INAV.",
-        programFilesFolderName: "inav-configurator",
-        shortcutFolderName: "INAV",
-        manufacturer: "The INAV open source project",
-        appUserModelId: "com.inav.configurator",
+        // Own names, folder and upgrade code: installs next to an official INAV Configurator
+        name: "INAV Configurator Grumpy's Unofficial Beta",
+        shortName: "INAVTest",
+        exe: "inav-configurator-test",
+        description: "Unofficial beta of the Configurator for the flight controller software INAV. Not an official INAV release.",
+        programFilesFolderName: "inav-configurator-test",
+        shortcutFolderName: "INAV Grumpy's Unofficial Beta",
+        manufacturer: "Grumpy's Unofficial Beta (not the INAV project)",
+        appUserModelId: "com.inav.configurator.test",
         icon: path.join(__dirname, "./assets/windows/inav_installer_icon.ico"),
-        upgradeCode: "13606ff3-b0bc-4dde-8fac-805bc8aed2f8",
+        upgradeCode: "79a08d4a-83ca-4630-be84-46bd47b263c3",
         ui: {
           enabled: false,
           chooseDirectory: true,
@@ -234,11 +244,12 @@ export default {
       name: '@electron-forge/maker-deb',
       config: {
         options: {
-          name: "inav-configurator",
-          productName: "INAV Configurator",
+          name: "inav-configurator-test",
+          revision: "9", // 1 and 2: the earlier test builds, 3: Beta 1.0, 4: 1.1, 5: 1.2, 6: 1.3, 7: 1.4, 8: 1.4.1
+          productName: "INAV Configurator Grumpy's Unofficial Beta",
           categories: ["Utility"],
           icon: "./assets/linux/icon/inav_icon_128.png",
-          description: "Configurator for the open source flight controller software INAV.",
+          description: "Unofficial beta of the Configurator for the flight controller software INAV. Not an official INAV release.",
           homepage: "https://github.com/inavflight/",
           scripts: {
             postinst: "./assets/linux/postinst",
@@ -251,12 +262,12 @@ export default {
       name: '@electron-forge/maker-rpm',
       config: {
         options: {
-          name: "inav-configurator",
-          productName: "INAV Configurator",
+          name: "inav-configurator-test",
+          productName: "INAV Configurator Grumpy's Unofficial Beta",
           license: "GPL-3.0",
           categories: ["Utility"],
           icon: "./assets/linux/icon/inav_icon_128.png",
-          description: "Configurator for the open source flight controller software INAV.",
+          description: "Unofficial beta of the Configurator for the flight controller software INAV. Not an official INAV release.",
           homepage: "https://github.com/inavflight/",
           scripts: {
             post: "./assets/linux/postinst",

@@ -17,6 +17,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeHarness } from './helpers/harness.mjs';
+import { LOGIC_OPERATORS } from '../js/logicConditionOperators.js';
+import * as servoWizardLcOwners from '../js/servoWizardLcOwners.js';
+import { Transpiler } from '../js/transpiler/transpiler/index.js';
+import { Decompiler, isConfigured } from '../js/transpiler/transpiler/decompiler.js';
 
 const { repoRoot, rewriteAndWrite } = makeHarness(
     import.meta.url,
@@ -27,13 +31,23 @@ const { repoRoot, rewriteAndWrite } = makeHarness(
 const STATIC_IMPORT = /^import\s+(?:\*\s+as\s+(\w+)|(\{[^}]*\})|(\w+))\s+from\s+'([^']+)';?[ \t]*$/gm;
 
 const dialogStub = { confirm: null };
+const fcStub = { LOGIC_CONDITIONS: { get: () => [], getMaxLogicConditionCount: () => 64 } };
 const logged = [];
 globalThis.__jsProgrammingStubs = {
     './../js/dialog.js': dialogStub,
-    './../js/localization.js': { getMessage: () => false },
+    './../js/localization.js': { getMessage: (id, values) => values ? `${id}: ${values[1] ?? values[0]}` : id },
     './../js/gui.js': { log: (message) => logged.push(message) },
-    './../js/fc.js': { LOGIC_CONDITIONS: { get: () => [] } },
-    './../js/settingsCache.js': { get: () => null },
+    './../js/fc.js': fcStub,
+    './../js/transpiler/transpiler/decompiler.js': { isConfigured },
+    './../js/logicConditionOperators.js': { LOGIC_OPERATORS },
+    './../js/msp/MSPHelper.js': { logicConditionsComplete: () => true },
+    './../js/msp/MSPchainer.js': class {
+        setChain() {}
+        setExitPoint(done) { this.done = done; }
+        execute() { this.done(); }
+    },
+    './../js/settingsCache.js': { get: () => null, set() {} },
+    './../js/servoWizardLcOwners.js': { ...servoWizardLcOwners, wizardLcOwners: () => new Map() },
 };
 // The module assigns self.MonacoEnvironment at load time.
 globalThis.self = globalThis;
@@ -171,6 +185,77 @@ for (const [name, run] of [
         assert.doesNotMatch(errors[0], /</);
     });
 }
+
+// Loads LCs given as { slot: 'logic' operands }, then saves; the FC is the stubbed LOGIC_CONDITIONS
+async function loadAndSave(rows, { answer = true, decompiler = new Decompiler() } = {}) {
+    let slots = Array.from({ length: 64 }, (_, i) => rows[i] ?? [0, -1, 0, 0, 0, 0, 0, 0]).map(row => ({
+        getEnabled: () => row[0], getActivatorId: () => row[1], getOperation: () => row[2], getOperandAType: () => row[3],
+        getOperandAValue: () => row[4], getOperandBType: () => row[5], getOperandBValue: () => row[6], getFlags: () => row[7],
+    }));
+    Object.assign(fcStub.LOGIC_CONDITIONS, {
+        get: () => slots, getCount: () => slots.length, flush: () => { slots = []; }, put: (lc) => slots.push(lc),
+    });
+    const calls = [];
+    dialogStub.confirm = (message) => { calls.push(message); return Promise.resolve(answer); };
+    const shown = [];
+    let code = '';
+    const t = Object.assign(Object.create(tab), {
+        editor: { getValue: () => code, setValue: (value) => { code = value; } },
+        transpiler: new Transpiler(),
+        decompiler,
+        showDecompilerWarnings: (warnings) => shown.push(...warnings),
+        updateSaveButtonState() {}, clearActiveHighlighting() {}, markErrors() {},
+    });
+    t.onLogicConditionsLoaded();
+    await t.saveToFC();
+    return { t, calls, shown, slots: () => slots.map(lc => [lc.getEnabled(), lc.getOperation()]) };
+}
+
+const RC5_HIGH = [1, -1, 6, 1, 5, 0, 0, 0];
+
+test('saving names the logic conditions it deletes, and only then', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const altitude = [1, 0, 57, 0, 0, 0, 5000, 0];
+    const later = [1, 0, 200, 0, 0, 0, 0, 0];
+    const disabled = [0, -1, 5, 1, 6, 0, 0, 0];
+    const rows = { 0: RC5_HIGH, 1: altitude, 2: later, 3: disabled };
+
+    const refused = await loadAndSave(rows, { answer: false });
+    const text = 'javascriptLostLogicConditions: LC 1 (Set Altitude Target), LC 2 (200), LC 3 (Mid, javascriptDisabledLogicCondition)';
+    assert.deepEqual(refused.shown, [text]);
+    assert.deepEqual(refused.calls, [`${text}\n\nconfirmSaveLogicConditions: 1`]);
+    assert.deepEqual(refused.slots().slice(0, 4), [[1, 6], [1, 57], [1, 200], [0, 5]], 'refusing must leave the logic conditions alone');
+
+    const accepted = await loadAndSave(rows);
+    await accepted.t.saveToFC();
+    assert.equal(accepted.calls[1], 'confirmSaveLogicConditions: 1', 'they are gone after the first save');
+
+    const plain = await loadAndSave({ 0: RC5_HIGH });
+    assert.deepEqual(plain.shown, []);
+    assert.deepEqual(plain.calls, ['confirmSaveLogicConditions: 1']);
+});
+
+test('saving after a failed decompile names every logic condition', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    const { calls } = await loadAndSave({ 0: RC5_HIGH, 1: [0, -1, 5, 1, 6, 0, 0, 0] }, { decompiler: { decompile: throwError } });
+    assert.match(calls[0], /^javascriptLostLogicConditions: LC 0 \(High\), LC 1 \(Mid, javascriptDisabledLogicCondition\)\n/);
+});
+
+test('a save clears every slot the code does not use', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const { t: loaded, slots } = await loadAndSave({ 0: RC5_HIGH, 5: [1, 0, 200, 0, 0, 0, 0, 0] });
+    const saved = async (code) => {
+        loaded.editor.setValue(code);
+        await loaded.saveToFC();
+        return slots();
+    };
+    const empty = (n) => Array(n).fill([0, 0]);
+    assert.deepEqual(slots(), [[1, 6], ...empty(63)]);
+    assert.deepEqual(await saved('if (inav.rc[5].high) { inav.gvar[0] = 1; inav.gvar[1] = 1; }'),
+        [[1, 6], [1, 18], [1, 18], ...empty(61)]);
+    assert.deepEqual(await saved('inav.gvar[0] = 1;'), [[1, 18], ...empty(63)]);
+    assert.deepEqual(await saved('// nothing'), empty(64));
+});
 
 const SCAN_EXCLUDED_DIRS = new Set(['libraries', 'browser', 'web', 'node_modules']);
 const NATIVE_DIALOG_CALL = /(?:^|[^\w$.])(?:window\.)?(?:confirm|alert|prompt)\s*\(/;

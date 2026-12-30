@@ -58,10 +58,12 @@ class ConditionDecompiler {
    * @param {Object} context - Context object containing dependencies
    * @param {Function} context.decompileOperand - Function to decompile operands
    * @param {Function} context.addWarning - Function to add warnings
+   * @param {Function} context.markInexpressible - Reports an LC the returned code does not contain
    */
   constructor(context) {
     this.decompileOperand = context.decompileOperand;
     this.addWarning = context.addWarning;
+    this.markInexpressible = context.markInexpressible;
     this.isBooleanOperation = context.isBooleanOperation;
     this.isHoisted = context.isHoisted || (() => false);
   }
@@ -122,7 +124,7 @@ class ConditionDecompiler {
 
       // Special patterns (usually handled by detectSpecialPattern)
       case OPERATION.APPROX_EQUAL:
-        return this.handleApproxEqual(left, right, lc.flags);
+        return this.handleApproxEqual(left, right, lc);
       case OPERATION.EDGE:
         return this.handleEdge(left, right);
       case OPERATION.STICKY:
@@ -130,6 +132,7 @@ class ConditionDecompiler {
       case OPERATION.DELAY:
         return this.handleDelay(left, right);
       case OPERATION.TIMER:
+        this.markInexpressible(lc);
         return this.handleTimer(left, right);
       case OPERATION.DELTA:
         return this.handleDelta(left, right);
@@ -141,8 +144,12 @@ class ConditionDecompiler {
         return this.handleMapOutput(left, right);
 
       default:
-        this.addWarning(`Unknown operation ${lc.operation} (${getOperationName(lc.operation)}) in condition`);
-        return 'true';
+        if (lc.operation !== null) { // see Decompiler.withoutOperation
+          this.addWarning(`Unknown operation ${lc.operation} (${getOperationName(lc.operation)}) in condition`);
+        }
+        this.markInexpressible(lc);
+        // Does not compile: a placeholder that did would run what this LC gates all the time
+        return `logicCondition[${lc.index}]`;
     }
   }
 
@@ -258,11 +265,11 @@ class ConditionDecompiler {
 
   // NOTE: XOR, NAND, NOR are handled by SIMPLE_BINARY_OPS lookup table above.
 
-  handleApproxEqual(left, right, flags = 0) {
-    // APPROX_EQUAL: B is within 1% of A (default), or custom tolerance in flags
-    // flags field stores custom tolerance percentage (0 = default 1%)
-    if (flags > 0) {
-      return `approxEqual(${left}, ${right}, ${flags})`;
+  handleApproxEqual(left, right, lc) {
+    // Earlier versions of approxEqual() wrote a tolerance to the flags
+    if (lc.flags) {
+      this.addWarning(`LC ${lc.index} (approxEqual) has flags ${lc.flags}, which the decompiled code leaves out. ` +
+        'Flags do not change the 1% tolerance, but an odd value latches the result until disarm');
     }
     return `approxEqual(${left}, ${right})`;
   }

@@ -63,7 +63,7 @@ const jBoxStubUrl = dataModule(`
 
 const realServoMixRuleUrl = realModuleUrl('js/servoMixRule.js');
 const realServoMixerRuleCollectionUrl = rewriteAndWrite('js/servoMixerRuleCollection.js', [
-    [/^import ServoMixRule from '\.\/servoMixRule';$/m, `import ServoMixRule from '${realServoMixRuleUrl}';`, "import ServoMixRule"],
+    [/^import ServoMixRule from '\.\/servoMixRule\.js';$/m, `import ServoMixRule from '${realServoMixRuleUrl}';`, "import ServoMixRule"],
 ], 'servoMixerRuleCollection-generated');
 
 const realMspHelperUrl = loadMspHelper({

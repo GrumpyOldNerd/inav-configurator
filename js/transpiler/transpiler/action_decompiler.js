@@ -26,6 +26,7 @@ class ActionDecompiler {
    * @param {Function} context.decompileOperand - Function to decompile operands
    * @param {Function} context.getVarNameForGvar - Function to get variable name for gvar
    * @param {Function} context.addWarning - Function to add warnings
+   * @param {Function} context.markInexpressible - Reports an LC the returned code does not contain
    * @param {ConditionDecompiler} context.conditionDecompiler - Builds expressions from decompiled operands
    * @param {Function} context.isHoisted - Whether an LC already has a variable
    * @param {Function} context.isUserName - Whether the user gave a variable this name
@@ -36,6 +37,7 @@ class ActionDecompiler {
     this.decompileOperand = context.decompileOperand;
     this.getVarNameForGvar = context.getVarNameForGvar;
     this.addWarning = context.addWarning;
+    this.markInexpressible = context.markInexpressible;
     this.conditionDecompiler = context.conditionDecompiler;
     this.isHoisted = context.isHoisted;
     this.isUserName = context.isUserName;
@@ -532,6 +534,7 @@ class ActionDecompiler {
 
   handlePortSet(lc, value) {
     // operandA is port (0-7), operandB is value (0 or 1)
+    this.markInexpressible(lc);
     this.addWarning(`PORT_SET may not be available in JavaScript API`);
     return `/* inav.override.port(${lc.operandAValue}, ${value}); */ // PORT_SET - may not be supported`;
   }

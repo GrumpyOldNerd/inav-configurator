@@ -1,13 +1,14 @@
 'use strict';
 
-import ServoMixRule from './servoMixRule';
+import ServoMixRule from './servoMixRule.js';
 
 var ServoMixerRuleCollection = function () {
 
     let self = {},
         data = [],
         inactiveData = [],
-        maxServoCount = 16;
+        maxServoCount = 16,
+        maxServoRuleCount = null;
 
     self.setServoCount = function (value) {
         maxServoCount = value;
@@ -17,8 +18,14 @@ var ServoMixerRuleCollection = function () {
         return maxServoCount;
     }
 
+    // null when the firmware does not report it
+    self.setServoRulesCount = function (value) {
+        maxServoRuleCount = value;
+    };
+
     self.getServoRulesCount = function () {
-        return self.getServoCount() * 2;
+        // Firmware that does not report its rule count has two rules per servo
+        return maxServoRuleCount ?? self.getServoCount() * 2;
     }
 
     self.put = function (element) {
@@ -31,6 +38,11 @@ var ServoMixerRuleCollection = function () {
 
     self.get = function () {
         return data;
+    };
+
+    // Rules of the other mixer profile (read only)
+    self.getInactive = function () {
+        return inactiveData;
     };
 
     self.drop = function (index) {

@@ -5,6 +5,9 @@ import GUI from './../js/gui';
 import { LOGIC_OPERATORS } from './logicConditionOperators';
 import { OPERAND_TYPES } from './logicConditionOperantTypes';
 
+// An operation the table lacks (other firmware): shown with both operands and its raw value
+const UNKNOWN_OPERATOR = { hasOperand: [true, true], output: "raw" };
+
 let LogicCondition = function (enabled, activatorId, operation, operandAType, operandAValue, operandBType, operandBValue, flags) {
     let self = {};
     let $row;
@@ -81,7 +84,7 @@ let LogicCondition = function (enabled, activatorId, operation, operandAType, op
     };
 
     self.getOperatorMetadata = function () {
-        return LOGIC_OPERATORS[self.getOperation()];
+        return LOGIC_OPERATORS[self.getOperation()] || UNKNOWN_OPERATOR;
     };
 
     self.hasOperand = function (val) {
@@ -175,7 +178,7 @@ let LogicCondition = function (enabled, activatorId, operation, operandAType, op
 
     self.renderStatus = function () {
         let $e = $row.find('.logic_cell__status'),
-            displayType = LOGIC_OPERATORS[self.getOperation()].output;
+            displayType = self.getOperatorMetadata().output;
         
         if (self.getEnabled() && displayType == "boolean") {
             $e.html('<div class="logic_cell__active_marker"></div>');
@@ -191,7 +194,7 @@ let LogicCondition = function (enabled, activatorId, operation, operandAType, op
             return;
         }
 
-        let displayType = LOGIC_OPERATORS[self.getOperation()].output,
+        let displayType = self.getOperatorMetadata().output,
             $marker;
         
         if (self.getEnabled() && displayType == "boolean") {
@@ -233,7 +236,8 @@ let LogicCondition = function (enabled, activatorId, operation, operandAType, op
         }
     }
 
-    self.render = function (index, $container) {
+    // owner: label of the servo wizard owning this slot (locked), or null
+    self.render = function (index, $container, owner) {
 
         $container.find('tbody').append('<tr>\
                 <td class="logic_cell__index"></td>\
@@ -311,12 +315,24 @@ let LogicCondition = function (enabled, activatorId, operation, operandAType, op
 
         $t.append('</optgroup>');
 
+        // without its own entry the list would show another operation as selected
+        if (self.getOperatorMetadata() === UNKNOWN_OPERATOR) {
+            $t.append('<option value="' + self.getOperation() + '" selected>Unknown (' + self.getOperation() + ')</option>');
+        }
+
         $t.on('change', self.onOperatorChange);
 
         self.renderOperand(0);
         self.renderOperand(1);
         self.renderStatus();
         self.renderActivator();
+
+        if (owner) {
+            // the servo wizard's: read only here (the Modes tab and the wizard write it)
+            $row.addClass('logic-row--wizard').attr('title', owner);
+            $row.find('input, select').prop('disabled', true);
+            $row.find('.logic_cell__index').append($('<div class="logic_cell__owner"></div>').text(owner));
+        }
     }
 
     return self;

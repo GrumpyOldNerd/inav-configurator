@@ -125,6 +125,16 @@ test('generateAuxConfig() keeps THERMAL CALIBRATE (permanentId 73): the firmware
     assert.deepEqual(FC.AUX_CONFIG, ['ARM', 'THERMAL CALIBRATE']);
 });
 
+test('generateAuxConfig() keeps HEADTRACKER RECENTER (permanentId 75)', () => {
+    FC.resetState();
+    FC.AUX_CONFIG_IDS = [0, 75];
+
+    FC.generateAuxConfig();
+
+    assert.deepEqual(FC.AUX_CONFIG_IDS, [0, 75]);
+    assert.deepEqual(FC.AUX_CONFIG, ['ARM', 'HEADTRACKER RECENTER']);
+});
+
 test('generateAuxConfig() negative control: an all-unrecognized id list empties both arrays', () => {
     FC.resetState();
     FC.AUX_CONFIG_IDS = [9990, 9991, 9992];

@@ -185,6 +185,7 @@ var FC = {
             flightControllerVersion: '',
             version: 0,
             buildInfo: '',
+            buildRevision: '',
             multiType: 0,
             msp_version: 0, // not specified using semantic versioning
             capability: 0,
@@ -298,6 +299,14 @@ var FC = {
         this.PROGRAMMING_PID         = new ProgrammingPidCollection();
         this.PROGRAMMING_PID_STATUS  = new ProgrammingPidStatus();
 
+        // MSP2_INAV_SERVO_TESTER: whether the board booted into the tester and
+        // the channels it drives, addressed by their position in `channels`.
+        this.SERVO_TESTER = {
+            supported: false,
+            active: false,
+            channels: []
+        };
+
         /*
          * What the Smart ESC driver reports about itself. `supported` starts
          * false and is set by the first reply: firmware built without the driver
@@ -319,6 +328,7 @@ var FC = {
             yawJumpPreventionLimit: 0,
             motorStopOnLow: false,
             platformType: -1,
+            mixerProfile: -1,   // the profile these values were read from (0, 1)
             hasFlaps: false,
             appliedMixerPreset: -1,
             numberOfMotors: 0,

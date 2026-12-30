@@ -28,8 +28,12 @@ import ltmDecoder from './ltmDecoder';
 import createLtmProtocolGate from './ltmProtocolGate';
 import mspDeduplicationQueue from './msp/mspDeduplicationQueue';
 import store from './store';
+import dialog from './dialog';
+import { isServoTesterUnsupportedByTarget, isServoTesterOnlyFirmware } from './servoTester';
 import cliTab from '../tabs/cli';
 import javascriptProgrammingTab from '../tabs/javascript_programming';
+import { servoWizardRunPending, servoHoldRecovery } from '../tabs/servoWizard';
+import { vtolReorderRecovery } from '../tabs/vtolReorder';
 
 var SerialBackend = (function () {
 
@@ -41,6 +45,13 @@ var SerialBackend = (function () {
     privateScope.isWirelessMode = false;
 
     privateScope.reopenTab = null;
+
+    privateScope.servoTester = {
+        requested: false,   // the session was started with the Servo Tester button; survives the reboot into it
+        rebootSent: false,  // one reboot into the tester per click
+        active: false,      // the board runs the tester and its view is open
+        remindOnClose: false, // the board left behind has no other firmware than the tester
+    };
 
     privateScope.ltmProtocolGate = createLtmProtocolGate({
         ltmDecoder,
@@ -115,41 +126,43 @@ var SerialBackend = (function () {
 
 
         GUI.updateManualPortVisibility = function(){
-            var selected_port = privateScope.$port.find('option:selected');
-            if (selected_port.data().isManual || selected_port.data().isTcp || selected_port.data().isUdp) {
+            // No option may be selected (jQuery .val() with a value that has no <option>
+            // clears the selection); .data() of that empty match is undefined.
+            var portData = privateScope.$port.find('option:selected').data() || {};
+            if (portData.isManual || portData.isTcp || portData.isUdp) {
                 $('#port-override-option').show();
             }
             else {
                 $('#port-override-option').hide();
             }
 
-            if (selected_port.data().isTcp || selected_port.data().isUdp) {
+            if (portData.isTcp || portData.isUdp) {
                 $('#port-override-label').text("IP:Port");
             } else {
                 $('#port-override-label').text("Port");
             }
 
-            if (selected_port.data().isDFU || selected_port.data().isBle || selected_port.data().isTcp || selected_port.data().isUdp || selected_port.data().isSitl) {
+            if (portData.isDFU || portData.isBle || portData.isTcp || portData.isUdp || portData.isSitl) {
                 privateScope.$baud.hide();
             }
             else {
                 privateScope.$baud.show();
             }
 
-            if (selected_port.data().isBle || selected_port.data().isTcp || selected_port.data().isUdp || selected_port.data().isSitl) {
+            if (portData.isBle || portData.isTcp || portData.isUdp || portData.isSitl) {
                 $('.tab_firmware_flasher').hide();
             } else {
                 $('.tab_firmware_flasher').show();
             }
             var type = ConnectionType.Serial;
-            if (selected_port.data().isBle) {
+            if (portData.isBle) {
                 type = ConnectionType.BLE;
-            } else if (selected_port.data().isSitl && globalThis.__INAV_BROWSER_BUILD__) {
+            } else if (portData.isSitl && globalThis.__INAV_BROWSER_BUILD__) {
                 // Browser build talks to WASM SITL in-process via ccall, not TCP.
                 type = ConnectionType.serialEXT;
-            } else if (selected_port.data().isTcp || selected_port.data().isSitl) {
+            } else if (portData.isTcp || portData.isSitl) {
                 type = ConnectionType.TCP;
-            } else if (selected_port.data().isUdp) {
+            } else if (portData.isUdp) {
                 type = ConnectionType.UDP;
             }
             CONFIGURATOR.connection = connectionFactory(type, CONFIGURATOR.connection);
@@ -164,9 +177,24 @@ var SerialBackend = (function () {
 
         publicScope.$portOverride.val(store.get('portOverride', ''));
 
+        // Connects once per demo start; a disconnect in between has removed the timeout
+        privateScope.connectDemo = function () {
+            if (timeout.remove('demo_start')) {
+                CONFIGURATOR.connection.connect("127.0.0.1:5760", {}, privateScope.onOpen);
+            }
+        };
+        // The first start of SITL can take several seconds (virus scan), so wait until it reports its port
+        window.electronAPI.onChildProcessStderr(data => {
+            if (data.includes('[SOCKET]')) {
+                privateScope.connectDemo();
+            }
+        });
+        // SITL did not start: connect anyway to get the connection error
+        window.electronAPI.onChildProcessError(privateScope.connectDemo);
+
         privateScope.$port.on('change', function (target) {
-            var selected_port = privateScope.$port.find('option:selected');
-            if (selected_port.data().isDfuPermission) {
+            var portData = privateScope.$port.find('option:selected').data() || {};
+            if (portData.isDfuPermission) {
                 requestDfuPermission().then(() => PortHandler.check_usb_devices());
             }
             if (privateScope.$port.val() === ConnectionWebSerial.CHOOSE_PORT_ID) {
@@ -177,6 +205,7 @@ var SerialBackend = (function () {
                 // tearing down. User activation survives this; its window is
                 // several seconds, not one task.
                 setTimeout(() => {
+                    privateScope.servoTester.requested = false;
                     privateScope.reopenTab = null;
                     privateScope.reConnect();
                 }, 0);
@@ -184,10 +213,62 @@ var SerialBackend = (function () {
             GUI.updateManualPortVisibility();
         });
 
-    $('div.connect_controls a.connect').on('click', () => {
+    $('#connectbutton a.connect').on('click', () => {
+        if (GUI.connected_to === false && GUI.connecting_to === false) {
+            privateScope.servoTester.requested = false;
+        }
         privateScope.reopenTab = null;
         privateScope.reConnect()
     });
+
+    // Tabs remove every .jBox-wrapper when they are left. The dialog is in one only while it is open.
+    const servoTesterContent = $('#servoTesterConfirmContent');
+    const newServoTesterModal = () => new jBox('Modal', {
+        width: 480,
+        height: 240,
+        closeButton: 'title',
+        animation: false,
+        fade: 0,
+        closeOnClick: false,
+        content: servoTesterContent,
+        onClose: () => {
+            servoTesterContent.css({ display: 'none' }).appendTo('body');
+            answerServoTester(false);
+        },
+        onCloseComplete: () => servoTesterModal.destroy()
+    });
+    let servoTesterModal = null;
+    let onServoTesterAnswer = null;
+    // Only the first answer counts
+    const answerServoTester = (accepted) => {
+        const onAnswer = onServoTesterAnswer;
+        onServoTesterAnswer = null;
+        onAnswer?.(accepted);
+    };
+    privateScope.confirmServoTester = function (messageKey, onAnswer) {
+        onServoTesterAnswer = onAnswer;
+        // The texts are set here to follow a language change
+        $('#servoTesterConfirmContent .modal__text').html(i18n.getMessage(messageKey));
+        if (!servoTesterModal?.isOpen) {
+            servoTesterModal = newServoTesterModal();
+        }
+        servoTesterModal.setTitle(i18n.getMessage('servoTester')).open();
+    };
+    $('#servotester-no').on('click', () => servoTesterModal.close());
+    $('#servotester-yes').on('click', () => {
+        const onAnswer = onServoTesterAnswer;
+        onServoTesterAnswer = null;
+        servoTesterModal.close();
+        onAnswer?.(true);
+    });
+    $('#servotesterbutton a.connect').on('click', () => privateScope.confirmServoTester('servoTesterConfirm', (accepted) => {
+        if (accepted && GUI.connected_to === false && GUI.connecting_to === false) {
+            privateScope.servoTester.requested = true;
+            privateScope.servoTester.rebootSent = false;
+            privateScope.reopenTab = null;
+            privateScope.reConnect();
+        }
+    }));
 
     privateScope.reConnect = function() {
         if (groundstation.isActivated()) {
@@ -200,12 +281,18 @@ var SerialBackend = (function () {
                 // async aborts could desync.
                 const isIdle = (GUI.connected_to === false) && (GUI.connecting_to === false);
                 var selected_baud = parseInt(privateScope.$baud.val());
-                var selected_port = privateScope.$port.find('option:selected').data().isManual ?
-                    publicScope.$portOverride.val() :
-                        String(privateScope.$port.val());
+                var selected_port = PortHandler.selected_port_name(privateScope.$port, publicScope.$portOverride);
+
+                // The demo SITL restarts itself into the servo tester. A new process would start without it.
+                const demoRebooting = selected_port == 'sitl-demo' && privateScope.servoTester.requested
+                    && privateScope.servoTester.rebootSent && !privateScope.servoTester.active;
 
                 if (selected_port === 'DFU') {
                     GUI.log(i18n.getMessage('dfu_connect_message'));
+                }
+                else if (isIdle && selected_port === null) {
+                    // No option selected: nothing to connect to. Disconnecting still works.
+                    console.log('No port selected, not connecting');
                 }
                 else if (selected_port != '0') {
                     if (isIdle) {
@@ -223,7 +310,8 @@ var SerialBackend = (function () {
 
                         // lock port select & baud while we are connecting / connected
                         $('#port, #baud, #delay').prop('disabled', true);
-                        $('div.connect_controls a.connect_state').text(i18n.getMessage('connecting'));
+                        $('#connectbutton a.connect_state').text(i18n.getMessage('connecting'));
+                        $('#servotesterbutton').hide();
 
                         if (selected_port == 'tcp' || selected_port == 'udp') {
                             CONFIGURATOR.connection.connect(publicScope.$portOverride.val(), {}, privateScope.onOpen);
@@ -232,17 +320,14 @@ var SerialBackend = (function () {
                             // tab); connectionExt reports a clean failure via onOpen
                             // if it isn't, same as a native SITL not listening on TCP.
                             CONFIGURATOR.connection.connect(0, {}, privateScope.onOpen);
-                        } else if (selected_port == 'sitl') {
+                        } else if (selected_port == 'sitl' || demoRebooting) {
                             CONFIGURATOR.connection.connect("127.0.0.1:5760", {}, privateScope.onOpen);
                         } else if (selected_port == 'sitl-demo') {
                             SITLProcess.stop();
                             SITLProcess.start("demo.bin");
                             this.isDemoRunning = true;
 
-                            // Wait 1 sec until SITL is ready
-                            setTimeout(() => {
-                                CONFIGURATOR.connection.connect("127.0.0.1:5760", {}, privateScope.onOpen);
-                            }, 1000);
+                            timeout.add('demo_start', privateScope.connectDemo, 20000);
                         } else {
                             CONFIGURATOR.connection.connect(selected_port, {bitrate: selected_baud}, privateScope.onOpen);
                         }
@@ -259,7 +344,7 @@ var SerialBackend = (function () {
                             return;
                         }
 
-                        if (this.isDemoRunning) {
+                        if (this.isDemoRunning && !demoRebooting) {
                             SITLProcess.stop();
                             this.isDemoRunning = false;
                         }
@@ -269,8 +354,14 @@ var SerialBackend = (function () {
                         timeout.killAll();
                         interval.killAll(['global_data_refresh', 'msp-load-update']);
 
-                        if (CONFIGURATOR.cliActive) {
+                        // The CLI, and a tab that must undo its changes on the FC first (servo
+                        // wizard: RAM state), keep the connection until their cleanup is done
+                        const tabHoldsConnection = GUI.active_tab && typeof GUI.active_tab.holdsConnection === 'function'
+                            && GUI.active_tab.holdsConnection();
+                        if (CONFIGURATOR.cliActive || tabHoldsConnection) {
                             GUI.tab_switch_cleanup(finishDisconnect);
+                        } else if (privateScope.servoTester.active) {
+                            GUI.tab_switch_cleanup(() => privateScope.leaveServoTester(finishDisconnect));
                         } else {
                             GUI.tab_switch_cleanup();
                             finishDisconnect();
@@ -296,6 +387,9 @@ var SerialBackend = (function () {
                             MSP.disconnect_cleanup();
                             privateScope.ltmProtocolGate.reset();
 
+                            // Left open, it would write its defaults to the next board, also in the servo tester
+                            $('#defaults-wrapper').hide();
+
                             // Reset various UI elements
                             $('span.i2c-error').text(0);
                             $('span.cycle-time').text(0);
@@ -306,8 +400,9 @@ var SerialBackend = (function () {
                             privateScope.$baud.prop('disabled', false);
 
                             // reset connect / disconnect button
-                            $('div.connect_controls a.connect').removeClass('active');
-                            $('div.connect_controls a.connect_state').text(i18n.getMessage('connect'));
+                            $('#connectbutton a.connect').removeClass('active');
+                            $('#connectbutton a.connect_state').text(i18n.getMessage('connect'));
+                            $('#servotesterbutton').show();
 
                             // reset active sensor indicators
                             privateScope.sensor_status(0);
@@ -341,25 +436,134 @@ var SerialBackend = (function () {
 
                 GUI.log(i18n.getMessage('uniqueDeviceIdReceived', [FC.CONFIG.uid[0].toString(16) + FC.CONFIG.uid[1].toString(16) + FC.CONFIG.uid[2].toString(16)]));
 
+                if (privateScope.servoTester.requested) {
+                    privateScope.startServoTester();
+                    return;
+                }
+
+                if (isServoTesterOnlyFirmware(FC.CONFIG.capabilities)) {
+                    privateScope.refuseConnection('servoTesterOnlyFirmware');
+                    return;
+                }
+
                 // continue as usually
                 CONFIGURATOR.connectionValid = true;
                 GUI.allowedTabs = GUI.defaultAllowedTabsWhenConnected.slice();
                 privateScope.onConnect();
-
-                defaultsDialog.init().then( () => {
-
-                    if (privateScope.reopenTab) {
-                        privateScope.reopenTab.trigger('click');
-                    } else {
-                        $(`#tabs ul.mode-connected .tab_setup a`).trigger('click');
-                    }
-
-                    update.firmwareVersion();
-                }).catch(console.error);
+                privateScope.openFirstTab();
             });
         });
     });
 }
+
+    // After the defaults dialog: the first tab of the connection
+    privateScope.openFirstTab = function () {
+        // A MANUAL slot or held servo the servo wizards left in RAM when the connection
+        // was lost is undone before any tab can save it (servoHoldRecovery never rejects)
+        // and a VTOL motor reorder that was cut off goes back to its backup (then the FC reboots)
+        defaultsDialog.init().then(() => servoHoldRecovery()).then(() => vtolReorderRecovery()).then( (rebooting) => {
+            if (rebooting) {
+                return;
+            }
+
+            if (servoWizardRunPending()) {
+                // An interrupted servo wizard run may have left the servos without
+                // stick control in RAM; the mixer tab resumes and restores it
+                GUI.log(i18n.getMessage('servoWizardInterruptedOnConnect'));
+                $(`#tabs ul.mode-connected .tab_mixer a`).trigger('click');
+            } else if (privateScope.reopenTab) {
+                privateScope.reopenTab.trigger('click');
+            } else {
+                $(`#tabs ul.mode-connected .tab_setup a`).trigger('click');
+            }
+
+            update.firmwareVersion();
+        }).catch((error) => console.error('Defaults dialog init failed:', error));
+    };
+
+    /*
+     * Servo tester session: reboot the board into the tester once and open the
+     * tester view after the reconnect. A board still in the tester is rebooted as
+     * well, it holds pulses the view does not know. The tester lasts until the
+     * next reset; disconnecting reboots the board normally.
+     */
+    privateScope.startServoTester = function () {
+        if (isServoTesterUnsupportedByTarget(FC.CONFIG.capabilities)) {
+            privateScope.refuseConnection('servoTesterTargetNotSupported');
+            return;
+        }
+
+        MSP.send_message(MSPCodes.MSP2_INAV_SERVO_TESTER, false, false, function () {
+            if (!FC.SERVO_TESTER.supported) {
+                privateScope.refuseConnection('servoTesterNotSupported');
+            } else if (!privateScope.servoTester.rebootSent) {
+                // The firmware keeps the motor outputs free of servo pulses, but it only knows them from the mixer
+                MSP.send_message(MSPCodes.MSP2_COMMON_MOTOR_MIXER, false, false, function () {
+                    if (FC.MOTOR_RULES.getNumberOfConfiguredMotors() > 0) {
+                        privateScope.rebootIntoServoTester();
+                        return;
+                    }
+                    timeout.remove('connecting'); // the board has answered, now it is the user's turn
+                    privateScope.confirmServoTester('servoTesterConfirmNoMixer', (accepted) => {
+                        if (GUI.connected_to === false) { // the cable was pulled meanwhile
+                            return;
+                        }
+                        if (accepted) {
+                            privateScope.rebootIntoServoTester();
+                        } else {
+                            privateScope.servoTester.requested = false;
+                            $('#connectbutton a.connect').trigger('click'); // disconnect
+                        }
+                    });
+                });
+            } else if (FC.SERVO_TESTER.active) {
+                privateScope.enterServoTester();
+            } else {
+                // The board refuses the reboot while armed
+                privateScope.refuseConnection('servoTesterStartFailed');
+            }
+        });
+    };
+
+    privateScope.rebootIntoServoTester = function () {
+        privateScope.servoTester.rebootSent = true;
+        GUI.log(i18n.getMessage('servoTesterRebooting'));
+        MSP.send_message(MSPCodes.MSP2_INAV_SERVO_TESTER_REBOOT, false, false, function () {
+            GUI.handleReconnect(false);
+        });
+    };
+
+    privateScope.enterServoTester = function () {
+        privateScope.servoTester.active = true;
+        CONFIGURATOR.connectionValid = true;
+        GUI.allowedTabs = ['servo_tester'];
+        // The defaults dialog of an earlier connection stays open after a disconnect.
+        // It writes defaults to the board and has no place in the tester.
+        $('#defaults-wrapper').hide();
+        // Before onConnect(): a tab switch flushes the MSP queue and its requests with it
+        $('#tabs ul.mode-connected .tab_servo_tester a').trigger('click');
+        privateScope.onConnect();
+        update.firmwareVersion();
+    };
+
+    privateScope.refuseConnection = function (messageKey) {
+        privateScope.servoTester.requested = false;
+        const message = i18n.getMessage(messageKey);
+        GUI.log(message);
+        $('#connectbutton a.connect').trigger('click'); // disconnect
+        dialog.alert(message);
+    };
+
+    privateScope.leaveServoTester = function (done) {
+        privateScope.servoTester.active = false;
+        privateScope.servoTester.remindOnClose = isServoTesterOnlyFirmware(FC.CONFIG.capabilities);
+        // A normal reboot ends the tester. Without an answer (cable pulled) close anyway.
+        timeout.add('servo_tester_leave', done, 1000);
+        MSP.send_message(MSPCodes.MSP_SET_REBOOT, false, false, function () {
+            timeout.remove('servo_tester_leave');
+            done();
+        });
+    };
 
     privateScope.onInvalidFirmwareVariant = function ()
     {
@@ -389,7 +593,7 @@ var SerialBackend = (function () {
 
         if (FC.restartRequired) {
             GUI.log("<span style='color: red; font-weight: bolder'><strong>" + i18n.getMessage("illegalStateRestartRequired") + "</strong></span>");
-            $('div.connect_controls a').trigger( "click" ); // disconnect
+            $('#connectbutton a.connect').trigger( "click" ); // disconnect
             return;
         }
 
@@ -440,7 +644,7 @@ var SerialBackend = (function () {
                         mspDeduplicationQueue.flush();
                         CONFIGURATOR.connection.emptyOutputBuffer();
 
-                    $('div.connect_controls a').click(); // disconnect
+                    $('#connectbutton a.connect').click(); // disconnect
                 }
             }, 10000);
 
@@ -501,11 +705,21 @@ var SerialBackend = (function () {
 
             $connectButton.find('.connect_state').text(i18n.getMessage('connect'));
             $connectButton.find('.connect').removeClass('active');
+            $('#servotesterbutton').show();
 
             // unlock port select & baud
             $('#port, #baud, #delay').prop('disabled', false);
         }
     }
+
+    // The servo tester leaves the battery voltage and the disconnect button on screen, nothing else
+    privateScope.toggleForServoTester = function () {
+        const active = privateScope.servoTester.active;
+        $('.tab_container, #log, #status-bar, #options, .logo_text, .logo_text_firmware, .bottomStatusIcons').toggle(!active);
+        if (active) {
+            $('#sensor-status, #dataflash_wrapper_global, #profiles_wrapper_global, #portsinput').hide();
+        }
+    };
 
     privateScope.onConnect = function () {
         timeout.remove('connecting'); // kill connecting timer
@@ -513,7 +727,7 @@ var SerialBackend = (function () {
         $('#connectbutton a.connect').addClass('active');
         $('.mode-disconnected').hide();
         $('.mode-connected').show();
-
+        privateScope.toggleForServoTester();
 
         MSP.send_message(MSPCodes.MSP_BOXIDS, false, false, function () {
             FC.generateAuxConfig();
@@ -524,6 +738,7 @@ var SerialBackend = (function () {
             $('#portsinput').hide();
             $('#dataflash_wrapper_global').show();
             $('#profiles_wrapper_global').show();
+            privateScope.toggleForServoTester();
 
             /*
             * Init PIDs bank with a length that depends on the version
@@ -561,6 +776,16 @@ var SerialBackend = (function () {
         $('#dataflash_wrapper_global').hide();
         $('#profiles_wrapper_global').hide();
         $('#quad-status_wrapper').hide();
+        $('#craft-name_wrapper').hide();
+        privateScope.toggleForServoTester();
+
+        if (privateScope.servoTester.remindOnClose) {
+            privateScope.servoTester.remindOnClose = false;
+            const message = i18n.getMessage('servoTesterOnlyReminder');
+            GUI.log(message);
+            // The dialog stops all drawing, so let the tester view go first
+            setTimeout(() => dialog.alert(message), 100);
+        }
 
         //updateFirmwareVersion();
     }
