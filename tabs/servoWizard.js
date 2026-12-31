@@ -97,9 +97,8 @@ const ARMED_BIT = 2;                 // js/gui.js:183
 const logError = (e) => console.error('servo wizard', e);
 const errorText = (e) => (e && e.message ? e.message : String(e));
 const SERVO_PROTOCOL_SBUS = ['SBUS', 'SBUS_PWM'];
-// The MSP queue calls nobody back after its last retry. This leaves every request
-// time for a second try (js/serial_queue.js: 3 to 6 s each).
-const MSP_TIMEOUT_MS = 8000;
+// A request the queue gave up on never calls back (js/serial_queue.js:145-166)
+const MSP_TIMEOUT_MS = 5000;
 const LOAD_TIMEOUT_MS = 15000;
 // Upper bounds on leaving. Every MSP call has its own timeout; these only keep a
 // tab change or disconnect from waiting forever.

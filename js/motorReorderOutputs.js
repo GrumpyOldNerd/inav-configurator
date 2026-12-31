@@ -99,13 +99,11 @@ async function writeReordered(snapshot, assignment, stillSaving) {
     if (!stillSaving()) return;
 
     const slots = before.own.motorRules.length;
-    const check = async (rules) => {
-        const now = await readBesidePage(snapshot.profile);
-        if (!now || profileChanges(now, { ...before, own: { ...before.own, motorRules: motorPlanWrites({ rules, slots }) } }).length) throw new Error('motor rules read back differently');
-    };
     const write = async (rules) => {
-        await writeMotorRules(motorPlanWrites({ rules, slots }));
-        await check(rules);
+        const writes = motorPlanWrites({ rules, slots });
+        await writeMotorRules(writes);
+        const now = await readBesidePage(snapshot.profile);
+        if (!now || profileChanges(now, { ...before, own: { ...before.own, motorRules: writes } }).length) throw new Error('motor rules read back differently');
         releaseSaves();
     };
     try {
@@ -121,8 +119,7 @@ async function writeReordered(snapshot, assignment, stillSaving) {
         }
         throw error.key ? error : failure('motorReorderVtolRestored');
     }
-    // The FC reads back what it saved. After a reset meanwhile, the repeated request saves the old order
-    await mspCall(MSPCodes.MSP_EEPROM_WRITE).then(() => check(reordered)).catch(() => { throw powerOff(); });
+    await mspCall(MSPCodes.MSP_EEPROM_WRITE).catch(() => { throw powerOff(); });
     GUI.log(i18n.getMessage('configurationEepromSaved'));
 }
 

@@ -309,27 +309,7 @@ describe('saving the motor order of a multirotor', () => {
         toldPowerOff(fc);
     });
 
-    test('one answer to the save is lost: the repeat makes up for it, no alarm', async () => {
-        const { fc, save } = await opened();
-        fc.fault = (name) => (name === 'MSP_EEPROM_WRITE' && fc.saves === 0 ? 'answer lost' : undefined);
-        assert.equal(await save(CLICKS), 'saved');
-        assert.deepEqual([fc.saves, fc.eeprom, alerts], [2, [NEW, EMPTY], []]);
-    });
-
-    test('the FC resets while it saves and answers the repeat: the old order is not told as saved', async () => {
-        const { fc, save } = await opened();
-        fc.fault = (name) => {
-            if (name !== 'MSP_EEPROM_WRITE' || fc.reset) return undefined;
-            fc.reset = true;
-            fc.ram = copy(fc.eeprom);
-            return 'silent';
-        };
-        assert.equal(await save(CLICKS), POWER_OFF);
-        assert.deepEqual([fc.saves, fc.eeprom, alerts], [1, [OLD, EMPTY], [POWER_OFF]]);
-        assert.ok(!GUI.logged.includes('configurationEepromSaved'));
-    });
-
-    test('no answer to the save, the repeat neither: USB and battery off, and what a late one saves is the complete new order', async () => {
+    test('the answer to the save is lost: USB and battery off, and what a late one saves is the complete new order', async () => {
         const { fc, save } = await opened();
         fc.fault = (name) => (name === 'MSP_EEPROM_WRITE' ? 'answer lost' : undefined);
         assert.equal(await save(CLICKS), POWER_OFF);
@@ -427,11 +407,11 @@ describe('saving the motor order of a multirotor', () => {
     });
 
     // Else it would save what the way back has written until then
-    test('a save of the write itself is repeated in time, but not once its caller has given up, also with the clock set back', async () => {
+    test('a save of the write itself is not repeated once its caller has given up, also with the clock set back', async () => {
         const { fc } = await opened();
         let sent = 0;
         fc.fault = () => { sent++; return 'silent'; };
-        for (const name of ['MSP_EEPROM_WRITE', 'MSP2_INAV_SELECT_MIXER_PROFILE', 'MSP_SELECT_SETTING']) {
+        for (const [name, repeated] of [['MSP_EEPROM_WRITE', false], ['MSP2_INAV_SELECT_MIXER_PROFILE', true], ['MSP_SELECT_SETTING', true]]) {
             for (const back of [0, 4000]) {
                 sent = 0;
                 heldSaves.holdSaves();
@@ -441,7 +421,7 @@ describe('saving the motor order of a multirotor', () => {
                 Date.now = () => now() - back; // the timers run on
                 for (let s = 0; s < 60; s++) { mock.timers.tick(1000); await new Promise(setImmediate); }
                 Date.now = now;
-                assert.ok(givenUp > 1, `${name}: a single lost answer is made up for in time`);
+                assert.equal(givenUp > 1, repeated, `${name}: a single lost answer is made up for in time`);
                 assert.equal(sent, givenUp, `${name}, clock ${back} ms back: sent again after its caller gave up`);
             }
         }
