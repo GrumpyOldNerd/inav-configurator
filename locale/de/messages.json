@@ -2052,7 +2052,7 @@
         "message": "Öffnet eine Datei, die du mit „Save Model to File“ gespeichert hast. Dabei kann der Wizard auf den Sender umschalten, für den die Datei gemacht ist. EdgeTX- oder Ethos-Modelldateien öffnet er hier nicht: Nimm für EdgeTX „Load Model File from Radio“. Auf Sender und Flight Controller wird erst beim Speichern geschrieben."
     },
     "auxiliaryRadioWizardRadioSaveHelp": {
-        "message": "Speichert diesen Sender auf deinem Computer und nimmt ihn in die Senderliste auf. Auf dem Sender selbst und auf dem Flight Controller wird nichts geschrieben. Speichern geht nur mit einem Schalter zum Armen und einem 3-Stufen-Schalter für die Stabilisierung."
+        "message": "Speichert diesen Sender auf deinem Computer und nimmt ihn in die Senderliste auf. Auf dem Sender selbst und auf dem Flight Controller wird nichts geschrieben. Speichern geht nur mit einem Schalter zum Armen."
     },
     "auxiliaryRadioWizardRadioReadHelp": {
         "message": "Liest Namen und Typen der Schalter von einem EdgeTX- oder FreedomTX-Sender, der per USB verbunden ist. Es liest nur die Einstellungen des Senders und ändert nichts auf der Karte. Wo die Schalter sitzen, weiß es nicht: Du setzt sie selbst auf die Zeichnung."
@@ -2061,7 +2061,7 @@
         "message": "Zieh die Bedienelemente aus der Leiste auf die Zeichnung, dorthin, wo sie an deinem Sender sitzen. Klick auf ein Element, um Namen oder Typ zu ändern oder es zu entfernen. Wähle dann die Schalter für Armen, Stabilisierung und Return to Home. Lies bei EdgeTX oder FreedomTX zuerst die Karte ein: Dann stehen die echten Schalter in der Leiste."
     },
     "auxiliaryRadioWizardRadioCoreHelp": {
-        "message": "Diese drei Schalter sind die Grundlage jedes Modells. Zum Armen brauchst du einen Schalter mit 2 oder 3 Stellungen, der stehen bleibt, keinen Taster. Die Stabilisierung braucht einen eigenen 3-Stufen-Schalter, Return to Home einen eigenen Schalter, der stehen bleibt. Das ist nur der Startpunkt: Die Modi jedes Schalters kannst du später ändern."
+        "message": "Diese drei Schalter sind die Grundlage jedes Modells. Zum Armen brauchst du einen Schalter mit 2 oder 3 Stellungen, der stehen bleibt, keinen Taster. Die Stabilisierung bekommt einen eigenen 3-Stufen-Schalter, Return to Home einen eigenen Schalter, der stehen bleibt. Das ist nur der Startpunkt: Die Modi jedes Schalters kannst du später ändern."
     },
     "auxiliaryRadioWizardRadioElementTypeHelp": {
         "message": "So arbeitet dieses Bedienelement. „Momentary“ springt beim Loslassen zurück, „latching“ bleibt stehen. Ein falscher Typ ergibt falsche Stellungen, probiere es also zuerst am Sender aus. Nimm den Namen, der auf dem Sender steht. Die Einstellungen des Senders ändern sich dadurch nicht."

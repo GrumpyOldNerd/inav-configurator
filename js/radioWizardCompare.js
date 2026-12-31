@@ -15,7 +15,7 @@ import { linkOf, frskyReceivedMicros } from './radioWizardLink.js';
 import { EDGETX_SWITCH_TYPES } from './radioSetup/radioSd.js';
 import { parseEdgetxYaml, UnreadableYaml, text } from './radioSetup/edgetxRead.js';
 import { createEvaluator, moduleLink, Unevaluable, KNOB_MIN, KNOB_STATES } from './radioSetup/edgetxEval.js';
-import { RC_CHANNEL_OVERRIDE } from './gliderTriggers.js';
+import { OPERATION } from './transpiler/transpiler/inav_constants.js';
 import { retractsSpoilers } from './servoWizardGenerator.js';
 
 const EDGE_US = 5;
@@ -29,12 +29,12 @@ export const MAX_EVALUATIONS = 400000;      // per question
 // keeps one value for more than a hundredth of the travel.
 export const PASSAGE_HOLD = Math.ceil(KNOB_STATES / 100);
 
-// Logic condition "Override RC channel" (gliderTriggers.js RC_CHANNEL_OVERRIDE): operand A = channel; type 0 = fixed
+// Logic condition "Override RC channel" (OPERATION.RC_CHANNEL_OVERRIDE): operand A = channel; type 0 = fixed
 // value. The modes then see the condition's value (inav rx.c:685-692).
 // RC channels the FC's logic conditions replace, null = any (the channel itself is computed). Not the spoiler channel of the
 // Servo Wizard: it is replaced in failsafe only.
 export function overriddenChannels(conditions) {
-    const list = conditions.filter((c, i) => c.enabled && c.operation === RC_CHANNEL_OVERRIDE && !retractsSpoilers(conditions, i, c.operandAValue));
+    const list = conditions.filter((c, i) => c.enabled && c.operation === OPERATION.RC_CHANNEL_OVERRIDE && !retractsSpoilers(conditions, i, c.operandAValue));
     return list.some((c) => c.operandAType !== 0) ? null : list.map((c) => c.operandAValue);
 }
 
@@ -83,7 +83,6 @@ function system({ evaluator, start = 0, ranges, linkChannels, blocked = () => nu
     const channels = new Map();
     return {
         ranges,
-        evaluator,
         channel(number) {
             if (!channels.has(number)) {
                 const own = ranges.filter((r) => channelOf(r) === number);

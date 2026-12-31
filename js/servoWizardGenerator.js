@@ -29,7 +29,8 @@
  * raw output above middle; the servo rate sign is that measured direction.
  */
 
-import { FAILSAFE_GATE, FLIGHT_IS_FAILSAFE, isFailsafeGate } from './gliderTriggers.js';
+import { FAILSAFE_GATE, isFailsafeGate } from './gliderTriggers.js';
+import { FLIGHT_PARAM } from './transpiler/transpiler/inav_constants.js';
 import { INAV_CONSTANTS } from './transpiler/transpiler/constants.js';
 
 // Mixer input sources, src/main/flight/servos.h:27-86
@@ -1637,7 +1638,7 @@ const SPOILER_RETRACTED_US = 1000;
 
 // Condition A of the spoilers, 1 during the failsafe
 const SPOILER_FAILSAFE = Object.freeze({ enabled: 1, activatorId: -1, operation: LC.OP_EQUAL, operandAType: LC.OPERAND_FLIGHT,
-    operandAValue: FLIGHT_IS_FAILSAFE, operandBType: LC.OPERAND_VALUE, operandBValue: 1, flags: 0 });
+    operandAValue: FLIGHT_PARAM.IS_FAILSAFE, operandBType: LC.OPERAND_VALUE, operandBValue: 1, flags: 0 });
 const isSpoilerFailsafe = (c) => sameLogicCondition(c, SPOILER_FAILSAFE) && !c.flags;
 // c is A or B, as the wizard stores them
 const isSpoilerCondition = (c) => isSpoilerFailsafe(c) || c.operation === LC.OP_RC_CHANNEL_OVERRIDE;

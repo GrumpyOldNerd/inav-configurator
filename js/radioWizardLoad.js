@@ -63,14 +63,14 @@ const labelsOf = (template) => Object.fromEntries(Object.entries(KNOB_SOURCES[te
     .concat(template.inventory.filter((e) => e.edgetxSource).map((e) => [e.name, e.edgetxSource]))
     .map(([label, source]) => [source, label]));
 
-// Place of a mode of the core proposal: { sw, pos }, null for any other mode (and for RTH without a proposal, profiles.js
-// platformProfile()). ARM on a button pair: the pair's toggle "SA+SG" on (edgetxEval.js pairControl), position 1.
+// Place of a mode of the core proposal: { sw, pos }, null for any other mode (and for RTH or a stabilisation mode without a
+// proposal). ARM on a button pair: the pair's toggle "SA+SG" on (edgetxEval.js pairControl), position 1.
 export function coreHome(profile, id) {
     const { ARM, RTH, STAB } = profile.core;
     const pair = armPair(profile);
     if (id === BOX.ARM) return pair ? { sw: pair.join('+'), pos: 1 } : { sw: ARM.sw, pos: ARM.pos };
     if (id === BOX.NAV_RTH) return RTH ? { sw: RTH.sw, pos: RTH.pos } : null;
-    const pos = STAB.modes.indexOf(id);
+    const pos = STAB ? STAB.modes.indexOf(id) : -1;
     return pos < 0 ? null : { sw: STAB.sw, pos };
 }
 
@@ -235,7 +235,7 @@ export function stageFor(templateId, wanted, { profile: proposal = null, keep = 
             });
         });
         return { stage, overrides, changes };
-    }).reduce((best, next) => (next.changes < best.changes ? next : best));
+    }).sort((a, b) => a.changes - b.changes)[0];
 }
 
 // The wizard's own model of an assignment. 16 channels: whether the link carries them is a finding of the wizard, it
@@ -407,6 +407,15 @@ function sortSkipped(list) {
     return [...merged.values()].sort((a, b) => rank(a) - rank(b) || (a.channel ?? RC_CHANNEL_COUNT + 1) - (b.channel ?? RC_CHANNEL_COUNT + 1));
 }
 
+// channelTable() of the channels of a system, each made once. budget: { left }, shared by what uses it
+function tablesOf(system, budget) {
+    const known = new Map();
+    return (channel) => {
+        if (!known.has(channel)) known.set(channel, channelTable(system, channel, budget));
+        return known.get(channel);
+    };
+}
+
 // Is the card's model this preset? null = no, else the preset's modes the FC does not have, or not in every position:
 // [] = none is missing. Channel numbers do not count, and neither do channels that only a knob moves (knobs are the
 // pilot's own in every model) nor modes the preset does not have. Except the knob the preset takes itself (presets.js
@@ -417,16 +426,9 @@ function missingOfPreset({ actual, tables, withRanges, needsAll, wizard, linkCha
     if (!wizard || !wizard.yaml || wizard.hasErrors) return null;
     const expected = wizardSystem(wizard, linkChannels);
     const budget = { left: MAX_EVALUATIONS };
-    const tablesOf = (system) => {
-        const known = new Map();
-        return (ch) => {
-            if (!known.has(ch)) known.set(ch, channelTable(system, ch, budget));
-            return known.get(ch);
-        };
-    };
     // ARM counts wherever it sits: a card that arms with a knob is no preset that arms with a switch
     const bySwitch = (system, id, tableOf) => channelsOf(system, id).filter((ch) => id === BOX.ARM || !onlyKnob(tableOf(ch)));
-    const presetTable = tablesOf(expected);
+    const presetTable = tablesOf(expected, budget);
     const modes = unique(expected.ranges.map((r) => r.id));
     // ON: the mode is on exactly where the preset has it;  OFF: only there, but not everywhere;  OPEN: neither, or not known
     const agrees = (system, tableOf, id) => {
@@ -475,7 +477,7 @@ function missingOfPreset({ actual, tables, withRanges, needsAll, wizard, linkCha
     const all = Array.from({ length: linkOf(linkChannels).channels - FIRST_AUX_CHANNEL + 1 }, (_, i) => i + FIRST_AUX_CHANNEL);
     const alike = new Map(unique(expected.ranges.map(channelOf)).map((ch) => [ch, [ch, ...all].find((own) => sameOutput(actual, expected, own, budget, ch)) || ch]));
     const complete = withRanges(expected.ranges.map((r) => ({ ...r, auxChannelIndex: alike.get(channelOf(r)) - FIRST_AUX_CHANNEL })));
-    const completeTable = tablesOf(complete);
+    const completeTable = tablesOf(complete, budget);
     return modes.every((id) => both(agrees(complete, completeTable, id), knobAgrees(complete, completeTable, id)) === ON) ? missing : null;
 }
 
@@ -566,12 +568,7 @@ export function loadRadioModel({ modelText, radioText, fc, linkChannels, servoCh
         return ['group', 'multipos'].includes(control.type) ? control.positions.every((p, i) => p.value === (element.edgetxValues || [])[i]) : acceptedSwitchTypes(element).includes(control.type);
     };
 
-    const budget = { left: MAX_EVALUATIONS };
-    const known = new Map();
-    const tables = (channel) => {
-        if (!known.has(channel)) known.set(channel, channelTable(actual, channel, budget));
-        return known.get(channel);
-    };
+    const tables = tablesOf(actual, { left: MAX_EVALUATIONS });
     const conditionChannels = logicConditionRcChannels(fc.conditions);
     const skipped = [];
     const skip = (code, more) => { skipped.push(entry(code, more)); };

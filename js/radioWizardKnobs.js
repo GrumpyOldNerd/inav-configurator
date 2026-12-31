@@ -5,7 +5,7 @@
 // MSP. Channels, steps and limits: js/radioSetup/knobs.js.
 
 import {
-    TEMPLATES, PROFILES, PRESET_STAGE, FIRST_AUX_CHANNEL, RC_CHANNEL_COUNT, KNOB_STEP_COUNTS, modeById, toFcModeRanges,
+    TEMPLATES, PROFILES, PRESET_STAGE, FIRST_AUX_CHANNEL, RC_CHANNEL_COUNT, KNOB_STEP_COUNTS, modeById, modeName, toFcModeRanges,
     FIRST_FREE_CHANNEL, FIRST_KNOB_CHANNEL, isKnobChannel, isKnobMode, knobLayout, planKnobs, sanitizeKnobs, presetKnobs, coreSwitches, resolveAssignment, knobArms, BOX,
     reservedEntries, hardEntries, blockedChannels, coreReservedFinding, reservedNotes, reservedUsers, softOnly,
 } from './radioSetup/index.js';
@@ -242,6 +242,10 @@ export function assignmentModel({
     const { cells } = resolveAssignment(template, proposal, stage, overrides);
     const roles = coreSwitches(template, proposal, cells, knobArm);
     const switches = withReserved(buildWizardView({ transmitter, stage, overrides, layout, profile: proposal }), reservedChannels, roles, layout.pins);
+    // Stabilisation on a step of a knob is as good (MANUAL goes on none)
+    if (Object.values(knobs).some((k) => k.steps?.some((id) => id === BOX.ANGLE || id === BOX.HORIZON))) {
+        switches.findings = switches.findings.filter((f) => f.code !== 'NO_STAB');
+    }
     const armRange = switches.ranges.find((r) => r.id === BOX.ARM);
     const plan = planKnobs({
         template, knobs, servoChannels, conditionChannels, reservedChannels: reservedChannels || [],
@@ -383,7 +387,7 @@ export function checkStoredRanges({ edgetx, plan, storedRanges, knownIds = [], k
             const stored = storedRanges.filter((r) => r.range.start < r.range.end && r.auxChannelIndex + FIRST_AUX_CHANNEL === k.channel);
             const report = (code, key, ids) => {
                 if (!ids.length) return;
-                const names = [...new Set(ids)].map((id) => (modeById(id) ? modeById(id).name : `box #${id}`)).join(', ');
+                const names = [...new Set(ids)].map(modeName).join(', ');
                 findings.push({
                     level: 'error', code, text: `${k.sw} would switch ${names}: stored on CH${k.channel} of the flight controller`,
                     i18n: { key, params: [k.sw, names, String(k.channel)] },

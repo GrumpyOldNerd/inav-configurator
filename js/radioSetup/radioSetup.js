@@ -117,9 +117,10 @@ export function resolveAssignment(template, profile, stage, overrides = {}) {
     (armPair(profile) || [ARM.sw]).forEach((sw) => {
         if (target(sw, ARM.pos, 'core')) cells[sw][ARM.pos] = { value: BOX.ARM, src: 'core' };
     });
-    // RTH null / a stabilisation mode null: the proposal leaves it out (profiles.js platformProfile(), a box the FC lacks)
+    // RTH or STAB null / a stabilisation mode null: the proposal leaves it out (customRadios.js coreProblems(), profiles.js
+    // platformProfile())
     if (RTH && target(RTH.sw, RTH.pos, 'core')) cells[RTH.sw][RTH.pos] = { value: BOX.NAV_RTH, src: 'core' };
-    STAB.modes.forEach((value, pos) => {
+    STAB?.modes.forEach((value, pos) => {
         if (value !== null && target(STAB.sw, pos, 'core')) cells[STAB.sw][pos] = { value, src: 'core' };
     });
 
@@ -215,6 +216,18 @@ export function channelMap(template, profile, overrides = {}, layout = null) {
     return map;
 }
 
+// Runs of neighbouring positions with a mode: [{ id, from, to }], by mode in the order they appear. sets: modes per position
+export function modeRuns(sets) {
+    const runs = [];
+    new Set(sets.flat()).forEach((id) => sets.forEach((set, pos) => {
+        if (!set.includes(id)) return;
+        const last = runs[runs.length - 1];
+        if (last && last.id === id && last.to === pos - 1) last.to = pos;
+        else runs.push({ id, from: pos, to: pos });
+    }));
+    return runs;
+}
+
 // Mode ranges for one stage. Per switch and mode, consecutive positions holding that mode merge
 // into one range; outermost positions reach 900 / 2100. Sorted by channel, start, id.
 export function buildModeRanges(template, profile, stage, overrides = {}, layout = null) {
@@ -237,30 +250,12 @@ export function buildModeRanges(template, profile, stage, overrides = {}, layout
         if (!cells) continue;
         const element = elements.get(sw);
         const edges = positionEdges(element);
-        const ids = [];
-        cells.forEach((c) => { if (c) cellModes(c.value).forEach((id) => { if (!ids.includes(id)) ids.push(id); }); });
-
-        for (const id of ids) {
-            if (stepped && id === BOX.ARM) continue;
-            let p = 0;
-            while (p < cells.length) {
-                if (!cells[p] || !cellModes(cells[p].value).includes(id)) { p++; continue; }
-                let q = p;
-                while (q + 1 < cells.length && cells[q + 1] && cellModes(cells[q + 1].value).includes(id)) q++;
-                // the second button of an ARM pair gives the same range on the same channel: once
-                const same = (r) => r.id === id && r.channel === channels[sw] && r.range.start === edges[p] && r.range.end === edges[q + 1];
-                if (ranges.some(same)) { p = q + 1; continue; }
-                ranges.push({
-                    id,
-                    auxChannelIndex: channels[sw] - FIRST_AUX_CHANNEL,
-                    range: { start: edges[p], end: edges[q + 1] },
-                    channel: channels[sw],
-                    sw,
-                    fromPos: p,
-                    toPos: q,
-                });
-                p = q + 1;
-            }
+        for (const { id, from, to } of modeRuns(cells.map((c) => (c ? cellModes(c.value) : [])))) {
+            const range = { start: edges[from], end: edges[to + 1] };
+            // ARM of an element with steps is above; the second button of an ARM pair gives the same range on the same channel: once
+            const same = (r) => r.id === id && r.channel === channels[sw] && r.range.start === range.start && r.range.end === range.end;
+            if ((stepped && id === BOX.ARM) || ranges.some(same)) continue;
+            ranges.push({ id, auxChannelIndex: channels[sw] - FIRST_AUX_CHANNEL, range, channel: channels[sw], sw, fromPos: from, toPos: to });
         }
     }
     ranges.sort((a, b) => a.channel - b.channel || a.range.start - b.range.start || a.id - b.id);

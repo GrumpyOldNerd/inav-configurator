@@ -18,12 +18,12 @@ import { assignmentModel, presetModel, checkStoredRanges, diffThrustFindings, kn
 import { presetUsedSwitches } from '../js/radioWizardPreset.js';
 import { wizardModelPreset } from '../js/radioWizard.js';
 import {
-    customModelName, customNameText, setCustomName, linkCustoms, RADIO_WIZARD_NAMES_STORE_KEY, aircraftNames, withAircraftNames, withoutSuggestedName,
+    customModelName, customNameText, setCustomName, linkCustoms, RADIO_WIZARD_NAMES_STORE_KEY, aircraftNames, withAircraftNames, withoutSuggestedName, presetChangesOf, withPresetChanges,
 } from '../js/radioWizardCustom.js';
 import { logicConditionChannelUses, logicConditionRcChannels, triggerRcChannels } from '../js/gliderTriggers.js';
 import { differentialThrustChannel, retractsSpoilers, planLogicConditions, EMPTY_LOGIC_CONDITION, LC, logicCondition, operand } from '../js/servoWizardGenerator.js';
 import { readPerFc, writePerFc } from '../js/fcIdentity.js';
-import { presetChangesOf, presetEditVerdict, presetToCustom, withPresetChanges, editKey, armOnSlowElement, armNoticeDue, modeAfterLaunch, groundMotorMode } from '../js/radioWizardEdit.js';
+import { presetEditVerdict, presetToCustom, editKey, armOnSlowElement, armNoticeDue, modeAfterLaunch, groundMotorMode } from '../js/radioWizardEdit.js';
 import { normalizeWizardSetup } from '../js/radioWizardPanel.js';
 import { videoSystemChoices, hasMspDisplayPort, hasLegacyDjiPort } from '../js/osdVideoSystems.js';
 import { compareVideoSystem, encodeVideoSystem, videoSystemLocks, isArmed, createVideoSystemWriter } from '../js/radioWizardVideo.js';
@@ -105,7 +105,7 @@ function fcTab({ video = 0, displayPort = false, types = VIDEO_TYPES, blocked = 
     const api = evaluate([
         'let radioWizardVideo = null;', block(/^const radioWizardVideoWriter = [\s\S]*?^}\);/m),
         ...['mspAccepted', 'rowModeRanges', 'radioWizardWriteBlocked', 'loadRadioWizardVideoSystems', 'fillRadioWizardVideoSystems', 'radioWizardVideoContext', 'radioWizardFcVideoLabel',
-            'writeRadioWizardVideoSystem', 'radioWizardVideoLockText', 'radioWizardVideoFailureText', 'applyRadioWizardToFc', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation',
+            'writeRadioWizardVideoSystem', 'fcWriteBlocker', 'radioWizardVideoLockText', 'radioWizardVideoFailureText', 'applyRadioWizardToFc', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation',
             'finishRadioWizardFcApply', 'radioWizardCancelOr'].map(source),
         block(/^ {4}\$\('#radio-wizard-video-system'\)\.on\('change'[\s\S]*?^ {4}}\);/m),
     ], scope, '{ open: loadRadioWizardVideoSystems, apply: () => applyRadioWizardToFc("Apply") }');
@@ -334,8 +334,8 @@ describe('the OSD layouts ALT 1-3 of a preset', () => {
         const api = evaluate([
             'let radioWizardVideo = null; let radioWizardOsd = null;', block(/^const radioWizardVideoWriter = [\s\S]*?^}\);/m), compute,
             ...['mspAccepted', 'rowModeRanges', 'radioWizardWriteBlocked', 'loadRadioWizardVideoSystems', 'fillRadioWizardVideoSystems', 'radioWizardVideoContext', 'radioWizardFcVideoLabel',
-                'writeRadioWizardVideoSystem', 'radioWizardVideoLockText', 'radioWizardVideoFailureText', 'applyRadioWizardToFc', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation',
-                'finishRadioWizardFcApply', 'radioWizardOsdPlan', 'radioWizardOsdVideo', 'readRadioWizardOsdLayouts', 'loadRadioWizardOsd', 'writeRadioWizardOsd',
+                'writeRadioWizardVideoSystem', 'fcWriteBlocker', 'radioWizardVideoLockText', 'radioWizardVideoFailureText', 'applyRadioWizardToFc', 'radioWizardAdjustmentRows', 'radioWizardFcConfirmation',
+                'finishRadioWizardFcApply', 'radioWizardOsdPlan', 'radioWizardOsdVideo', 'readRadioWizardOsdLayouts', 'keepRadioWizardRead', 'loadRadioWizardOsd', 'writeRadioWizardOsd',
                 'radioWizardFindingText', 'radioWizardFindingTexts', 'radioWizardCancelOr'].map(source),
             block(/^ {4}\$\('#radio-wizard-video-system'\)\.on\('change'[\s\S]*?^ {4}}\);/m),
         ], scope, '{ open: () => { loadRadioWizardVideoSystems(); loadRadioWizardOsd(); }, apply: () => applyRadioWizardToFc("Apply") }');
@@ -435,7 +435,7 @@ describe('what the dialogs and the locks say about the model', () => {
             radioWizardState: { voice: false, transmitter: 'horus' }, radioWizardCustoms: { horus: [] }, customModelName, radioModelBoard, presetChangesOf,
             radioWizardKnobServoChannels: servo, radioWizardRssiChannel: rssi, radioWizardSettingChannels: settings, adjustmentsWritten, otherAdjustmentChannels, dependsOnChannel, logicConditionChannelUses, logicConditionRcChannels, triggerRcChannels,
             glider: { loading, conditions: conditions && conditions.map((c) => (typeof c === 'number' ? reading(c) : c)), roles, channel: { camber: -1, butterfly: -1, ...triggers } },
-            gliderLabel: (trigger) => text(trigger === 'camber' ? 'auxiliaryGliderCamber' : 'auxiliaryGliderButterfly'), radioWizardModeName: (id) => `box ${id}`,
+            gliderLabel: (trigger) => text('auxiliaryRadioWizardKnobFunction_' + trigger), radioWizardModeName: (id) => `box ${id}`,
             radioWizardKnobFunctions: {}, radioWizardLink: { id: link }, radioWizardRangeLogic: logic, FIRST_AUX_CHANNEL: 5,
             radioWizardPlainMessage: text, i18n: { getMessage: text }, planAdjustments, radioWizardArming: arming, radioWizardAdjustments: adjustments,
             planOsdLayouts, radioWizardOsd: osd, radioWizardVideo: video,
@@ -1064,5 +1064,5 @@ test('the switch table is filled alone: a second target would get the selects wi
     const filled = /const \$body = \$\('([^']+)'\)\.empty\(\)/.exec(source('renderRadioWizardTable'))[1];
     assert.equal(filled, '.tab-auxiliary .radio-wizard-expandable .radio-wizard-assignment tbody');
     const inside = read('tabs/auxiliary.html').split('class="radio-wizard-expandable"').slice(1).map((part) => part.split('class="radio-wizard-transcribe"')[0]);
-    assert.equal(inside.join('').split('class="radio-wizard-assignment"').length - 1, 1);
+    assert.equal(inside.join('').split('class="radio-wizard-assignment mixer-table"').length - 1, 1);
 });
