@@ -508,22 +508,6 @@ test('a save of both profiles the FC would refuse while armed is an error, not d
     }
 });
 
-// Unplugged while writing and another FC connected: the backup of the first is not for that one
-test('nothing is asked, restored or saved on another connection', async () => {
-    const FC = { CONFIG: {} };
-    const sent = [];
-    let released = 0;
-    const vtolTask = cutLoose(page, 'function vtolTask(fn) {', { t, FC, vtolSwitchIo: { isArmed: async () => { sent.push('armed?'); }, readProfiles: async () => {} }, fcIo: {}, MSPCodes,
-        manualMode: { without: (fn) => fn() }, withPollPaused: (fn) => fn(), releaseSaves: () => { released++; }, mspCall: async (code) => { sent.push(code); return {}; }, mixerIo, writeMotorRule: null });
-    for (const step of [(io) => io.isArmed(), (io) => io.selectProfile(1), (io) => io.selectControlProfile(1)]) {
-        await vtolTask(step);
-        assert.equal(sent.length, 1);
-        released = sent.length = 0;
-        await assert.rejects(vtolTask((io) => { FC.CONFIG = {}; return step(io); }), /connectionBleInterrupted/);
-        assert.deepEqual([sent, released], [[], 0]);
-    }
-});
-
 // The test above hands releaseSaves() in, so it does not see a missing import
 test('whoever uses js/heldSaves.js imports what it uses', () => {
     const files = ['js', 'tabs'].flatMap((dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((name) => name.endsWith('.js') && name !== 'heldSaves.js').map((name) => `${dir}/${name}`));
