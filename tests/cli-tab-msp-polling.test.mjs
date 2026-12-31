@@ -574,6 +574,14 @@ test('MSP._enqueue retry sanity check: succeeds once the duplicate clears while 
     mspDeduplicationQueue.flush();
 });
 
+async function loadCliTab() {
+    installGlobalJQueryStub();
+    const tmpDir = mkdtempSync(join(tmpdir(), 'cli-tab-msp-polling-'));
+    tmpDirsToCleanup.push(tmpDir);
+    return (await Promise.all([pathToFileURL(buildExecutableCliTabModule(tmpDir)).href,
+        realConfiguratorUrl, realTimeoutUrl, mockGuiUrl, mockCliAutoCompleteUrl].map((url) => import(url)))).map((m) => m.default);
+}
+
 // The app counted as "in the CLI" for good, no MSP request went out any more on any later connection:
 // the FC's messages came in pieces, or the tab was left before the first one was here
 const ENTER = ['\r\nEntering C', "LI Mode, type 'exit' to return, or 'help'\r\n\r\n# "];
@@ -581,14 +589,10 @@ const LEAVE = ['\r\nLeaving C', 'LI mode, unsaved changes lost.\r\n\r\nReboo', '
 for (const [name, enter, leave, expected] of [
     ['the FC reboots, its messages arrive in pieces', ENTER, LEAVE, []],
     ['disconnected in the CLI', ENTER, [], ['exit\r']],
-    ['left before the FC has answered', [], [], ['exit\r', 'exit\r']],
+    ['left before the FC has answered', [], [], ['exit\r', '\rexit\r']],
 ]) {
-    test(`CLI tab, ${name}: MSP requests go out again once it is left`, async () => {
-        installGlobalJQueryStub();
-        const tmpDir = mkdtempSync(join(tmpdir(), 'cli-tab-msp-polling-'));
-        tmpDirsToCleanup.push(tmpDir);
-        const [cliTab, CONFIGURATOR, timeouts, GUI, CliAutoComplete] = (await Promise.all([pathToFileURL(buildExecutableCliTabModule(tmpDir)).href,
-            realConfiguratorUrl, realTimeoutUrl, mockGuiUrl, mockCliAutoCompleteUrl].map((url) => import(url)))).map((m) => m.default);
+    test(`CLI tab, ${name}: once left, the app no longer counts as in the CLI`, async () => {
+        const [cliTab, CONFIGURATOR, timeouts, GUI, CliAutoComplete] = await loadCliTab();
         const sent = [];
         const reconnects = [];
         const cleaned = [];
@@ -605,12 +609,23 @@ for (const [name, enter, leave, expected] of [
         assert.deepEqual(flags(), [true, enter.length > 0]);
         leave.forEach(read);
         if (leave.length) assert.deepEqual([flags(), reconnects], [[false, false], [false]], 'connects again by itself');
-        let left = 0;
-        cliTab.cleanup(() => left++);
-        assert.deepEqual(flags(), [false, false]);
+        const left = [];
+        cliTab.cleanup(() => left.push([...sent]));
+        assert.deepEqual([flags(), sent], [[false, false], expected.slice(0, 1)]);
         assert.deepEqual(['enter_cli', 'cli_delay'].map(timeouts.remove), [false, false], 'no "#" follows');
         await new Promise((done) => { setTimeout(done, 250); });
-        assert.deepEqual([sent, left], [expected, 1]);
+        assert.deepEqual([sent, left], [expected, [expected]], 'all sent before the next tab loads');
         assert.equal(cleaned.length, enter.length && !leave.length ? 1 : 0, 'not set up yet, or cleaned up by the reboot');
     });
 }
+
+test('CLI tab: the port closes while "exit" is under way: the tab clicked before does not load over the landing page', async () => {
+    const [cliTab, CONFIGURATOR] = await loadCliTab();
+    CONFIGURATOR.connection = { type: 'mock', send() {}, getTimeout: () => 5000 };
+    Object.assign(CONFIGURATOR, { connectionValid: true, cliActive: true, cliValid: false });
+    let loaded = false;
+    cliTab.cleanup(() => { loaded = true; });
+    CONFIGURATOR.connectionValid = false;
+    await new Promise((done) => { setTimeout(done, 250); });
+    assert.equal(loaded, false);
+});

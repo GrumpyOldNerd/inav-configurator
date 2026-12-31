@@ -693,13 +693,15 @@ cliTab.cleanup = function (callback) {
     this.send(getCliCommand('exit\r', this.cliBuffer));
     this.cliBuffer = "";
     if (!detected) {
-        // Received together with "#", the first one does not keep the FC from opening the CLI 100 ms later
-        setTimeout(() => this.send('exit\r'), 50);
+        // Received together with "#", the first one does not keep the FC from opening the CLI 100 ms
+        // later. "\r" ends what an MSP request may have left in its command line.
+        setTimeout(() => this.send('\rexit\r'), 50);
     }
 
     if (callback) {
-        // Let the in-flight "exit" bytes flush before the caller closes the port.
-        setTimeout(callback, 200);
+        // Let the in-flight "exit" bytes flush before the caller closes the port. If the reboot
+        // has closed it by then, the landing page is open already.
+        setTimeout(() => { if (CONFIGURATOR.connectionValid) callback(); }, 200);
     }
 };
 
