@@ -271,7 +271,7 @@ export function executeRestore(port, baud, data, $overlay, { disconnectSafely, c
             if (result.errors.length > 0) {
                 showRestoreErrorDialog(result.errors, disconnectSafely);
             } else {
-                BackupRestore.saveAndReboot().then(() => {
+                return BackupRestore.saveAndReboot().then(() => {
                     GUI.log(i18n.getMessage('backupRestoreRestoreComplete'));
                     $('span.progressLabel').text(i18n.getMessage('backupRestoreRestoreComplete'));
                     disconnectSafely(() => { GUI.connect_lock = false; });
@@ -372,6 +372,8 @@ function showRestoreErrorDialog(errors, disconnectSafely) {
             disconnectSafely(function() { GUI.connect_lock = false; });
         }).catch(function(err) {
             console.error('saveAndReboot failed:', err);
+            GUI.log(i18n.getMessage('backupRestoreRestoreFailed'));
+            $('span.progressLabel').text(i18n.getMessage('backupRestoreRestoreFailed'));
             disconnectSafely(function() { GUI.connect_lock = false; });
         });
     });

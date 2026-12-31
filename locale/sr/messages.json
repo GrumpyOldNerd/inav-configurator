@@ -6869,9 +6869,6 @@
   "backupRestoreBackupFailed": {
     "message": "Pravljenje rezervne kopije nije uspelo."
   },
-  "backupRestoreRestoreComplete": {
-    "message": "Konfiguracija je vraćena. Kontroler leta se ponovo pokreće."
-  },
   "backupRestoreRestoreCancelled": {
     "message": "Vraćanje je otkazano."
   },
@@ -6887,17 +6884,8 @@
   "backupRestoreStatusRestoringProgress": {
     "message": "Vraćanje konfiguracije... ($1 / $2)"
   },
-  "backupRestoreRestoreAborted": {
-    "message": "Vraćanje je obustavljeno — podešavanja NISU sačuvana."
-  },
   "backupRestoreErrorTitle": {
     "message": "Greške tokom vraćanja"
-  },
-  "backupRestoreErrorText": {
-    "message": "Kontroler leta je prijavio sledeće greške. Možete ipak sačuvati podešavanja ili prekinuti bez čuvanja."
-  },
-  "backupRestoreErrorAbort": {
-    "message": "Prekini (bez čuvanja)"
   },
   "backupRestoreErrorSave": {
     "message": "Ipak sačuvaj"

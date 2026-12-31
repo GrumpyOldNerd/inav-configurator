@@ -25,7 +25,7 @@ let lastAutoBackup = null;
 
 /**
  * Backup & Restore module for INAV flight controller settings.
- * Uses CLI text protocol (diff all / batch commands) over the active connection.
+ * Uses CLI text protocol (diff all) over the active connection.
  */
 const BackupRestore = {
     _receiveCallback: null,
@@ -110,7 +110,8 @@ const BackupRestore = {
                     }
                 }
 
-                if (this._cliBuffer === '# ' && (command !== 'diff all' || DIFF_COMPLETE.test(this._outputHistory))) {
+                // no prompt follows a 'save', the firmware restarts
+                if (this._cliBuffer === 'Rebooting' || this._cliBuffer === '# ' && (command !== 'diff all' || DIFF_COMPLETE.test(this._outputHistory))) {
                     if (timeoutHandle) {
                         clearTimeout(timeoutHandle);
                     }
@@ -158,15 +159,6 @@ const BackupRestore = {
         return new Promise((resolve) => {
             this._cleanup();
             this._sendString('exit\r', () => {
-                setTimeout(resolve, 500);
-            });
-        });
-    },
-
-    _saveCli() {
-        return new Promise((resolve) => {
-            this._cleanup();
-            this._sendString('save\r', () => {
                 setTimeout(resolve, 500);
             });
         });
@@ -311,7 +303,8 @@ const BackupRestore = {
             .filter(line => {
                 if (line.length === 0 || line.startsWith('#')) return false;
                 const lower = line.toLowerCase();
-                if (lower === 'save' || lower === 'exit') return false;
+                // After an error in a batch the firmware refuses 'save'
+                if (lower === 'save' || lower === 'exit' || lower === 'batch start') return false;
                 return true;
             });
 
@@ -355,7 +348,9 @@ const BackupRestore = {
     },
 
     async saveAndReboot() {
-        await this._saveCli();
+        if (!(await this._sendCommand('save')).endsWith('Rebooting')) {
+            throw new Error('The flight controller refused to save');
+        }
     },
 
     async abortRestore() {

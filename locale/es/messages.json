@@ -7638,9 +7638,6 @@
     "backupRestoreBackupFailed": {
         "message": "Error en la copia de seguridad."
     },
-    "backupRestoreRestoreComplete": {
-        "message": "Configuración restaurada. La controladora de vuelo se está reiniciando."
-    },
     "backupRestoreRestoreCancelled": {
         "message": "Restauración cancelada."
     },
@@ -7656,17 +7653,8 @@
     "backupRestoreStatusRestoringProgress": {
         "message": "Restaurando la configuración... ($1 / $2)"
     },
-    "backupRestoreRestoreAborted": {
-        "message": "Restauración abortada — los ajustes NO se han guardado."
-    },
     "backupRestoreErrorTitle": {
         "message": "Errores durante la restauración"
-    },
-    "backupRestoreErrorText": {
-        "message": "La controladora de vuelo ha informado de los siguientes errores. Puedes guardar los ajustes de todos modos o abortar sin guardar."
-    },
-    "backupRestoreErrorAbort": {
-        "message": "Abortar (no guardar)"
     },
     "backupRestoreErrorSave": {
         "message": "Guardar de todos modos"

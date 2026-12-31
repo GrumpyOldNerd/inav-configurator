@@ -6594,9 +6594,6 @@
     "backupRestoreBackupFailed": {
         "message": "Backup fallito."
     },
-    "backupRestoreRestoreComplete": {
-        "message": "Configurazione ripristinata. Il flight controller si sta riavviando."
-    },
     "backupRestoreRestoreCancelled": {
         "message": "Ripristino annullato."
     },
@@ -6612,17 +6609,8 @@
     "backupRestoreStatusRestoringProgress": {
         "message": "Ripristino configurazione... ($1 / $2)"
     },
-    "backupRestoreRestoreAborted": {
-        "message": "Ripristino interrotto — le impostazioni NON sono state salvate."
-    },
     "backupRestoreErrorTitle": {
         "message": "Errori durante il ripristino"
-    },
-    "backupRestoreErrorText": {
-        "message": "I seguenti errori sono stati segnalati dal flight controller. Puoi salvare comunque le impostazioni oppure interrompere senza salvare."
-    },
-    "backupRestoreErrorAbort": {
-        "message": "Interrompi (non salvare)"
     },
     "backupRestoreErrorSave": {
         "message": "Salva comunque"

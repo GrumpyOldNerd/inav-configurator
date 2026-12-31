@@ -7107,13 +7107,13 @@
         "message": "Backup fehlgeschlagen."
     },
     "backupRestoreRestoreComplete": {
-        "message": "Konfiguration wiederhergestellt. Flight Controller startet neu."
+        "message": "Einstellungen gespeichert. Flight Controller startet neu."
     },
     "backupRestoreRestoreCancelled": {
         "message": "Wiederherstellung abgebrochen."
     },
     "backupRestoreRestoreFailed": {
-        "message": "Wiederherstellung fehlgeschlagen."
+        "message": "Wiederherstellung fehlgeschlagen. Prüfe vor dem Flug alle Einstellungen."
     },
     "backupRestoreFlashCompleteBackupSaved": {
         "message": "Flashen abgeschlossen. Konfigurations-Backup wurde gespeichert."
@@ -7125,16 +7125,16 @@
         "message": "Stelle Konfiguration wieder her... ($1 / $2)"
     },
     "backupRestoreRestoreAborted": {
-        "message": "Wiederherstellung abgebrochen — Einstellungen wurden NICHT gespeichert."
+        "message": "Wiederherstellung abgebrochen. Prüfe vor dem Flug alle Einstellungen."
     },
     "backupRestoreErrorTitle": {
         "message": "Fehler bei der Wiederherstellung"
     },
     "backupRestoreErrorText": {
-        "message": "Die folgenden Fehler wurden vom Flight Controller gemeldet. Du kannst die Einstellungen trotzdem speichern oder ohne Speichern abbrechen."
+        "message": "Bei der Wiederherstellung sind folgende Fehler aufgetreten. Du kannst die übrigen Einstellungen trotzdem speichern oder abbrechen. Ein Teil kann schon gespeichert sein, ein Abbruch bringt die alten Einstellungen dann nicht zurück."
     },
     "backupRestoreErrorAbort": {
-        "message": "Abbrechen (nicht speichern)"
+        "message": "Abbrechen"
     },
     "backupRestoreErrorSave": {
         "message": "Trotzdem speichern"

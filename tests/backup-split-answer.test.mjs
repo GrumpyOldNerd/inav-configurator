@@ -65,7 +65,8 @@ function setup(pieceSize, settings = SETTINGS, writeError = null) {
                 const command = text.trim();
                 commands.push(command);
                 const answer = command === 'diff all' ? settings : command === 'bad' ? '### ERROR: Unknown command\r\n' : '';
-                output(`${command}\r\n${answer}\r\n# `);
+                const saves = command === 'save' && !(commands.includes('batch start') && commands.includes('bad'));
+                output(`${command}\r\n${saves ? 'Saving\r\nRebooting' : `${answer}\r\n# `}`);
             }
             callback?.();
         },
@@ -154,4 +155,12 @@ test('a restore assigns every answer to its own line', async () => {
         assert.deepEqual(commands, ['set name = A', 'bad', 'set name = B', 'bad']);
         assert.deepEqual(errors, ['Line 2: bad → ### ERROR: Unknown command', 'Line 4: bad → ### ERROR: Unknown command'], `pieces of ${size}`);
     }
+});
+
+test("after a rejected line the other settings are saved, a refused 'save' is an error", async () => {
+    const { BackupRestore } = setup(1000);
+    await BackupRestore.performRestore('batch start\nset name = A\nbad\n');
+    await BackupRestore.saveAndReboot();
+    await BackupRestore._sendCommand('batch start');
+    await assert.rejects(BackupRestore.saveAndReboot());
 });

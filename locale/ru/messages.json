@@ -6688,9 +6688,6 @@
     "backupRestoreBackupFailed": {
         "message": "Ошибка резервного копирования."
     },
-    "backupRestoreRestoreComplete": {
-        "message": "Конфигурация восстановлена. Полётный контроллер перезагружается."
-    },
     "backupRestoreRestoreCancelled": {
         "message": "Восстановление отменено."
     },
@@ -6706,17 +6703,8 @@
     "backupRestoreStatusRestoringProgress": {
         "message": "Восстановление конфигурации... ($1 / $2)"
     },
-    "backupRestoreRestoreAborted": {
-        "message": "Восстановление прервано — настройки НЕ были сохранены."
-    },
     "backupRestoreErrorTitle": {
         "message": "Ошибка в процессе восстановления"
-    },
-    "backupRestoreErrorText": {
-        "message": "Полётный контроллер сообщил о следующих ошибках. Вы можете всё равно сохранить настройки или прервать процесс без сохранения."
-    },
-    "backupRestoreErrorAbort": {
-        "message": "Отмена (Не сохранять)"
     },
     "backupRestoreErrorSave": {
         "message": "Всё равно сохранить"

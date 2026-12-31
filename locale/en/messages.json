@@ -9790,13 +9790,13 @@
         "message": "Backup failed."
     },
     "backupRestoreRestoreComplete": {
-        "message": "Configuration restored. Flight controller is rebooting."
+        "message": "Settings saved. Flight controller is rebooting."
     },
     "backupRestoreRestoreCancelled": {
         "message": "Restore cancelled."
     },
     "backupRestoreRestoreFailed": {
-        "message": "Restore failed."
+        "message": "Restore failed. Check all settings before you fly."
     },
     "backupRestoreFlashCompleteBackupSaved": {
         "message": "Flash complete. Configuration backup was saved."
@@ -9808,16 +9808,16 @@
         "message": "Restoring configuration... ($1 / $2)"
     },
     "backupRestoreRestoreAborted": {
-        "message": "Restore aborted — settings were NOT saved."
+        "message": "Restore aborted. Check all settings before you fly."
     },
     "backupRestoreErrorTitle": {
         "message": "Errors During Restore"
     },
     "backupRestoreErrorText": {
-        "message": "The following errors were reported by the flight controller. You can save the settings anyway or abort without saving."
+        "message": "The following errors occurred during the restore. You can save the other settings anyway or abort. Some settings may already be stored, so an abort may not bring the old ones back."
     },
     "backupRestoreErrorAbort": {
-        "message": "Abort (Don't Save)"
+        "message": "Abort"
     },
     "backupRestoreErrorSave": {
         "message": "Save Anyway"
