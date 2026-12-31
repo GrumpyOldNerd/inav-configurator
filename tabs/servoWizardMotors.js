@@ -328,6 +328,9 @@ function motorModelState(labels) {
         pick: locating, pickable: locating ? [...motorOrderOf(W.build).map((id) => motorPartId(W.build, id)), ...tilts] : [] };
 }
 
+// What the box of the step shows: with a motor picked it asks for the direction
+const motorPhase = () => S.phase + S.picked;
+
 // Camera of the step: along the thrust of the picked motor, from where its direction is judged
 const motorDirection = () => (S.phase === 'locating' && S.picked ? motorViewDirection(W.build, viewOf(S.picked)) : null);
 
@@ -347,6 +350,6 @@ const MOTOR_ACTIONS = {
 };
 
 export {
-    hasMotorStep, toMotors, enterMotors, contentMotors, summaryMotors, motorLabels, motorModelState, motorDirection, pickMotor,
+    hasMotorStep, toMotors, enterMotors, contentMotors, summaryMotors, motorLabels, motorModelState, motorDirection, motorPhase, pickMotor,
     stopMotorStep, cleanupMotorStep, bindMotors, MOTOR_ACTIONS,
 };
