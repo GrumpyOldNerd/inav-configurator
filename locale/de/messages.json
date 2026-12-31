@@ -6158,6 +6158,9 @@
     "mspSaveHeld": {
         "message": "<span style=\"color: red\">Geht gerade nicht, nichts gespeichert.</span> Der Flight Controller hat erst einen Teil der neuen Mischer- oder Servo-Einstellungen, und nichts kann speichern, bis alle geschrieben sind. Kommt diese Meldung wieder, trenne den Flight Controller von USB und Akku, stecke ihn wieder an und klicke auf Verbinden."
     },
+    "mspSaveHeldBooted": {
+        "message": "<span style=\"color: red\">Vor dem Flug prüfen:</span> Der Flight Controller hat zuletzt nur einen Teil neuer Mischer- oder Servo-Einstellungen bekommen. Er ist seitdem neu gestartet und hat normalerweise wieder die früheren Einstellungen. Hat er zwischendurch selbst gespeichert, ist dieser Teil geblieben. Prüfe Motorreihenfolge, Drehrichtungen und Ruder."
+    },
     "illegalStateRestartRequired": {
         "message": "Ungültiger Zustand. Neustart erforderlich."
     },

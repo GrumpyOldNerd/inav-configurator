@@ -841,9 +841,11 @@ $(function() {
                 $(this).val(FC.CONFIG.profile);
                 return;
             }
-            MSP.send_message(MSPCodes.MSP_SELECT_SETTING, [profile], false, function () {
+            if (!MSP.send_message(MSPCodes.MSP_SELECT_SETTING, [profile], false, function () {
                 GUI.log(i18n.getMessage('setControlProfile', [profile + 1]));
-            });
+            })) {
+                $(this).val(FC.CONFIG.profile); // refused while saves are held
+            }
         });
 
         var batteryprofile_e = $('#batteryprofilechange');
@@ -854,9 +856,11 @@ $(function() {
                 $(this).val(FC.CONFIG.battery_profile);
                 return;
             }
-            MSP.send_message(MSPCodes.MSP2_INAV_SELECT_BATTERY_PROFILE, [batteryprofile], false, function () {
+            if (!MSP.send_message(MSPCodes.MSP2_INAV_SELECT_BATTERY_PROFILE, [batteryprofile], false, function () {
                 GUI.log(i18n.getMessage('setBatteryProfile', [batteryprofile + 1]));
-            });
+            })) {
+                $(this).val(FC.CONFIG.battery_profile); // refused while saves are held
+            }
         });
 
     });

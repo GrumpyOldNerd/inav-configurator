@@ -3370,7 +3370,8 @@ async function restoreDeflectionBackup(backup, indexes, rules, profile) {
         if (rules.length && await fcIo.mixerProfile() === profile) {
             for (const r of rules) await writeServoRule(r.slot, { ...r, rate: r.loaded });
         }
-        await fcIo.readServoConfig();
+        const back = await fcIo.readServoConfig();
+        if (!indexes.every((i) => sameServoConfig(back[i], backup[i]))) throw new Error(t('servoWizardPart_servoConfig'));
         if (rules.length) await fcIo.readServoRules();
         const mixed = await mixedByThrows();
         if (!mixed) {

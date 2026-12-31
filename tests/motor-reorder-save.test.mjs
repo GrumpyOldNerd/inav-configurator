@@ -403,7 +403,9 @@ describe('saving the motor order of a multirotor', () => {
         fc.fault = (name) => (name === 'MSP2_INAV_MISC2' ? 'refused' : undefined);
         assert.ok((await reconnect(fc, 5)).every(Boolean), 'not known whether it has booted');
         fc.fault = () => {};
+        assert.ok(!GUI.logged.includes('mspSaveHeldBooted'));
         assert.ok((await reconnect(fc, 5)).every((r) => !r), 'power cycled');
+        assert.equal(GUI.logged.at(-1), 'mspSaveHeldBooted', 'the FC may have saved the part itself');
     });
 
     // Else it would save what the way back has written until then

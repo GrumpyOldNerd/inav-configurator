@@ -45,5 +45,6 @@ export async function checkHeldSaves() {
     // starts with the seconds since boot (fc_msp.c); 3 s for its rounding and the computer's clock
     if (reply && !reply.error && now - reply.data.getUint32(0, true) * 1000 > at + 3000) {
         releaseSaves();
+        GUI.log(i18n.getMessage('mspSaveHeldBooted')); // the FC may have saved the part itself before
     }
 }

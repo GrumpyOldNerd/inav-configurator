@@ -6,6 +6,7 @@ import MSPCodes from './../js/msp/MSPCodes';
 import MSP from './../js/msp';
 import GUI from './../js/gui';
 import FC from './../js/fc';
+import { mustWaitForSaves } from './../js/heldSaves';
 import timeout from './../js/timeouts';
 import { refusedByFc } from './../js/mspWriteOutcome';
 import interval from './../js/intervals';
@@ -212,6 +213,7 @@ calibrationTab.initialize = function (callback) {
     }
 
     function calibrateNew() {
+        if (mustWaitForSaves()) return; // the FC saves when it is done
         var newStep = null,
             $button = $(this);
 
@@ -314,6 +316,7 @@ calibrationTab.initialize = function (callback) {
         }
 
         $('#mag_btn').on('click', function () {
+            if (mustWaitForSaves()) return; // the FC saves when it is done
             // Snapshot before the spin so we can tell whether the firmware's
             // auto-detect actually changed anything (see reportMagCalibrationOrientation).
             var magAlignBefore = FC.hasCalibrationOrientationDetection() ? getMagAlignmentSettings() : null;
@@ -362,6 +365,7 @@ calibrationTab.initialize = function (callback) {
         });
 
         $('#opflow_btn').on('click', function () {
+            if (mustWaitForSaves()) return; // the FC saves when it is done
             MSP.send_message(MSPCodes.MSP2_INAV_OPFLOW_CALIBRATION, false, false, logCalibrationStart('initialSetupOpflowCalibStarted'));
 
             var button = $(this);

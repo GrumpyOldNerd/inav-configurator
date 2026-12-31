@@ -56,7 +56,7 @@ function wizard(build, { servos = {}, lcs = {}, rules = [], result = null, key =
         readLogicConditionsPlain: () => copy(lcAsLoaded),
         logicConditionPayload: (c) => c,
         mspCall: async (_, { index, role, ...c }) => { fc.lc[index] = { ...c }; },
-        fcIo: { writeServoConfig: async (i, c) => { fc.servo[i] = { ...c }; }, readServoConfig: async () => copy(fc.servo),
+        fcIo: { writeServoConfig: async (i, c) => { if (!fc.deaf) fc.servo[i] = { ...c }; }, readServoConfig: async () => copy(fc.servo),
             readServoRules: async () => copy(fc.rules), isArmed: async () => !!fc.armed, mixerProfile: async () => 0 },
         // both mixer profiles around the Throws Wizard's save: servo-wizard-profile-switch.test.mjs
         holdSaves: noop, releaseSaves: noop, throwsBefore: null, readBeforeThrows: async () => ({ profile: 0, own: { servoRules: copy(fc.rules) } }), readBesidePage: async () => ({}), profileChanges: () => [], mixedByThrows: async () => null,
@@ -67,7 +67,10 @@ function wizard(build, { servos = {}, lcs = {}, rules = [], result = null, key =
         requireRunProfile: noop, requirePlanned: noop, tuningKind: () => null, putServoRules: (r) => { fc.rules = r; }, motorPlanFor: () => ({ write: false }), ControlPose: function Pose() {},
         servoOutputs: (n) => ({ positions: Array.from({ length: n }, (_, p) => ({ label: `S${p + 1}` })) }),
         saveToEeprom: async () => {
-            if (fc.refuses) throw new Error('refused');
+            if (fc.refuses) {
+                fc.deaf = fc.refuses === 'and the way back';
+                throw new Error('refused');
+            }
             fc.eeprom = copy({ servo: fc.servo, lc: fc.lc });
         },
         fcKey: () => key, showView: call('showView'), guarded: call('guarded'), ensureSession: async () => {
@@ -341,6 +344,17 @@ describe('throws set in the Throws Wizard survive the next run', () => {
         assert.equal(w.db.entry.result.throws, undefined);
         assert.deepEqual(w.fc.servo, loaded);
         assert.deepEqual(w.fc.log, ['servoDeflectionsRestored']);
+    });
+
+    test('configs that do not read back as loaded are not told as written back', async () => {
+        const w = wizard({ ailerons: 1 });
+        await w.pass(answers);
+        await w.apply();
+        const loaded = structuredClone(w.fc.servo);
+        w.fc.refuses = 'and the way back';
+        await assert.rejects(w.page.writeDeflections(set, loaded), /refused/);
+        assert.notDeepEqual(w.fc.servo, loaded);
+        assert.deepEqual(w.fc.log, ['servoDeflectionsRestoreFailed']);
     });
 });
 

@@ -84,10 +84,21 @@ function problemSubject({ motor, axis, surface }) {
 // Every profile change saves what is written so far, so only its own go through until fn has read back
 // everything (releaseSaves), as written or as it was before
 function vtolTask(fn) {
-    const own = (code, bytes) => mspCall(code, bytes, true);
+    const connection = FC.CONFIG; // a new one makes a new object, maybe of another FC
+    const sameFc = () => {
+        if (FC.CONFIG !== connection) throw new Error(t('connectionBleInterrupted'));
+    };
+    const own = async (code, bytes) => {
+        sameFc();
+        return mspCall(code, bytes, true);
+    };
     return manualMode.without(() => withPollPaused(async () => {
         try {
             const result = await fn({ ...fcIo, ...vtolSwitchIo, ...mixerIo((code, bytes) => own(code, bytes).then((r) => r.data)), writeMotorRule,
+                isArmed: async () => { // asked before the first write of every part
+                    sameFc();
+                    return vtolSwitchIo.isArmed();
+                },
                 selectProfile: (index) => own(MSPCodes.MSP2_INAV_SELECT_MIXER_PROFILE, [index]),
                 setSetting: (name, value) => {
                     holdSaves(); // the platform type goes out before the first motor rule
