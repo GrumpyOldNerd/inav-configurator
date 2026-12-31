@@ -1939,7 +1939,7 @@ function render() {
     W.tips = attachTips($boxes);
     if (W.page === 'tilt') updateTilt();
     updateModel();
-    scrollToNew(W.stepSeen, [W.page, W.selected, motorPhase()].join(), $boxes.find('.servo-wizard-box.is-active')[0]);
+    scrollToNew(W.stepSeen, W.page + motorPhase(), $boxes.find('.servo-wizard-box.is-active')[0]);
     scrollToNew(W.errorSeen, W.error, W.error && $boxes.find('.servo-wizard-error')[0]);
     // A surface is clicked but the servo still swings (the click came while another action
     // ran): stop it now
@@ -2067,6 +2067,7 @@ function showView() {
     manualMode.want('servoWizard', true).catch(logError);
     $('.tab-mixer').addClass('servo-wizard-active');
     $('#servo-wizard-view').removeClass('is-hidden').scrollTop(0);
+    W.stepSeen = {};
     W.shown = true;
     if (!W.viewer && !W.no3d) {
         const stage = $('#servo-wizard-view .servo-wizard-stage').empty()[0];

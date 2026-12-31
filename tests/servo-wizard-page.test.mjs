@@ -509,11 +509,12 @@ test('error on the page: the inserted text is escaped once, in both wizards', as
 test('a new step or message comes into view once, the page then stays where the user scrolls it', () => {
     const scrollToNew = cut(read('tabs/servoWizard.js'), 'function scrollToNew(', {});
     const seen = [];
-    const element = (name) => ({ scrollIntoView: (o) => seen.push([name, o.block]), querySelector: () => null });
+    const part = (name) => ({ scrollIntoView: (o) => seen.push([name, o.block]) });
+    const element = (name, title = null) => ({ ...part(name), querySelector: () => title });
     const page = {};
-    scrollToNew(page, 'check', element('check'));
+    scrollToNew(page, 'check', element('check', part('title')));
     scrollToNew(page, 'check', element('check drawn again'));
     scrollToNew(page, 'check, error', element('error'));
     scrollToNew(page, 'nothing to show', undefined);
-    assert.deepEqual(seen, [['check', 'nearest'], ['error', 'nearest']]);
+    assert.deepEqual(seen, [['check', 'nearest'], ['title', 'nearest'], ['error', 'nearest']]);
 });
