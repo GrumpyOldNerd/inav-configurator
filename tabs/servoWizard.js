@@ -259,7 +259,8 @@ function withTimeout(promise, ms, name) {
 // MSP request that fails if the FC did not answer (refused, given up or timed out)
 async function mspCall(code, data, ownSave) {
     const name = MSP.getCodeName(code);
-    return mspResult(await withTimeout(MSP.promise(code, data, undefined, ownSave && Date.now() + MSP_TIMEOUT_MS), MSP_TIMEOUT_MS, name), name);
+    const own = { waiting: ownSave };
+    return mspResult(await withTimeout(MSP.promise(code, data, undefined, own), MSP_TIMEOUT_MS, name).finally(() => { own.waiting = false; }), name);
 }
 
 async function loadLogicConditions() {
