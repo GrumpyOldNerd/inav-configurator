@@ -481,10 +481,10 @@ test('armed: Next writes nothing and leaves the running session alone', async ()
 
 test('a save of both profiles the FC would refuse while armed is an error, not done', async () => {
     const fc = { armed: true, saves: 0 };
-    const vtolSwitchIo = { isArmed: async () => fc.armed, readProfiles: async () => {} };
+    const vtolSwitchIo = { isArmed: async () => fc.armed, readProfiles: async () => {}, setSetting: async (name) => { sent.push(name); } };
     let released = 0;
     const sent = [];
-    const vtolTask = cutLoose(page, 'function vtolTask(fn) {', { t, vtolSwitchIo, fcIo: {}, manualMode: { without: (fn) => fn() }, MSPCodes, releaseSaves: () => { released++; },
+    const vtolTask = cutLoose(page, 'function vtolTask(fn) {', { t, vtolSwitchIo, fcIo: {}, manualMode: { without: (fn) => fn() }, MSPCodes, holdSaves: () => { sent.push('hold'); }, releaseSaves: () => { released++; },
         mspCall: async (code, data, ownSave) => { sent.push([code, ownSave]); fc.saves += code === MSPCodes.MSP_EEPROM_WRITE; return {}; }, withPollPaused: (fn) => fn(), mixerIo, writeMotorRule: null });
     await assert.rejects(vtolTask((io) => io.save()), /servoWizardArmed/);
     assert.equal(fc.saves, 0);
@@ -496,6 +496,10 @@ test('a save of both profiles the FC would refuse while armed is an error, not d
     sent.length = 0;
     await vtolTask(async (io) => { await io.selectProfile(1); await io.selectControlProfile(1); });
     assert.deepEqual(sent, [[MSPCodes.MSP2_INAV_SELECT_MIXER_PROFILE, true], [MSPCodes.MSP_SELECT_SETTING, true]]);
+    // the new platform type with the old motor rules must not be saved either
+    sent.length = 0;
+    await vtolTask((io) => io.setSetting('platform_type', 1));
+    assert.deepEqual(sent, ['hold', 'platform_type']);
     // given back to the others only once everything is written or as before
     released = 0;
     for (const [e, times] of [[{ restoreFailed: true }, 0], [{}, 0], [{ restored: true }, 1]]) {

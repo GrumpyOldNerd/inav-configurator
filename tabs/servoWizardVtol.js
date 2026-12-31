@@ -16,7 +16,7 @@ import MSPCodes from './../js/msp/MSPCodes';
 import FC from './../js/fc';
 import GUI from './../js/gui';
 import dialog from './../js/dialog';
-import { releaseSaves } from './../js/heldSaves';
+import { holdSaves, releaseSaves } from './../js/heldSaves';
 import i18n from './../js/localization';
 import { PLATFORM } from './../js/model';
 import { endStopServos, isTailsitter, planLogicConditions, provisionalMixer, TAIL, PRIMARY_ROLES, SW_LIMITS } from './../js/servoWizardGenerator';
@@ -89,6 +89,10 @@ function vtolTask(fn) {
         try {
             const result = await fn({ ...fcIo, ...vtolSwitchIo, ...mixerIo((code, bytes) => own(code, bytes).then((r) => r.data)), writeMotorRule,
                 selectProfile: (index) => own(MSPCodes.MSP2_INAV_SELECT_MIXER_PROFILE, [index]),
+                setSetting: (name, value) => {
+                    holdSaves(); // the platform type goes out before the first motor rule
+                    return vtolSwitchIo.setSetting(name, value);
+                },
                 writeServoRules: (rules) => {
                     putServoRules(rules);
                     return sendServoRules();
