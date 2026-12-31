@@ -574,3 +574,43 @@ test('MSP._enqueue retry sanity check: succeeds once the duplicate clears while 
     mspDeduplicationQueue.flush();
 });
 
+// The app counted as "in the CLI" for good, no MSP request went out any more on any later connection:
+// the FC's messages came in pieces, or the tab was left before the first one was here
+const ENTER = ['\r\nEntering C', "LI Mode, type 'exit' to return, or 'help'\r\n\r\n# "];
+const LEAVE = ['\r\nLeaving C', 'LI mode, unsaved changes lost.\r\n\r\nReboo', 'ting'];
+for (const [name, enter, leave, expected] of [
+    ['the FC reboots, its messages arrive in pieces', ENTER, LEAVE, []],
+    ['disconnected in the CLI', ENTER, [], ['exit\r']],
+    ['left before the FC has answered', [], [], ['exit\r', 'exit\r']],
+]) {
+    test(`CLI tab, ${name}: MSP requests go out again once it is left`, async () => {
+        installGlobalJQueryStub();
+        const tmpDir = mkdtempSync(join(tmpdir(), 'cli-tab-msp-polling-'));
+        tmpDirsToCleanup.push(tmpDir);
+        const [cliTab, CONFIGURATOR, timeouts, GUI, CliAutoComplete] = (await Promise.all([pathToFileURL(buildExecutableCliTabModule(tmpDir)).href,
+            realConfiguratorUrl, realTimeoutUrl, mockGuiUrl, mockCliAutoCompleteUrl].map((url) => import(url)))).map((m) => m.default);
+        const sent = [];
+        const reconnects = [];
+        const cleaned = [];
+        GUI.handleReconnect = (tab) => reconnects.push(tab);
+        CliAutoComplete.cleanup = () => cleaned.push('autocomplete');
+        CONFIGURATOR.connection = { type: 'mock', send: (data) => sent.push(Buffer.from(data).toString()), getTimeout: () => 5000 };
+        CONFIGURATOR.connectionValid = true;
+        const read = (text) => cliTab.read({ data: Buffer.from(text) });
+        const flags = () => [CONFIGURATOR.cliActive, CONFIGURATOR.cliValid];
+
+        await new Promise((done) => { cliTab.initialize(done); });
+        timeouts.add('cli_delay', () => {}, 400); // over Bluetooth
+        enter.forEach(read);
+        assert.deepEqual(flags(), [true, enter.length > 0]);
+        leave.forEach(read);
+        if (leave.length) assert.deepEqual([flags(), reconnects], [[false, false], [false]], 'connects again by itself');
+        let left = 0;
+        cliTab.cleanup(() => left++);
+        assert.deepEqual(flags(), [false, false]);
+        assert.deepEqual(['enter_cli', 'cli_delay'].map(timeouts.remove), [false, false], 'no "#" follows');
+        await new Promise((done) => { setTimeout(done, 250); });
+        assert.deepEqual([sent, left], [expected, 1]);
+        assert.equal(cleaned.length, enter.length && !leave.length ? 1 : 0, 'not set up yet, or cleaned up by the reboot');
+    });
+}

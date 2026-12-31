@@ -19,6 +19,7 @@ const cliTab = {
     outputHistory: "",
     cliBuffer: "",
     rawReceiveBuffer: new Uint8Array(0),
+    enterMessage: "", // what came before the CLI was detected, over all pieces it arrives in
     promptCallback: null,
     promptTimeoutId: null,
     GUI: {
@@ -207,6 +208,7 @@ cliTab.initialize = function (callback) {
     self.outputHistory = "";
     self.cliBuffer = "";
     self.rawReceiveBuffer = new Uint8Array(0);
+    self.enterMessage = "";
 
     const clipboardCopySupport = !!(navigator.clipboard?.writeText) || document.queryCommandSupported?.('copy');
 
@@ -544,7 +546,6 @@ cliTab.read = function (readInfo) {
         Chrome OS currently unknown
     */
     var data = removeMspFrames(new Uint8Array(readInfo.data)),
-        validateText = "",
         sequenceCharsToSkip = 0;
 
     for (var i = 0; i < data.length; i++) {
@@ -552,7 +553,7 @@ cliTab.read = function (readInfo) {
 
         if (!CONFIGURATOR.cliValid) {
             // try to catch part of valid CLI enter message
-            validateText += currentChar;
+            this.enterMessage += currentChar;
             writeToOutput(currentChar);
             continue;
         }
@@ -610,10 +611,11 @@ cliTab.read = function (readInfo) {
 
     }
 
-    if (!CONFIGURATOR.cliValid && validateText.indexOf('CLI') !== -1) {
+    if (!CONFIGURATOR.cliValid && this.enterMessage.includes('CLI')) {
         GUI.log(i18n.getMessage('cliEnter'));
         CONFIGURATOR.cliValid = true;
         this.rawReceiveBuffer = new Uint8Array(0);
+        this.enterMessage = "";
 
         if (CliAutoComplete.isEnabled() && !CliAutoComplete.isBuilding()) {
             // start building autoComplete
@@ -665,15 +667,24 @@ cliTab.cleanup = function (callback) {
     // Re-allow MSP traffic regardless of how the tab is being left.
     mspQueue.unlock();
 
-    if (!(CONFIGURATOR.connectionValid && CONFIGURATOR.cliValid && CONFIGURATOR.cliActive)) {
+    // Neither "#" may follow once the tab is left. "exit" also before the FC's message is
+    // here: the CLI may be open already, and outside of it the FC ignores that.
+    timeout.remove('enter_cli');
+    timeout.remove('cli_delay');
+    const mayBeOpen = CONFIGURATOR.connectionValid && CONFIGURATOR.cliActive;
+    const detected = CONFIGURATOR.cliValid;
+    CONFIGURATOR.cliActive = false;
+    CONFIGURATOR.cliValid = false;
+
+    if (!mayBeOpen) {
         if (callback) callback();
         return;
     }
 
-    CONFIGURATOR.cliActive = false;
-    CONFIGURATOR.cliValid = false;
-    CliAutoComplete.cleanup();
-    $(CliAutoComplete).off();
+    if (detected) { // else the page may not be set up yet
+        CliAutoComplete.cleanup();
+        $(CliAutoComplete).off();
+    }
 
     // The UI promises that disconnecting from the CLI sends "exit" so the FC
     // returns to MSP mode. Without this the FC stays in CLI mode and the next
@@ -681,6 +692,10 @@ cliTab.cleanup = function (callback) {
     // cleared first so the echoed output is not re-parsed as CLI data.
     this.send(getCliCommand('exit\r', this.cliBuffer));
     this.cliBuffer = "";
+    if (!detected) {
+        // Received together with "#", the first one does not keep the FC from opening the CLI 100 ms later
+        setTimeout(() => this.send('exit\r'), 50);
+    }
 
     if (callback) {
         // Let the in-flight "exit" bytes flush before the caller closes the port.
