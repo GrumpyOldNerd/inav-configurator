@@ -16,6 +16,7 @@ import MSPCodes from './../js/msp/MSPCodes';
 import FC from './../js/fc';
 import GUI from './../js/gui';
 import dialog from './../js/dialog';
+import { releaseSaves } from './../js/heldSaves';
 import i18n from './../js/localization';
 import { PLATFORM } from './../js/model';
 import { endStopServos, isTailsitter, planLogicConditions, provisionalMixer, TAIL, PRIMARY_ROLES, SW_LIMITS } from './../js/servoWizardGenerator';

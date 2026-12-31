@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { cut, cutLoose, read } from './helpers/cut.mjs';
 import { ServoHolder } from '../js/servoDeflections.js';
 import { leavePlan } from '../js/servoWizardUi.js';
@@ -501,6 +502,21 @@ test('a save of both profiles the FC would refuse while armed is an error, not d
         await assert.rejects(vtolTask(async () => { throw Object.assign(new Error('x'), e); }));
         assert.equal(released, times, JSON.stringify(e));
     }
+});
+
+// The test above hands releaseSaves() in, so it does not see a missing import
+test('whoever uses js/heldSaves.js imports what it uses', () => {
+    const files = ['js', 'tabs'].flatMap((dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((name) => name.endsWith('.js') && name !== 'heldSaves.js').map((name) => `${dir}/${name}`));
+    let uses = 0;
+    for (const file of files) {
+        const source = read(file).replace(/\/\/.*$/gm, '');
+        const imported = /^import \{([^}]*)\} from '[^']*\/heldSaves';$/m.exec(source)?.[1] ?? '';
+        for (const [name] of source.matchAll(/\b(holdSaves|releaseSaves|mustWaitForSaves|checkHeldSaves)(?=\()/g)) {
+            uses++;
+            assert.match(imported, new RegExp(`\\b${name}\\b`), `${file} imports ${name}`);
+        }
+    }
+    assert.ok(uses > 5);
 });
 
 test('"Identify again" while armed: refused before a servo is written, the page and its pose stay', async () => {
