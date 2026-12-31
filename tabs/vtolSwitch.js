@@ -97,6 +97,7 @@ const vtolSwitchIo = {
     writeConditions: (list) => writeLogicConditionSlots(list),
     readRanges,
     writeRanges: async (ranges) => {
+        if (!FC.MODE_RANGES.length) await readRanges(); // right after connecting (vtolReorderRecovery) no tab has read them
         if (ranges.length > FC.MODE_RANGES.length) throw new Error(i18n.getMessage('auxiliaryVtolTooManyRanges', [FC.MODE_RANGES.length]));
         const all = padded(ranges, FC.MODE_RANGES.length);
         FC.MODE_RANGES = all;

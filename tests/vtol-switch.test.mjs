@@ -415,8 +415,8 @@ test('mode ranges: read back after writing, in the Modes tab too', async () => {
     const source = read('tabs/vtolSwitch.js');
     const wanted = { id: 46, auxChannelIndex: 3, range: { start: 1300, end: 2100 } };
     const slot = () => ({ id: 0, auxChannelIndex: 0, range: { start: 900, end: 900 } });
-    const write = async (range, deaf) => {
-        const FC = { MODE_RANGES: [slot(), slot()] };
+    const write = async (range, deaf, known = [slot(), slot()]) => {
+        const FC = { MODE_RANGES: known };
         const fc = [slot(), slot()];
         const mspCall = async (code, bytes) => {
             const [index, id, auxChannelIndex, start, end] = Uint8Array.from(bytes);
@@ -426,12 +426,14 @@ test('mode ranges: read back after writing, in the Modes tab too', async () => {
         const padded = cut(source, 'function padded(', scope);
         const rangeBytes = cut(source, 'const rangeBytes = ', scope, ';\n');
         const io = cut(source, 'const vtolSwitchIo = {', { ...scope, FC, mspCall, MSPCodes: {}, padded, rangeBytes, differs,
-            readRanges: async () => fc, quietStatus: null, readConditions: null }, '\n};');
+            readRanges: async () => (FC.MODE_RANGES = fc), quietStatus: null, readConditions: null }, '\n};');
         await io.writeRanges([range]);
         return fc;
     };
     assert.deepEqual(await write(wanted), [wanted, slot()]);
     await assert.rejects(write(wanted, true), (e) => e.part === 'modes');
+    // right after connecting no tab has read them: how many the FC holds is asked first
+    assert.deepEqual(await write(wanted, false, []), [wanted, slot()]);
     // what the slider gives for 1975, and a range still on AUTO
     const [saved] = await write({ id: 1, auxChannelIndex: -1, range: { start: 1700, end: 1975.0000000000002 } });
     assert.deepEqual(saved, { id: 1, auxChannelIndex: 255, range: { start: 1700, end: 1975 } });
