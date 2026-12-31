@@ -10629,6 +10629,12 @@
     "servoWizardProblem_DIFF_THRUST_CHANNEL_RULES": {
         "message": "RC channel $1 sets the differential thrust, but servos of the other mixer profile already use it. Choose another channel."
     },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_ADJUSTMENTS": {
+        "message": "RC channel $1 sets the differential thrust, but an adjustment already uses it. Choose another channel or switch this adjustment off in the Adjustments tab."
+    },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN": {
+        "message": "The adjustments of the flight controller could not be read: it is not known whether they already use RC channel $1, which sets the differential thrust. Reconnect to read them again, or switch off \"Adjust in flight\"."
+    },
     "servoWizardProblem_CHANNEL_RADIO_CORE": {
         "message": "RC channel $1 is one of the fixed switches of the radio wizard (CH5 arm, CH6 stabilisation, CH7 RTH): $3. Choose CH8 or higher."
     },
@@ -11252,6 +11258,9 @@
     },
     "mixerVtolMode": {
         "message": "Active now: <b>$1</b> (mixer profile $2). No VTOL switch yet: set it in the Modes tab."
+    },
+    "mixerVtolModeProfile": {
+        "message": "Active now: <b>$1</b> (mixer profile $2)."
     },
     "mixerVtolModeSwitch": {
         "message": "Active now: <b>$1</b> (mixer profile $2). The VTOL switch is on CH $3."

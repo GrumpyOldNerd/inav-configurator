@@ -83,6 +83,6 @@ describe('slots something refers to', () => {
     });
 
     test('the tab gives the planner the other profile\'s servo rules', () => {
-        assert.match(slice(read('tabs/servoWizard.js'), 'function planLogic('), /planLogicConditions\([^;]*W\.otherRules, spoilerServos\)/s);
+        assert.match(slice(read('tabs/servoWizard.js'), 'function planLogic('), /planLogicConditions\([^;]*W\.otherRules, spoilerServos, W\.adjustmentChannels\)/s);
     });
 });

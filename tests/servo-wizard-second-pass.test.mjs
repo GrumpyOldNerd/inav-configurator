@@ -159,7 +159,10 @@ describe('identify again: refused, or nothing identified', () => {
         await w.pass(four);
         w.W.checks = { rollRight: true };
         w.fc.armed = true;
+        const { pose } = w.W;
+        assert.ok(pose);
         await assert.rejects(w.page.ACTIONS.redo(), /servoWizardArmed/);
+        assert.equal(w.W.pose, pose, 'the checks can still be shown');
         assert.deepEqual([w.W.page, w.W.assignment, w.W.checks], ['control', four, { rollRight: true }]);
     });
 

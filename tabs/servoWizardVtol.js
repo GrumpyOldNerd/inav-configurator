@@ -150,7 +150,7 @@ function switchProblems() {
     return [
         ...(modesAnd ? [{ code: 'MODES_AND' }] : []),
         ...(helperChannel(current.channel, { conditions, ranges, rules, current: null, ...radio }) === null ? [{ code: 'NO_FREE_CHANNEL' }] : []),
-        ...vtolSwitchProblems({ conditions, ranges, maxRanges, rules: W.otherRules, channel: current.channel }),
+        ...vtolSwitchProblems({ conditions, ranges, maxRanges, current }),
     ];
 }
 
@@ -473,6 +473,7 @@ async function holdAirplane() {
     Object.assign(W.vtol, { unlocked: null, shown: 'horizontal' });
     const result = await W.vtol.holder.hold(tiltServos().map(({ id, index }) => ({ index, us: targetOf(id, 'horizontal') })), W.vtol.configs);
     if (result === 'held') return;
+    W.vtol.shown = null;
     await W.vtol.holder.release().catch(() => {});
     throw new Error(t({ armed: 'servoWizardPoseArmed', noOutput: 'servoDeflectionsNoOutput' }[result] ?? 'servoWizardPoseLost'));
 }

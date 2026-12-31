@@ -355,6 +355,17 @@ describe('the channel is not read by anything else on the FC', () => {
         assert.deepEqual(problems(FIXED, empty(), null, rule(input)), []);
     });
 
+    test('the RC channels of the adjustments: an error on its own, also if they could not be read', () => {
+        const found = (build, channels) => planLogicConditions(build, empty(), null, [], undefined, channels).problems.map(({ code, severity, channel }) => [code, severity, channel]);
+        assert.deepEqual(found(CHANNEL, [6, 8]), [['DIFF_THRUST_CHANNEL_ADJUSTMENTS', 'error', 8]]);
+        assert.deepEqual(found(CHANNEL, [6, 9]), []);
+        assert.deepEqual(found(CHANNEL, null), [['DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN', 'error', 8]]);
+        for (const channels of [[8], null]) {
+            assert.deepEqual(found(FIXED, channels), [], 'the fixed value has no channel');
+            assert.deepEqual(found({ ...CHANNEL, diffThrustOp: null }, channels), [], 'nothing is written without the operation');
+        }
+    });
+
     test('the wizard\'s own conditions of the last run do not count, a camber switch moved onto it in the Modes tab does', () => {
         const { first, fc } = ran(CHANNEL);
         assert.deepEqual(problems(CHANNEL, fc, previous(first)), []);
@@ -577,9 +588,9 @@ const m = (yaw) => ({ throttle: 1, roll: 0, pitch: 0, yaw });
 /*
  * The page on a simulated FC, on the review page with every surface identified. rules: the FC's
  * motor rules; other: those of its other mixer profile; slots: its logic conditions; record: recovery
- * record in the store; result: of the last run.
+ * record in the store; result: of the last run; adjustments: as MSPHelper reads them, null: no answer.
  */
-function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], slots = empty(), record = null, result = null, known, armed = false, stall = 0 } = {}) {
+function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], slots = empty(), record = null, result = null, known, armed = false, stall = 0, adjustments = [] } = {}) {
     const f = simFc({ newFw, slots, armed, stall });
     const gen = generate(build);
     const s = { f, record, msp: [], log: [], probes: 0, asLoaded: copy(f.lc) };
@@ -589,7 +600,7 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], sl
     const noop = async () => {};
     const env = { ...G, ...S, W, FIRST_SERVO: 1, FC: { MIXER_CONFIG: {}, MODE_RANGES: [{ id: 12, auxChannelIndex: 0, range: { start: 900, end: 2100 } }],
         LOGIC_CONDITIONS_STATUS: { getAll: () => f.state } },
-    MSPCodes: { MSP_MODE_RANGES: 'ranges', MSP_SET_MODE_RANGE: 'setRange', MSP2_INAV_LOGIC_CONDITIONS_STATUS: 'status', MSP2_INAV_SET_LOGIC_CONDITIONS: 'setLc' },
+    MSPCodes: { MSP_MODE_RANGES: 'ranges', MSP_ADJUSTMENT_RANGES: 'adjustments', MSP_SET_MODE_RANGE: 'setRange', MSP2_INAV_LOGIC_CONDITIONS_STATUS: 'status', MSP2_INAV_SET_LOGIC_CONDITIONS: 'setLc' },
     GUI: { connected_to: 'tcp', log: (x) => s.log.push(x) }, t: (k, a) => `${k}${a ? ` ${a}` : ''}`, plain: (k, a) => `${k} ${a}`, logError: () => {}, errorText: String,
     savedEntry: () => ({ build: gen.build, result }), helpIcon: (h) => (h ? `<tip ${h}>` : ''), problemText: (p) => p.code,
     recoveryRecord: () => s.record, writePerFc: (store, key, fc, value) => { s.record = value; }, store: {}, STORE_RECOVERY: 'r',
@@ -599,6 +610,10 @@ function wizard(build, { newFw = true, rules = [m(0.3), m(-0.3)], other = [], sl
         if (code === 'status') {
             s.probes++;
             s.probedHeld = !!s.held;
+        }
+        if (code === 'adjustments') {
+            if (!adjustments) throw new Error('No answer');
+            env.FC.ADJUSTMENT_RANGES = adjustments;
         }
         if (code === 'setLc') await f.io.write([data]);
     },
@@ -980,6 +995,44 @@ describe('the tab: the checkbox', () => {
                 assert.match(html, /<warning servoWizardApplyDiffThrustOther 20>/);
             }
         });
+    });
+
+    // auxChannelIndex 3 = CH8; adjustmentFunction 1 = RC rate, 0 = unused slot
+    const adjustment = (range, value, change = {}) => ({ slotIndex: 0, auxChannelIndex: range, range: { start: 1700, end: 2100 }, adjustmentFunction: 1, auxSwitchChannelIndex: value, ...change });
+
+    test('an adjustment on its channel, by its range or its value: said on the build page, and "to control" stops', async () => {
+        for (const [range, value] of [[3, 0], [0, 3]]) {
+            const s = wizard(ADJUST, { adjustments: [adjustment(0, 0, { adjustmentFunction: 0 }), adjustment(range, value)] });
+            await s.page.loadState();
+            assert.match(buildPage(s), /<error DIFF_THRUST_CHANNEL_ADJUSTMENTS>/);
+            await assert.rejects(s.toControl(), /DIFF_THRUST_CHANNEL_ADJUSTMENTS$/);
+            assert.deepEqual(s.f.lc, empty());
+        }
+    });
+
+    test('adjustments on other channels, unused slots and the fixed value: no conflict', async () => {
+        const free = [adjustment(2, 4), adjustment(3, 3, { adjustmentFunction: 0 }), adjustment(3, 3, { range: { start: 900, end: 900 } })];
+        for (const [build, adjustments] of [[ADJUST, free], [TWIN, [adjustment(3, 3)]]]) {
+            const s = wizard(build, { adjustments });
+            await s.page.loadState();
+            assert.ok(!buildPage(s).includes('<error'));
+            await s.toControl();
+            assert.equal(s.W.page, 'control');
+        }
+    });
+
+    test('adjustments that could not be read: the channel is refused, the fixed value goes on', async () => {
+        const s = wizard(ADJUST, { adjustments: null });
+        s.W.adjustmentChannels = []; // of the load before
+        await s.page.loadState();
+        assert.match(buildPage(s), /<error DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN>/);
+        await assert.rejects(s.toControl(), /DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN/);
+        assert.deepEqual(s.f.lc, empty());
+        const fixed = wizard(TWIN, { adjustments: null });
+        await fixed.page.loadState();
+        assert.ok(!buildPage(fixed).includes('<error'));
+        await fixed.toControl();
+        assert.deepEqual(overrides(fixed.f.lc), [0]);
     });
 
     test('a stored tick on firmware without the operation: taken off, Next stops once with the reason', async () => {

@@ -1549,9 +1549,10 @@ const isDiffThrustOverride = (c) => !!c && !!c.enabled && c.operation === LC.OP_
 
 /*
  * The differential thrust channel sets a motor mix in flight, so nothing else on the FC may read it
- * (channelProblems for the build itself): conditions, and otherRules of the other mixer profile.
+ * (channelProblems for the build itself): conditions, otherRules of the other mixer profile, and the
+ * adjustments. adjustmentChannels: the RC channels those read, null if they could not be read.
  */
-function diffThrustChannelProblems(b, conditions, otherRules) {
+function diffThrustChannelProblems(b, conditions, otherRules, adjustmentChannels) {
     if (diffThrustCount(b) !== DIFF_THRUST_OPS.length) return [];
     const channel = b.channels.diffThrust;
     const reads = (type, value) => type === LC.OPERAND_RC_CHANNEL && value === channel;
@@ -1560,6 +1561,8 @@ function diffThrustChannelProblems(b, conditions, otherRules) {
     return [
         ...(positions.length ? [{ code: 'DIFF_THRUST_CHANNEL_LOGIC', severity: 'error', channel, positions }] : []),
         ...(rcChannelsInRules(otherRules).includes(channel) ? [{ code: 'DIFF_THRUST_CHANNEL_RULES', severity: 'error', channel }] : []),
+        ...(adjustmentChannels === null ? [{ code: 'DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN', severity: 'error', channel }] : []),
+        ...(adjustmentChannels?.includes(channel) ? [{ code: 'DIFF_THRUST_CHANNEL_ADJUSTMENTS', severity: 'error', channel }] : []),
     ];
 }
 
@@ -1796,9 +1799,9 @@ function logicRoleMatches(role, c, roles) {
  * otherRules: servo rules of the other mixer profile, which stay. Empty slots they or a condition
  * refer to are not taken, except the wizard's own previous slots: what refers to those finds its
  * condition there again (differential thrust: thrustSlots). spoilerServos: servo numbers of the
- * spoilers, undefined = not known yet.
+ * spoilers, undefined = not known yet. adjustmentChannels: diffThrustChannelProblems.
  */
-function planLogicConditions(build, existing, previous, otherRules = [], spoilerServos = undefined) {
+function planLogicConditions(build, existing, previous, otherRules = [], spoilerServos = undefined, adjustmentChannels = []) {
     const prev = Array.isArray(previous) ? { lc: previous, roles: {} } : (previous || { lc: [], roles: {} });
     const prevRoles = prev.roles || {};
     const roleSlots = new Set(Object.values(prevRoles));
@@ -1831,7 +1834,7 @@ function planLogicConditions(build, existing, previous, otherRules = [], spoiler
     const leaveThrust = diffThrustOther.length > 0 && b.diffThrust === null && !b.diffThrustAdjust;
     const r = wizardLogicConditions(leaveThrust ? { ...build, diffThrustOp: null } : build, ex, prevValid ? fixed : {}, linked,
         { prevGate, referred, retract: spoilers.retract, spoilerSlots: spoilers.slots, thrustSlots });
-    const problems = [...diffThrustChannelProblems(b, ex, otherRules), ...r.problems];
+    const problems = [...diffThrustChannelProblems(b, ex, otherRules, adjustmentChannels), ...r.problems];
     if (problems.length) return { conditions: [], all: [], roles: {}, ruleConditions: {}, clears: [], diffThrustOther: [], problems };
     const used = new Set(r.conditions.map((c) => c.index));
     // a previous slot is cleared only when no condition of this run takes it

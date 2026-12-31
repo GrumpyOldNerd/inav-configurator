@@ -428,6 +428,23 @@ describe('the step on the page (tabs/servoWizardMotors.js)', () => {
         assert.deepEqual(log, ['error servoWizardPoseArmedReleased']);
     });
 
+    test('on the way to the motors the watchdog stays on, also when the hold or the restore fails', async () => {
+        const run = async (fail) => {
+            const log = [];
+            const step = (name) => async () => {
+                log.push(name);
+                if (fail === name) throw new Error(name);
+            };
+            const toMotors = cut(page, 'async function toMotors() {', { hasTilt: () => true, startWatchdog: () => log.push('watchdog'),
+                endSession: step('restore'), holdAirplane: step('hold'), enterMotors: () => log.push('motors') });
+            const error = await toMotors().then(() => null, (e) => e.message);
+            return [log, error];
+        };
+        assert.deepEqual(await run(null), [['restore', 'watchdog', 'hold', 'motors'], null]);
+        assert.deepEqual(await run('hold'), [['restore', 'watchdog', 'hold'], 'hold']);
+        assert.deepEqual(await run('restore'), [['restore', 'watchdog'], 'restore']);
+    });
+
     test('nothing twitches before the props are off, and never while armed', async () => {
         const S = { phase: 'warning', propsOff: false };
         let ran = 0;

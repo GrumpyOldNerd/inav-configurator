@@ -124,10 +124,14 @@ function cleanupMotorStep() {
 // From the review (or the tilt positions): the servos back as before, the tilt servos held
 // horizontal, then the probe whether the firmware can twitch at all
 async function toMotors() {
-    await endSession();
+    // the watchdog on again first: a step that fails leaves the tilt page with servos it may hold
+    try {
+        await endSession();
+    } finally {
+        if (hasTilt()) startWatchdog();
+    }
     await holdAirplane();
     enterMotors();
-    if (hasTilt()) startWatchdog();
 }
 
 // Also straight here without servos, after the boot with the provisional mixer

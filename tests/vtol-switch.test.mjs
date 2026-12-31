@@ -214,6 +214,7 @@ test('refuses what would collide', () => {
     assert.deepEqual(plan({}, { ranges: [...range(BOX.ANGLE, 3), ...range(0, 3)] }), ['CHANNEL_USED_BY_MODE', 'CHANNEL_USED_BY_MODE']);
     assert.deepEqual(plan({}, { ranges: range(BOX.MIXER_TRANSITION, 3) }), ['MODE_ALREADY_USED']);
     assert.deepEqual(plan({}, { ranges: range(BOX.ANGLE, 2) }), []);
+    assert.deepEqual(plan({}, { ranges: [{ id: BOX.ANGLE, auxChannelIndex: 3, range: { start: 900, end: 900 } }] }), [], 'an empty range');
 });
 
 // FC for applyVtolSwitch: profiles with their settings, a global setting only with the controller
@@ -572,12 +573,25 @@ test('Modes tab: a switch that shares its channel with another mode, as set up b
     assert.deepEqual(await save([{ ...angle, auxChannelIndex: 4 }]), 'CHANNEL_USED_BY_MODE', 'moved onto another mode');
 });
 
-test('a switch written anew keeps a channel it shares, a new one does not get one (js/vtolWrite.js writeFinalVtol)', () => {
+test('a switch written anew keeps a channel it shares and its slots, a new one gets neither (js/vtolWrite.js writeFinalVtol)', () => {
     const angle = { id: BOX.ANGLE, auxChannelIndex: SWITCH.channel - 5, range: { start: 1700, end: 2100 } };
     const plan = (kept) => planVtolSwitch({ ...SWITCH, controller: true }, { ...emptyFc(), ranges: [angle], current: null, kept }).problems.map((p) => p.code);
-    assert.deepEqual(plan(SWITCH.channel), []);
-    assert.deepEqual(plan(9), ['CHANNEL_USED_BY_MODE']);
+    assert.deepEqual(plan({ channel: SWITCH.channel, slots: [] }), []);
+    assert.deepEqual(plan({ channel: 9, slots: [] }), ['CHANNEL_USED_BY_MODE']);
     assert.deepEqual(plan(undefined), ['CHANNEL_USED_BY_MODE']);
+    // the old switch is cleared before; a condition of the user's still refers to its slot 2
+    const conditions = emptyFc().conditions;
+    conditions[40] = { ...EMPTY_LOGIC_CONDITION, enabled: 1, activatorId: 2, operation: 1, operandAType: 1, operandAValue: 7, operandBValue: 1600 };
+    const slots = (kept) => planVtolSwitch({ ...SWITCH, controller: true }, { ...emptyFc(), conditions, current: null, kept }).conditions.map((c) => c.index);
+    assert.ok(slots({ channel: SWITCH.channel, slots: [0, 1, 2, 3, 4] }).includes(2), 'its own slot');
+    assert.ok(!slots(undefined).includes(2), 'a new switch: not a slot something refers to');
+});
+
+test('Modes tab: a problem names the mode, by its id where this configurator does not know it', () => {
+    const FC = { AUX_CONFIG: ['ARM', 'ANGLE'], AUX_CONFIG_IDS: [0, 1] };
+    const texts = cut(read('tabs/vtolSwitch.js'), 'function problemTexts(', { FC, i18n: { getMessage: (key, [mode, free]) => `${key}:${mode}:${free}` } });
+    assert.deepEqual(texts([{ code: 'CHANNEL_USED_BY_MODE', id: 1 }, { code: 'CHANNEL_USED_BY_MODE', id: 77 }, { code: 'NO_FREE_LOGIC_CONDITIONS', needed: 15, free: 14 }]),
+        ['auxiliaryVtolProblem_CHANNEL_USED_BY_MODE:ANGLE:', 'auxiliaryVtolProblem_CHANNEL_USED_BY_MODE:#77:', 'auxiliaryVtolProblem_NO_FREE_LOGIC_CONDITIONS:15:14']);
 });
 
 test('helper channel: not one a head tracker of type DJI_RC reads', async () => {

@@ -190,13 +190,14 @@ function matchSlots(conditions, holdState, base) {
  *             channels from 1, helper from helperChannel(); null removes the switch
  * conditions: all slots of the FC; ranges: FC.MODE_RANGES without empty ones
  * current:    readVtolSwitch() of both
- * kept:       without current, the channel of a switch that is written anew (js/vtolWrite.js writeFinalVtol)
+ * kept:       without current, a switch that is written anew (js/vtolWrite.js writeFinalVtol): its
+ *             slots and its channel stay its own
  * rules:      servo rules [{ rate, condition }]; an empty slot they or other conditions refer to is not free
  * maxRanges:  ranges the FC can hold
  * Returns { conditions: [{ index, ... }] to write, ranges: the complete new list,
  * problems: [{ code, ... }] }; with problems nothing to write.
  */
-function planVtolSwitch(wanted, { conditions, ranges, current, maxRanges, rules = [], kept = current?.channel }) {
+function planVtolSwitch(wanted, { conditions, ranges, current, maxRanges, rules = [], kept = current }) {
     const own = current ? modeRanges(current) : [];
     const others = ranges.filter((r) => !own.some((o) => sameRange(o, r)));
     const cleared = (slots) => slots.map((index) => ({ index, ...EMPTY_LOGIC_CONDITION }));
@@ -206,6 +207,7 @@ function planVtolSwitch(wanted, { conditions, ranges, current, maxRanges, rules 
     const count = s.controller ? CONTROLLER_COUNT : TIMED_COUNT;
     const usable = new Set(current?.slots);
     const linked = linkedLogicConditions(conditions.map((c, i) => (usable.has(i) ? null : c)), rules);
+    kept?.slots.forEach((i) => linked.delete(i));
     const slots = conditions.map((c, i) => (usable.has(i) || (isFreeLogicCondition(c) && !linked.has(i)) ? i : -1)).filter((i) => i >= 0).slice(0, count);
     const mine = modeRanges(s);
     const problems = [];
@@ -214,7 +216,7 @@ function planVtolSwitch(wanted, { conditions, ranges, current, maxRanges, rules 
     // any other range of these modes could change the profile behind the switch
     others.filter(changesProfile).forEach((r) => problems.push({ code: 'MODE_ALREADY_USED', id: r.id }));
     // another mode on its channel would switch with it. A switch that keeps its channel may share it, as set up before
-    others.filter((r) => kept !== s.channel && !changesProfile(r) && r.auxChannelIndex === s.channel - SW_LIMITS.RC_CHANNEL_MIN)
+    others.filter((r) => kept?.channel !== s.channel && !changesProfile(r) && isUsedRange(r) && r.auxChannelIndex === s.channel - SW_LIMITS.RC_CHANNEL_MIN)
         .forEach((r) => problems.push({ code: 'CHANNEL_USED_BY_MODE', id: r.id }));
     if (problems.length) return { conditions: [], ranges, problems };
 
@@ -272,7 +274,8 @@ const sameSwitch = (a, b) => (a && b ? ['channel', 'low', 'high'].every((k) => a
  *   ranges: the mode ranges, for a switch of the user's own on MIXER PROFILE 2,
  *   otherUsed: the other mixer profile has motor rules
  * Returns { platform: the one to show, locked, mode }. mode, for a VTOL: { hover, profile: from 1,
- * channel: of the switch or null }, else null. A VTOL has the preset, the switch or, set up by hand,
+ * channel: of the switch or null, offered: the Modes tab offers the VTOL switch (tabs/vtolSwitch.js
+ * isVtolAircraft) }, else null. A VTOL has the preset, the switch or, set up by hand,
  * two profiles in use; a multirotor in the first of two is no sign of one.
  */
 function vtolMixerView({ platformType, vtolPreset, mixerProfile, vtolSwitch, ranges = [], otherUsed }) {
@@ -281,7 +284,8 @@ function vtolMixerView({ platformType, vtolPreset, mixerProfile, vtolSwitch, ran
     const own = ranges.find((r) => r.id === BOX.MIXER_PROFILE_2 && isUsedRange(r));
     const channel = vtolSwitch?.channel ?? (own ? own.auxChannelIndex + SW_LIMITS.RC_CHANNEL_MIN : null);
     const vtol = vtolPreset || channel !== null || (otherUsed && !(hover && mixerProfile === 0));
-    const mode = vtol && mixerProfile >= 0 ? { hover, profile: mixerProfile + 1, channel } : null;
+    const offered = !!vtolPreset || !!vtolSwitch || mixerProfile === 1;
+    const mode = vtol && mixerProfile >= 0 ? { hover, profile: mixerProfile + 1, channel, offered } : null;
     return { platform: locked ? PLATFORM.AIRPLANE : Number(platformType), locked, mode };
 }
 
@@ -330,7 +334,7 @@ async function applyVtolSwitch(wanted, state, io) {
         await io.writeRanges(plan.ranges);
         await io.save();
     };
-    const plan = (s) => planVtolSwitch(s, { conditions, ranges: others, current, maxRanges, rules: state.rules, kept: current?.channel ?? state.kept });
+    const plan = (s) => planVtolSwitch(s, { conditions, ranges: others, current, maxRanges, rules: state.rules, kept: state.kept });
 
     try {
         if (sameSwitch(wanted, current)) {

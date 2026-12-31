@@ -149,6 +149,7 @@ const W = {
     outputsReported: false, // the FC told which output drives what since its last boot
     backup: null,
     otherRules: [],      // servo rules of the other mixer profile
+    adjustmentChannels: null, // RC channels the adjustments read, null = not read (loadState)
     sbus: false,
     servoProtocol: null,
     modeRanges: null,    // used mode ranges, null = not read (loadState)
@@ -1598,7 +1599,7 @@ function lastLogic() {
 // Logic conditions of a build on an FC that holds `existing`, with the last run's from the store.
 // spoilerServos: servo numbers of the spoilers, undefined before they are identified
 function planLogic(lcBuild, existing, spoilerServos) {
-    return planLogicConditions(lcBuild, existing, lastLogic(), W.otherRules, spoilerServos);
+    return planLogicConditions(lcBuild, existing, lastLogic(), W.otherRules, spoilerServos, W.adjustmentChannels);
 }
 
 // Spoilers that do not (or may not) retract in failsafe, and conditions of the user's that override or read their channel
@@ -1624,8 +1625,8 @@ function buildLogicWarnings(g) {
         + spoilerWarnings(lc, g.build.channels.spoiler);
 }
 
-// "Adjust in flight" on a channel that a logic condition or the other mixer profile reads: the
-// errors planFinal will stop with, already on the build page
+// "Adjust in flight" on a channel that a logic condition, the other mixer profile or an adjustment
+// reads: the errors planFinal will stop with, already on the build page
 function channelReadProblems(b) {
     if (!b.diffThrustAdjust) return [];
     return planLogic({ ...b, diffThrustOp: 0 }, readLogicConditionsPlain()).problems.filter((p) => p.code.startsWith('DIFF_THRUST_CHANNEL'));
@@ -2309,6 +2310,7 @@ async function guarded(fn) {
 async function loadState() {
     // unknown until read: a read that fails on the way leaves nothing of the load before
     W.modeRanges = null;
+    W.adjustmentChannels = null;
     W.otherRules = [];
     W.ownMotorRules = null;
     W.otherMotorRules = null;
@@ -2367,6 +2369,17 @@ async function loadState() {
             }));
     } catch (e) {
         // stay unknown (null), not "none": the build page says so
+    }
+    // Adjustments read two channels: one switches the adjustment on in its range, the other changes
+    // the value (rc_adjustments.c updateAdjustmentStates, processRcAdjustments)
+    try {
+        await mspCall(MSPCodes.MSP_ADJUSTMENT_RANGES);
+        W.adjustmentChannels = FC.ADJUSTMENT_RANGES
+            // as the firmware takes them: no function or an empty range is an unused slot
+            .filter((a) => a.adjustmentFunction && a.range.start < a.range.end)
+            .flatMap((a) => [a.auxChannelIndex + 5, a.auxSwitchChannelIndex + 5]);
+    } catch (e) {
+        // stay unknown (null): no differential thrust on an RC channel then
     }
     if (isVtol()) await loadVtolState();
 }
@@ -2451,8 +2464,8 @@ function rebootFc() {
 
 async function identifyAgain() {
     await releasePose();
+    await ensureSession(); // refused while armed: the page, its pose and assignment stay
     W.pose = null;
-    await ensureSession(); // refused while armed: the page and its assignment stay
     W.assignment = [];
     W.checks = {};
     W.page = 'identify';

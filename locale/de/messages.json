@@ -7802,6 +7802,12 @@
     "servoWizardProblem_DIFF_THRUST_CHANNEL_RULES": {
         "message": "RC-Kanal $1 stellt den Differenzschub ein, wird aber schon von Servos des anderen Mixerprofils benutzt. Anderen Kanal wählen."
     },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_ADJUSTMENTS": {
+        "message": "RC-Kanal $1 stellt den Differenzschub ein, wird aber schon von einer Anpassung benutzt. Anderen Kanal wählen oder diese Anpassung im Tab „Anpassungen“ ausschalten."
+    },
+    "servoWizardProblem_DIFF_THRUST_CHANNEL_ADJUSTMENTS_UNKNOWN": {
+        "message": "Die Anpassungen des Flight Controllers konnten nicht gelesen werden: Es ist nicht bekannt, ob sie RC-Kanal $1 schon benutzen, der den Differenzschub einstellt. Neu verbinden, um sie erneut zu lesen, oder „Im Flug verstellen“ ausschalten."
+    },
     "servoWizardProblem_CHANNEL_RADIO_CORE": {
         "message": "RC-Kanal $1 gehört zu den festen Schaltern des Radio Wizards (CH5 Arm, CH6 Stabilisierung, CH7 RTH): $3. Wähle CH8 oder höher."
     },
@@ -8425,6 +8431,9 @@
     },
     "mixerVtolMode": {
         "message": "Gerade aktiv: <b>$1</b> (Mixer-Profil $2). Noch kein VTOL-Schalter: Setze ihn im Modes-Tab."
+    },
+    "mixerVtolModeProfile": {
+        "message": "Gerade aktiv: <b>$1</b> (Mixer-Profil $2)."
     },
     "mixerVtolModeSwitch": {
         "message": "Gerade aktiv: <b>$1</b> (Mixer-Profil $2). Der VTOL-Schalter liegt auf CH $3."

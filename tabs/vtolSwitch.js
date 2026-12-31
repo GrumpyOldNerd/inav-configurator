@@ -244,7 +244,9 @@ function channels() {
 
 // Texts of the problems applyVtolSwitch() refuses with
 function problemTexts(problems) {
-    const params = ({ needed, free, id }) => [needed ?? FC.AUX_CONFIG[FC.AUX_CONFIG_IDS.indexOf(id)] ?? '', free ?? ''];
+    // a mode this configurator does not know by its id
+    const mode = (id) => (id === undefined ? '' : FC.AUX_CONFIG[FC.AUX_CONFIG_IDS.indexOf(id)] ?? `#${id}`);
+    const params = ({ needed, free, id }) => [needed ?? mode(id), free ?? ''];
     return [...new Set(problems.map((p) => i18n.getMessage(`auxiliaryVtolProblem_${p.code}`, params(p))))];
 }
 
