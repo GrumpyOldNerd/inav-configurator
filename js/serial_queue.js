@@ -205,11 +205,12 @@ var mspQueue = function () {
     };
 
     // True while the FC has only a part of the mixer rules being written (js/heldSaves.js):
-    // nothing may save them then, not even the repeat of an older save. ownSave: of the write itself
+    // nothing may save them then, not even the repeat of an older save. ownSave: a save of the write
+    // itself, until then: later its caller has given up and may be writing the old rules back
     publicScope.savesHeld = false;
 
     publicScope.refusesSave = function ({ code, ownSave }) {
-        return publicScope.savesHeld && !ownSave && SAVING_CODES.has(code);
+        return publicScope.savesHeld && !(ownSave > Date.now()) && SAVING_CODES.has(code);
     };
 
     publicScope.flush = function () {

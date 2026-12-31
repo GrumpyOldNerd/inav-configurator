@@ -360,8 +360,7 @@ describe('saving the motor order of a multirotor', () => {
         assert.equal(reopen(), true);
         heldSaves.holdSaves();
         assert.equal(reopen(), false, 'a reorder would let go of rules another write left');
-        MSP.send_message(MSPCodes.MSP_EEPROM_WRITE, false, false, () => {}, undefined, true);
-        await settled(new Promise((done) => { setTimeout(done, 100); }));
+        await settled(wizardFunctions.mspCall(MSPCodes.MSP_EEPROM_WRITE, false, true));
         assert.equal(fc.saves, 2, 'the save of the write itself (VTOL)');
     });
 
@@ -405,6 +404,22 @@ describe('saving the motor order of a multirotor', () => {
         assert.ok((await reconnect(fc, 5)).every(Boolean), 'not known whether it has booted');
         fc.fault = () => {};
         assert.ok((await reconnect(fc, 5)).every((r) => !r), 'power cycled');
+    });
+
+    // Else it would save what the way back has written until then
+    test('a save of the write itself is not repeated once its caller has given up', async () => {
+        const { fc } = await opened();
+        const at = [];
+        fc.fault = () => { at.push(Date.now()); return 'silent'; };
+        for (const [name, repeated] of [['MSP_EEPROM_WRITE', false], ['MSP2_INAV_SELECT_MIXER_PROFILE', true], ['MSP_SELECT_SETTING', true]]) {
+            at.length = 0;
+            heldSaves.holdSaves();
+            assert.equal(await settled(wizardFunctions.mspCall(MSPCodes[name], [1], true)), `No answer to ${name}`);
+            const givenUp = Date.now();
+            for (let s = 0; s < 60; s++) { mock.timers.tick(1000); await new Promise(setImmediate); }
+            assert.equal(at.length > 1, repeated, `${name}: a single lost answer is made up for in time`);
+            assert.ok(at.every((t) => t < givenUp), `${name} after ${at.map((t) => t - givenUp)} ms`);
+        }
     });
 
     // What the message asks for is enough, whatever happened: nobody is locked out
