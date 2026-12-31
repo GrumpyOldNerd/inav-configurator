@@ -7,8 +7,8 @@
 
 export const BETA_NAME = "Grumpy's Unofficial Beta";
 
-// Of this Configurator. The firmware says its own only in the CLI: 1.5 in Beta 1.5 to 1.5.3, and 1.1 in Beta 1.1 to 1.4.1. All have the same source revision.
-export const BETA_VERSION = '1.5.3';
+// Of this Configurator. The firmware says its own only in the CLI: 1.5.4 here, 1.5 in Beta 1.5 to 1.5.3, and 1.1 in Beta 1.1 to 1.4.1. All have the same source revision.
+export const BETA_VERSION = '1.5.4';
 
 // Start of the bundled firmware file names, in place of "inav"
 export const BETA_FIRMWARE_PREFIX = 'inav-grumpys-unofficial-beta';

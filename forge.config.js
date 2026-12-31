@@ -245,7 +245,7 @@ export default {
       config: {
         options: {
           name: "inav-configurator-test",
-          revision: "12", // 1 and 2: the earlier test builds, 3: Beta 1.0, 4: 1.1, 5: 1.2, 6: 1.3, 7: 1.4, 8: 1.4.1, 9: 1.5, 10: 1.5.1, 11: 1.5.2
+          revision: "13", // 1 and 2: the earlier test builds, 3: Beta 1.0, 4: 1.1, 5: 1.2, 6: 1.3, 7: 1.4, 8: 1.4.1, 9: 1.5, 10: 1.5.1, 11: 1.5.2, 12: 1.5.3
           productName: "INAV Configurator Grumpy's Unofficial Beta",
           categories: ["Utility"],
           icon: "./assets/linux/icon/inav_icon_128.png",
