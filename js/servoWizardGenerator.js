@@ -30,6 +30,7 @@
  */
 
 import { FAILSAFE_GATE, FLIGHT_IS_FAILSAFE, isFailsafeGate } from './gliderTriggers.js';
+import { INAV_CONSTANTS } from './transpiler/transpiler/constants.js';
 
 // Mixer input sources, src/main/flight/servos.h:27-86
 const SW_INPUT = {
@@ -1410,6 +1411,7 @@ const LC = {
     FLIGHT_ACTIVE_MIXER_PROFILE: 38,
 };
 
+const LC_COUNT = INAV_CONSTANTS.MAX_LOGIC_CONDITIONS;
 const MOTOR_LOCK = { THRESHOLD_US: 1700, DELAY_MS: 2000, COUNT: 4 };
 
 function isFreeLogicCondition(c) {
@@ -1743,7 +1745,7 @@ function sameLogicCondition(a, b) {
  *     range in the middle (two distinct slots that are no role)
  *   camberMid: NOR (11) of exactly the camberSpeed and camberThermal roles (type 4), either order
  */
-const isLcIndex = (i) => Number.isInteger(i) && i >= 0 && i < 64; // MAX_LOGIC_CONDITIONS, logic_condition.h:29
+const isLcIndex = (i) => Number.isInteger(i) && i >= 0 && i < LC_COUNT;
 
 function logicRoleMatches(role, c, roles) {
     if (!c || !c.enabled) return false;
@@ -2010,6 +2012,7 @@ export {
     SW_INPUT,
     SW_LIMITS,
     LC,
+    LC_COUNT,
     MOTOR_LOCK,
     DIFFERENTIAL,
     TAIL,

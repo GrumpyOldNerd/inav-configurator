@@ -15,15 +15,14 @@
  * (remapLogicLines).
  */
 
-import { logicRoleMatches, sameLogicCondition, isSpoilerCondition, lcLinks, DIFF_THRUST_OPS } from './servoWizardGenerator.js';
+import { LC_COUNT, logicRoleMatches, sameLogicCondition, isSpoilerCondition, lcLinks, DIFF_THRUST_OPS } from './servoWizardGenerator.js';
 import { readPerFc } from './fcIdentity.js';
 import { readVtolSwitch } from './vtolSwitch.js';
 import { LOGIC_OPERATORS } from './logicConditionOperators.js';
 import { writesOf, writtenOperand, directReads } from './transpiler/transpiler/decompile_order.js';
 import { OPERAND_TYPE } from './transpiler/transpiler/inav_constants.js';
 
-const STORE_BUILDS = 'servoWizardBuilds';
-const LC_COUNT = 64; // MAX_LOGIC_CONDITIONS, src/main/programming/logic_condition.h:29
+export const STORE_BUILDS = 'servoWizardBuilds';
 
 // { role: slot } -> { slot: role }
 const roleBySlot = (slots) => Object.fromEntries(Object.entries(slots || {}).map(([role, i]) => [i, role]));

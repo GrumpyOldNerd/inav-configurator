@@ -7,7 +7,7 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { read, cut } from './helpers/cut.mjs';
+import { read, cut, emptyLcs } from './helpers/cut.mjs';
 import * as generator from '../js/servoWizardGenerator.js';
 
 const wizard = read('tabs/servoWizard.js');

@@ -12,7 +12,7 @@
 
 import { test, describe, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { read } from './helpers/cut.mjs';
+import { copy, read, slice } from './helpers/cut.mjs';
 import { dataModule } from './helpers/dataModule.mjs';
 import { makeHarness } from './helpers/harness.mjs';
 import { motorWord } from './helpers/firmwareMotor.mjs';
@@ -40,8 +40,7 @@ const { default: MSPCodes } = await import(urls.mspCodes);
 // The on time of the FC and the clock of the computer pass only where the test says so
 mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 0, 1) });
 const tab = read('tabs/servoWizard.js');
-const copy = (x) => JSON.parse(JSON.stringify(x));
-const part = (start, end, source = tab) => { const i = source.indexOf(start); assert.ok(i >= 0, start); return source.slice(i, source.indexOf(end, i) + end.length); };
+const part = (start, end, source = tab) => slice(source, start, end);
 
 // Small lists, so that the switch can be tried at every request
 const RULES = 6;
@@ -211,7 +210,7 @@ function page(fc, { store = {}, motors = [motor(1)], armed = false } = {}) {
         return { write, rules: motors, slots: write ? MOTORS : 0, outputs: motors.length };
     };
     const env = {
-        ...G, ...S, W, FC, BitHelper, ServoMixRule, ServoMixerRuleCollection, MotorMixerRuleCollection, refusedByFc, MSPCodes, mspHelper, MSP: { getCodeName: (c) => NAMES[c] }, WIZARD_HAS_FLAPS: false, FIRST_SERVO: 1, STORE_RUN: 'runs', STORE_RUN_SINGLE: 'run', PLATFORM: { AIRPLANE: 1 }, GUI, interval,
+        ...G, ...S, W, FC, BitHelper, ServoMixRule, ServoMixerRuleCollection, MotorMixerRuleCollection, refusedByFc, MSPCodes, mspHelper, MSP: { getCodeName: (c) => NAMES[c] }, WIZARD_HAS_FLAPS: false, FIRST_SERVO: 1, STORE_RUN: 'runs', PLATFORM: { AIRPLANE: 1 }, GUI, interval,
         mspQueue: queue, holdSaves: () => { queue.savesHeld = true; }, releaseSaves: () => { queue.savesHeld = false; },
         mspCall: async (code, data) => {
             request();

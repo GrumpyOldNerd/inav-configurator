@@ -13,7 +13,7 @@
 import { test, describe, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { cut, cutLoose, read } from './helpers/cut.mjs';
+import { cut, cutLoose, read, slice } from './helpers/cut.mjs';
 import { turn, stubTexture } from './helpers/vehicle3d.mjs';
 import { startBuild, normalizeBuild, motorRulesFor, planMotorRules, usedMotorRules } from '../js/servoWizardGenerator.js';
 import { generateBuild, vtolProfiles } from '../js/vtolBuild.js';
