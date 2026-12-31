@@ -9,6 +9,7 @@
  *   Bug 4 — restore's MSP version query ran against a null FC.CONFIG
  *   Bug 5 — the unstable-releases toggle threw before the nightly list had arrived
  *   Bug 6 — the board was flashed without asking when the automatic backup had failed
+ *   Bug 7 — a page that failed to load kept every other tab locked, without a message
  */
 
 import { test, describe } from 'node:test';
@@ -251,4 +252,31 @@ describe('a failed automatic backup', () => {
             locked: false,
         });
     });
+});
+
+// ---------------------------------------------------------------------------
+// Bug 7 — the tab switch must end when the page fails to load
+// ---------------------------------------------------------------------------
+
+describe('a flasher page that fails to load does not lock the other tabs', () => {
+    const src = readFileSync(resolve(root, 'tabs/firmware_flasher.js'), 'utf8');
+    const start = src.indexOf('firmwareFlasherTab.initialize = function');
+    const body = src.slice(start, src.indexOf('\n};', start) + 3)
+        .replace("import('./firmware_flasher.html?raw')", 'page()').replaceAll('import.meta.url', "''");
+
+    for (const [name, page, load] of [
+        ['the page is missing', () => Promise.reject(new Error('no file')), () => {}],
+        ['the setup of the page throws', () => Promise.resolve({ default: '' }), () => { throw new Error('setup'); }],
+    ]) {
+        test(name, async () => {
+            const calls = [];
+            const tab = {};
+            const GUI = { load, log: (text) => calls.push(text) };
+            const $ = (selector) => ({ empty: () => calls.push(`${selector} empty`) });
+            new Function('firmwareFlasherTab', 'GUI', '$', 'i18n', 'page', 'console', 'FIRMWARE_ONLY', body)(
+                tab, GUI, $, { getMessage: (key) => key }, page, { error() {} }, null);
+            await new Promise((done) => { tab.initialize(() => { calls.push('switch ended'); done(); }); });
+            assert.deepEqual(calls, ['#content empty', 'tabLoadFailed', 'switch ended']);
+        });
+    }
 });

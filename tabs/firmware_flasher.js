@@ -1207,7 +1207,13 @@ firmwareFlasherTab.initialize = function (callback) {
         });
 
         GUI.content_ready(callback);
-    })).catch(err => console.error('Failed to load the firmware flasher tab:', err));
+    })).catch((error) => {
+        // Nothing may be flashed from a page set up in part; callback lets the other tabs open again
+        console.error('Firmware Flasher tab failed to load:', error);
+        $('#content').empty();
+        GUI.log(i18n.getMessage('tabLoadFailed'));
+        callback();
+    });
 };
 
 firmwareFlasherTab.FLASH_MESSAGE_TYPES = {NEUTRAL : 'NEUTRAL',

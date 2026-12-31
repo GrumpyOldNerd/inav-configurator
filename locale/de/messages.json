@@ -479,6 +479,9 @@
     "tabSwitchUpgradeRequired": {
         "message": "Du musst deine Firmware <strong>aktualisieren</strong>, bevor du den $1-Tab nutzen kannst."
     },
+    "tabLoadFailed": {
+        "message": "<span style=\"color: red\">Dieser Tab konnte nicht geladen werden.</span> Die anderen Tabs funktionieren weiter. Starte den Configurator neu; hilft das nicht, installiere ihn neu."
+    },
     "firmwareVersion": {
         "message": "Firmware-Version: <strong>$1</strong>"
     },
