@@ -355,7 +355,7 @@ describe('tab: what the wizard and Save say about the FC', () => {
             differs, LC_COUNT, withPollPaused: (fn) => fn(), withTimeout: (p) => p, MSP_TIMEOUT_MS: 1, loadLogicConditions: async () => {},
             servoWizard: { fc: { isArmed: async () => false, getSetting: async () => 0 } }, writeLogicConditionSlots: async () => {}, ...env,
         };
-        const all = { ...scope, SWITCH_ON: switchOn };
+        const all = { mustWaitForSaves: () => false, ...scope, SWITCH_ON: switchOn };
         return new Function(...Object.keys(all), `${source.slice(from, to)}
             // the boxes show the switch of the FC
             function wantedSwitch() { return current && { channel: current.channel, low: current.low, high: current.high }; }

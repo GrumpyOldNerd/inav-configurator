@@ -466,7 +466,8 @@ test('Modes tab: a save that does not change the switch reads nothing more than 
     assert.deepEqual(await save({ ...own }, true), ['conditions', 'ranges', 'apply'], 'a wizard\'s switch');
 });
 
-test('Modes tab: a wizard saves its switch against what the FC holds now, the tab the one in its boxes', async () => {
+test('Modes tab: a wizard saves its switch against what the FC holds now, the tab the one in its boxes, nothing while saves are held back', async () => {
+    let held = false;
     let boxes = { channel: 8, low: 1300, high: 1700 };
     let current = null;
     let others = [];
@@ -475,7 +476,7 @@ test('Modes tab: a wizard saves its switch against what the FC holds now, the ta
         let paused = false;
         const result = await cut(read('tabs/vtolSwitch.js'), 'async function save(', {
             wantedSwitch: () => boxes, SW_LIMITS: { RC_CHANNEL_MIN: 5 }, GUI: {}, i18n: { getMessage: (key) => key }, reasonText: () => '',
-            conditions: [], current, saving: false, changesProfile, isUsedRange, problemTexts: (list) => list.map((p) => `${p.code} ${p.id}`),
+            conditions: [], current, saving: false, mustWaitForSaves: () => held, changesProfile, isUsedRange, problemTexts: (list) => list.map((p) => `${p.code} ${p.id}`),
             readConditions: async () => calls.push('conditions'), readRanges: async () => calls.push('ranges'), readVtolSwitch: () => null,
             withPollPaused: async (fn) => {
                 paused = true;
@@ -493,6 +494,9 @@ test('Modes tab: a wizard saves its switch against what the FC holds now, the ta
     assert.deepEqual(await save(wizard), { result: null, calls: [['write', wizard, [], true]] });
     assert.deepEqual((await save(null)).calls.at(-1), ['write', null, [], true]);   // removes the switch
     assert.deepEqual(await save({ channel: NaN }), { result: 'auxiliaryVtolProblem_NO_CHANNEL', calls: [] });
+    held = true;   // not "restore failed": the flight controller is unchanged, the log says why
+    assert.deepEqual(await save(), { result: 'auxiliaryVtolNotSaved', calls: [] });
+    held = false;
     // a channel picked for the switch that another mode uses (CH 8: aux 3): refused; the profile modes are planVtolSwitch's
     const on = (id, auxChannelIndex, start = 1700, end = 2100) => ({ id, auxChannelIndex, range: { start, end } });
     others = [on(BOX.ANGLE, 3)];
@@ -521,7 +525,7 @@ function modesTab({ now, io }, conditions, boxes) {
         SERVO_RULES: { get: () => [], getInactive: () => [] } };
     const env = { FC, padded, io, boxes, sameSwitch, rangeBytes, readVtolSwitch, applyVtolSwitch, changesProfile, isUsedRange, SW_LIMITS: { RC_CHANNEL_MIN: 5 }, GUI: {},
         i18n: { getMessage: (key) => key }, problemTexts: (list) => list.map((p) => p.code), reasonText: (e) => e.message, mspCall: async () => {},
-        MSPCodes: {}, withPollPaused: (fn) => fn(), console: { error: () => {} } };
+        MSPCodes: {}, withPollPaused: (fn) => fn(), mustWaitForSaves: () => false, console: { error: () => {} } };
     return new Function(...Object.keys(env), 'first', `let conditions = first, current = readVtolSwitch(first, FC.MODE_RANGES), saving, written, eeprom;
         const vtolSwitchIo = io, wantedSwitch = boxes;
         const readConditions = () => io.readConditions();

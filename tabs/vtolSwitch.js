@@ -14,6 +14,7 @@ import MSPCodes from './../js/msp/MSPCodes';
 import FC from './../js/fc';
 import GUI from './../js/gui';
 import i18n from './../js/localization';
+import { mustWaitForSaves } from './../js/heldSaves';
 import { mixer } from './../js/model';
 import { SW_LIMITS } from './../js/servoWizardGenerator.js';
 import { VTOL_BOX, VTOL_SWITCH_DEFAULTS, vtolModeRanges, isUsedRange, changesProfile, sameRange, sameSwitch, readVtolSwitch, applyVtolSwitch, differs } from './../js/vtolSwitch.js';
@@ -214,6 +215,7 @@ async function save(others, ...given) {
     const taken = wanted && wanted.channel !== current?.channel
         && others.find((r) => !changesProfile(r) && isUsedRange(r) && r.auxChannelIndex === wanted.channel - SW_LIMITS.RC_CHANNEL_MIN);
     if (taken) return problemTexts([{ code: 'CHANNEL_USED_BY_MODE', id: taken.id }])[0];
+    if (mustWaitForSaves()) return i18n.getMessage('auxiliaryVtolNotSaved');
     saving = true;
     written = null;
     eeprom = null;
