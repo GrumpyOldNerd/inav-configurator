@@ -2571,7 +2571,7 @@
         "message": "Beim Speichern werden die Motorregeln des aktiven Mixer-Profils umsortiert, dann speichert der Flight Controller und startet neu."
     },
     "motorReorderExplanation": {
-        "message": "Das ist eine Alternative zum Mixer Wizard im Tab Mixer."
+        "message": "Das macht dasselbe wie der Mixer Wizard im Tab Mixer und sagt dir außerdem, wie herum jeder Motor drehen muss."
     },
     "motorReorderStart": {
         "message": "Start"
@@ -2682,7 +2682,7 @@
         "message": "Ich verstehe die Risiken, die Propeller sind entfernt."
     },
     "motorReorderRefused": {
-        "message": "Der Flight Controller hat den Motor nicht laufen lassen: Er ist scharfgeschaltet, oder den Motor gibt es nicht. Nichts wurde gespeichert."
+        "message": "Der Flight Controller hat den Motor nicht laufen lassen: Er ist scharfgeschaltet, den Motor gibt es nicht, oder ein Smart ESC ist noch nicht bereit. Nichts wurde gespeichert."
     },
     "motorReorderClickSpinning": {
         "message": "Motorausgang $1: Klicke den Motor an, der zuckt."

@@ -569,7 +569,12 @@ firmwareFlasherTab.initialize = function (callback) {
                 window.electronAPI.readFile(filename).then(response => {
 
                     if (response.error) {
-                        console.log("Error loading local file", response.erroe);
+                        console.error('Failed to load local firmware:', response.error);
+                        if (requestedAt === choiceChanges) {
+                            parsed_hex = false; // else the file loaded before would be flashed
+                            $('a.flash_firmware').addClass('disabled');
+                            $('span.progressLabel').text(i18n.getMessage('firmwareFlasherFirmwareNotLoaded'));
+                        }
                         return;
                     }
 

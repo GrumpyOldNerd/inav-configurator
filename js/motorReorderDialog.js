@@ -57,6 +57,7 @@ const state = {
     phase: PHASE.CLOSED,
     assignment: [],           // output -> position
     testOutput: -1,           // output started by a click on the finished image
+    testTimer: null,          // takes its mark away
     rotationOutput: -1,       // output whose direction is being checked
     rotationSeenAll: false,   // the last motor was shown once, so Save may come
 };
@@ -273,7 +274,8 @@ function onTargetClicked(position) {
             twitch.start(output);
             updateTargets();
             // The firmware ends the sequence by itself; drop the mark with it.
-            setTimeout(function () {
+            clearTimeout(state.testTimer);
+            state.testTimer = setTimeout(function () {
                 if (state.phase === PHASE.DONE && state.testOutput === output) {
                     state.testOutput = -1;
                     updateTargets();
@@ -428,7 +430,7 @@ function createModal() {
 
     state.modal = new jBox('Modal', {
         width: 500,     // same size as the Mixer Wizard
-        height: 560,
+        height: 580,
         closeButton: 'title',
         closeOnEsc: true,
         closeOnClick: 'overlay',

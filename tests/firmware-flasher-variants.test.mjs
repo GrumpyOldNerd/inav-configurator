@@ -305,6 +305,25 @@ describe('the flasher tab', () => {
         assert.equal(flasher.flashed.length, 1);
     });
 
+    test('a local file that cannot be read leaves nothing to flash', async () => {
+        open([variantRelease]);
+        const load = async () => {
+            flasher.element('.load_file').trigger('click');
+            await new Promise(resolve => setImmediate(resolve));
+        };
+        await load();
+        flasher.workers[0].done();
+        assert.equal(flasher.canFlash(), true);
+
+        flasher.answers.readFile = async () => ({ error: new Error('EACCES') });
+        await load();
+        assert.equal(flasher.canFlash(), false);
+        assert.equal(flasher.element('span.progressLabel').content, 'firmwareFlasherFirmwareNotLoaded');
+        flasher.element('.flash_firmware').classes.delete('disabled');
+        flasher.element('.flash_firmware').trigger('click');
+        assert.deepEqual(flasher.flashed, []);
+    });
+
     test('a failed nightly request takes the note away with the board', () => {
         flasher.answer('/inav/releases', [plainRelease]);
         flasher.choose('firmware_variant', FIRMWARE_WITH_SERVO_TESTER);
