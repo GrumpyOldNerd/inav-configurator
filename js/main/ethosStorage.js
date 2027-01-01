@@ -19,14 +19,14 @@
 
 import { randomBytes } from 'node:crypto';
 import { pathFor, normalizeRoot, backupDirName, classifyFsError } from './radioSdPlatform.js';
-import { sha256, fail, createExclusive, freshBackupDir, copyVerified, entryOf, writeNewFile, writeFailCode, readSounds, writeMissing } from './radioFiles.js';
+import { sha256, fail, createExclusive, freshBackupDir, copyVerified, entryOf, writeNewFile, writeFailCode, voiceFolder, readSounds, writeMissing } from './radioFiles.js';
 
 const MODEL_FILE = /^model\d{2}\.bin$/i;
 const FILE_MAX = 1024 * 1024;
 const FILES_MAX = 500;
 
 // deps: fs (node:fs/promises), platform, getBackupRoot: () => folder, voicesDir: folder of the bundled voices
-//       (js/radioSetup/voices.js), now: () => Date, nonce: () => string
+//       (js/radioSetup/voices.js), otherVoices: { id: folder } of those that are not, now: () => Date, nonce: () => string
 export function createEthosStorage(deps) {
     const { fs, platform } = deps;
     const P = pathFor(platform);
@@ -123,7 +123,7 @@ export function createEthosStorage(deps) {
     async function writeSounds(root, sounds) {
         if (!sounds.length) return 0;
         const folders = await voiceFolders(root);
-        const files = await Promise.all(folders.map((dir) => readSounds(fs, P, deps.voicesDir, sounds, P.basename(P.dirname(dir)).toLowerCase())));
+        const files = await Promise.all(folders.map((dir) => readSounds(P, deps, sounds, P.basename(P.dirname(dir)).toLowerCase())));
         for (const [i, dir] of folders.entries()) await writeMissing(fs, P, { dir, files: files[i], nonce });
         return folders.length;
     }
@@ -162,7 +162,7 @@ export function createEthosStorage(deps) {
                 if (taken) return fail('TARGET_EXISTS', { root: loc.root, backupDir, file, stage: 'write' });
                 const folders = await writeSounds(loc.root, sounds);
                 const final = await writeNewFile(fs, P, { dir: loc.modelsDir, name: file, data, nonce });
-                return { ok: true, root: loc.root, path: final, file, bytes: data.length, backupDir, backupFiles: backup.files, silent: sounds.length && !folders ? P.join(deps.voicesDir, sounds[0].voice) : null };
+                return { ok: true, root: loc.root, path: final, file, bytes: data.length, backupDir, backupFiles: backup.files, silent: sounds.length && !folders ? voiceFolder(P, deps, sounds[0].voice) : null };
             } catch (err) {
                 return fail(writeFailCode(err), { root: loc.root, backupDir, file, message: err.message, stage: 'write' });
             }

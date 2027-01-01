@@ -128,11 +128,16 @@ export function writeFailCode(err) {
     return { EVERIFY: 'WRITE_VERIFY_FAILED', ETARGET: 'TARGET_EXISTS' }[err && err.code] || classifyFsError(err);
 }
 
-// The bundled announcements [{ voice, file }] for a radio of this language (js/radioSetup/voices.js): [{ file, data }].
-// Read before anything is written, and without the error's code: a problem with the bundled files is none of the radio's
-export async function readSounds(fs, P, voicesDir, sounds, language) {
-    return Promise.all(sounds.map(async (sound) => ({ file: sound.file, data: await fs.readFile(P.join(voicesDir, ...bundledFile(sound, language))) })))
-        .catch((err) => { throw new Error(err.message); });
+// Folder of a voice: one the user data hold (deps.otherVoices: { id: folder }), else the bundled one
+export const voiceFolder = (P, { voicesDir, otherVoices = {} }, id) => otherVoices[id] || P.join(voicesDir, id);
+
+// The announcements [{ voice, file }] for a radio of this language (js/radioSetup/voices.js): [{ file, data }].
+// Read before anything is written, and without the error's code: a problem with these files is none of the radio's
+export async function readSounds(P, deps, sounds, language) {
+    return Promise.all(sounds.map(async (sound) => {
+        const [folder, name] = bundledFile(sound, language);
+        return { file: sound.file, data: await deps.fs.readFile(P.join(voiceFolder(P, deps, folder), name)) };
+    })).catch((err) => { throw new Error(err.message); });
 }
 
 // Those of files that dir does not have yet

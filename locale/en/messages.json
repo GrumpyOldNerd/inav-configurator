@@ -2682,6 +2682,18 @@
     "auxiliaryRadioWizardVoice_default": {
         "message": "Default"
     },
+    "auxiliaryRadioWizardAmberAsk": {
+        "message": "The voice Amber is a sound pack for OpenTX and not part of this Configurator. Download it from the address below, unpack the RAR file and choose the unpacked folder. You do this only once."
+    },
+    "auxiliaryRadioWizardAmberMissing": {
+        "message": "Amber has no recordings for the OSD pages and the two trim modes. Default speaks these."
+    },
+    "auxiliaryRadioWizardAmberCode_NOT_THE_PACK": {
+        "message": "This folder does not hold the files of the sound pack Amber 2.2. Choose the folder that has SOUNDS in it."
+    },
+    "auxiliaryRadioWizardAmberCode_STORE": {
+        "message": "The voice could not be stored on this computer."
+    },
     "auxiliaryRadioWizardChannel": {
         "message": "CH"
     },

@@ -6,10 +6,11 @@
 // (EdgeTX plays from no other, functions.cpp playCustomFunctionFile()), on Ethos into every voice folder
 // (js/main/ethosStorage.js), whatever language the voice speaks. An id has 2
 // characters, a sound 6 at most: EdgeTX stores 8 (LEN_FUNCTION_NAME).
-// Offered is a voice whose folder is there, in this order. The default voice has its name from the locale files.
+// Offered is a voice whose folder is there, in this order, and Amber, which the pilot adds (js/main/amberVoice.js). The default voice has its name from the locale files.
+export const AMBER_VOICE = 'ea';
 export const VOICES = Object.freeze([
     { id: 'en' },
-    { id: 'ea', name: 'Amber' },
+    { id: AMBER_VOICE, name: 'Amber' },
     { id: 'ep', name: 'Peter' },
     { id: 'el', name: 'Livia' },
 ]);

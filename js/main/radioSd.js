@@ -37,7 +37,7 @@ const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants
 //                  unlink, mkdir, realpath, access)
 //   platform:      process.platform
 //   getBackupRoot: () => absolute folder for backups
-//   voicesDir:     folder of the bundled voices (js/radioSetup/voices.js)
+//   voicesDir:     folder of the bundled voices (js/radioSetup/voices.js); otherVoices: { id: folder } of those that are not
 //   run:           (file, args, options) => Promise<{ error, stdout, stderr }> (execFile)
 //   env:           { SystemDrive, SYSTEMROOT } (win32)
 //   now:           () => Date;  nonce: () => string;  sleep: (ms) => Promise
@@ -290,16 +290,16 @@ export function createRadioSd(deps) {
         return made;
     }
 
-    // Ids of the bundled voices
+    // Ids of the voices to offer
     async function voices() {
         const folders = await fs.readdir(deps.voicesDir).catch(() => []);
-        return VOICES.map(({ id }) => id).filter((id) => folders.includes(id));
+        return VOICES.map(({ id }) => id).filter((id) => folders.includes(id) || id in (deps.otherVoices || {}));
     }
 
     // The announcements the model plays that the card does not have yet
     async function writeSounds(root, sounds, language) {
         if (!sounds.length) return;
-        const files = await readSounds(fs, P, deps.voicesDir, sounds, language);
+        const files = await readSounds(P, deps, sounds, language);
         const dir = await folderIn(await folderIn(root, 'SOUNDS'), language);
         await writeMissing(fs, P, { dir, files, nonce });
     }
