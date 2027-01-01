@@ -147,7 +147,7 @@ function showScreen(phase) {
     $('#motor-reorder-save-box').toggleClass('is-hidden', !(
         (phase === PHASE.DONE && !rotationCheck) || canSaveAfterRotation()));
     $('#motor-reorder-rotation-box').toggleClass('is-hidden', !(phase === PHASE.DONE && rotationCheck));
-    $('#motor-reorder-next-box').toggleClass('is-hidden', !(phase === PHASE.ROTATION && !isLastRotationOutput()));
+    $('#motor-reorder-next-box').toggleClass('is-hidden', !(phase === PHASE.ROTATION && !state.rotationSeenAll));
     $('#motor-reorder-rotation-note').toggleClass('is-hidden', phase !== PHASE.ROTATION);
     $('#motor-reorder-rerun-note').toggleClass('is-hidden', phase !== PHASE.DONE || !state.source.rerunNoteKey);
     $('#motor-reorder-start-over-box').toggleClass('is-hidden', phase === PHASE.WARNING || phase === PHASE.SAVING);
