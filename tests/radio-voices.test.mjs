@@ -7,20 +7,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { VOICES, DEFAULT_VOICE, modelSounds, soundLanguage } from '../js/radioSetup/voices.js';
+import { VOICES, DEFAULT_VOICE, bundledFile, modelSounds, soundLanguage } from '../js/radioSetup/voices.js';
 import { SOUND_FILES, ACRO_SOUND, generatePresetModel } from '../js/radioSetup/presets.js';
 import { TEMPLATES } from '../js/radioSetup/templates.js';
 
 const FOLDER = new URL('../resources/radio_voices/', import.meta.url);
-const BUNDLED = VOICES.map(({ id }) => id).filter((id) => existsSync(new URL(id, FOLDER)));
+const BUNDLED = [...VOICES.map(({ id }) => id), 'es'].filter((id) => existsSync(new URL(id, FOLDER)));
 const SOUNDS = [...Object.values(SOUND_FILES), ACRO_SOUND];
 
 test('every bundled voice has exactly the announcements of the wizard, names EdgeTX can store', () => {
-    assert.ok(BUNDLED.includes(DEFAULT_VOICE));
+    assert.ok(BUNDLED.includes(DEFAULT_VOICE) && BUNDLED.includes('es'));
     BUNDLED.forEach((id) => {
         assert.deepEqual(readdirSync(new URL(`${id}/`, FOLDER)).sort(), SOUNDS.map((sound) => `${id}${sound}.wav`).sort(), id);
         SOUNDS.forEach((sound) => assert.match(`${id}${sound}`, /^[a-z0-9]{3,8}$/));
     });
+});
+
+test('the dropdown: the default voice first, then Amber, Peter and Livia', () => {
+    assert.deepEqual(VOICES.map(({ id, name }) => [id, name]), [[DEFAULT_VOICE, undefined], ['ea', 'Amber'], ['ep', 'Peter'], ['el', 'Livia']]);
 });
 
 test('files: PCM, 16 bit, mono, 16 kHz', () => {
@@ -33,10 +37,16 @@ test('files: PCM, 16 bit, mono, 16 kHz', () => {
 
 test('the announcements of a generated model are found, none without a voice', () => {
     const model = (voice) => generatePresetModel({ template: TEMPLATES.horus, preset: 'maidenTuning', voice }).yaml;
-    const sounds = modelSounds(model('es'));
-    assert.ok(sounds.some(({ voice, file }) => voice === 'es' && file === 'esmanmod.wav'));
+    const sounds = modelSounds(model('ep'));
+    assert.ok(sounds.some(({ voice, file }) => voice === 'ep' && file === 'epmanmod.wav'));
     assert.equal(new Set(sounds.map(({ file }) => file)).size, sounds.length);
     assert.deepEqual(modelSounds(model(false)), []);
+});
+
+test('the default voice speaks the language of the radio where it can, the others English', () => {
+    const file = (voice, language) => bundledFile({ voice, file: `${voice}angmod.wav` }, language).join('/');
+    assert.deepEqual(['en', 'de', 'es'].map((language) => file('en', language)), ['en/enangmod.wav', 'en/enangmod.wav', 'es/esangmod.wav']);
+    assert.equal(file('ep', 'es'), 'ep/epangmod.wav');
 });
 
 test('language of the radio, English when radio.yml names none', () => {

@@ -9,7 +9,11 @@ import assert from 'node:assert/strict';
 import { normalizeWizardState } from '../js/radioWizard.js';
 import { hasMspDisplayPort, hasLegacyDjiPort } from '../js/osdVideoSystems.js';
 
-test('nothing stored: wizard off, Horus style transmitter, English voice', () => {
+test('a language stored by an earlier version becomes the default voice, a chosen voice stays', () => {
+    assert.deepEqual(['es', 'de', 'ep'].map((voice) => normalizeWizardState({ voice }).voice), ['en', 'en', 'ep']);
+});
+
+test('nothing stored: wizard off, Horus style transmitter, default voice', () => {
     assert.deepEqual(normalizeWizardState(undefined), { enabled: false, transmitter: 'horus', voice: 'en' });
     assert.deepEqual(normalizeWizardState(null), { enabled: false, transmitter: 'horus', voice: 'en' });
     assert.deepEqual(normalizeWizardState('garbage'), { enabled: false, transmitter: 'horus', voice: 'en' });

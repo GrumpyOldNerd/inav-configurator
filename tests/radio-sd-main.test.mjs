@@ -181,18 +181,34 @@ describe('writeModel', () => {
 
     test('the announcements of the model go to the language of the radio, never over a file of the card', async () => {
         const voicesDir = path.join(base, 'voices');
-        mkdirSync(path.join(voicesDir, 'es'), { recursive: true });
-        ['esmanmod', 'esangmod'].forEach((name) => writeFileSync(path.join(voicesDir, 'es', `${name}.wav`), name));
-        const text = `${MODEL}customFn: \r\n${['esmanmod', 'esangmod', 'esmanmod', 'hello'].map((name, i) => `   ${i}: \r\n      def: "${name},1,!1x"\r\n`).join('')}`;
+        mkdirSync(path.join(voicesDir, 'ep'), { recursive: true });
+        ['epmanmod', 'epangmod'].forEach((name) => writeFileSync(path.join(voicesDir, 'ep', `${name}.wav`), name));
+        const text = `${MODEL}customFn: \r\n${['epmanmod', 'epangmod', 'epmanmod', 'hello'].map((name, i) => `   ${i}: \r\n      def: "${name},1,!1x"\r\n`).join('')}`;
         writeFileSync(path.join(card, 'RADIO', 'radio.yml'), `${RADIO_YML}ttsLanguage: "de"\r\n`);
         mkdirSync(path.join(card, 'SOUNDS', 'de'));
-        writeFileSync(path.join(card, 'SOUNDS', 'de', 'ESANGMOD.WAV'), 'of the pilot');
+        writeFileSync(path.join(card, 'SOUNDS', 'de', 'EPANGMOD.WAV'), 'of the pilot');
         const api = sd({ deps: { voicesDir } });
         const { info, b } = await backedUp(api);
         const w = await api.writeModel(card, { rel: 'MODELS/model2.yml', text, expectedRadioHash: info.radioHash, backupDir: b.dir });
         assert.equal(w.ok, true, JSON.stringify(w));
-        assert.deepEqual(readdirSync(path.join(card, 'SOUNDS', 'de')).sort(), ['ESANGMOD.WAV', 'esmanmod.wav']);
-        assert.equal(readFileSync(path.join(card, 'SOUNDS', 'de', 'ESANGMOD.WAV'), 'utf8'), 'of the pilot');
+        assert.deepEqual(readdirSync(path.join(card, 'SOUNDS', 'de')).sort(), ['EPANGMOD.WAV', 'epmanmod.wav']);
+        assert.equal(readFileSync(path.join(card, 'SOUNDS', 'de', 'EPANGMOD.WAV'), 'utf8'), 'of the pilot');
+    });
+
+    test('the default voice on a radio set to Spanish: the Spanish recording under the name the model plays', async () => {
+        const voicesDir = path.join(base, 'voices');
+        ['en', 'es'].forEach((folder) => {
+            mkdirSync(path.join(voicesDir, folder), { recursive: true });
+            writeFileSync(path.join(voicesDir, folder, `${folder}manmod.wav`), folder);
+        });
+        writeFileSync(path.join(card, 'RADIO', 'radio.yml'), `${RADIO_YML}ttsLanguage: "es"\r\n`);
+        const api = sd({ deps: { voicesDir } });
+        const { info, b } = await backedUp(api);
+        const w = await api.writeModel(card, {
+            rel: 'MODELS/model2.yml', text: `${MODEL}customFn: \r\n   0: \r\n      def: "enmanmod,1,!1x"\r\n`, expectedRadioHash: info.radioHash, backupDir: b.dir,
+        });
+        assert.equal(w.ok, true, JSON.stringify(w));
+        assert.equal(readFileSync(path.join(card, 'SOUNDS', 'es', 'enmanmod.wav'), 'utf8'), 'es');
     });
 
     test('an announcement that cannot be written: no model on the card', async () => {

@@ -293,7 +293,7 @@ describe('the sweep of a preset', () => {
             flightNav: { SB0: 'navcrs', SB2: 'navwp', SD0: 'navpos', SD2: 'navrth', SE0: 'lncmod' },
         };
         PRESETS.forEach((preset) => {
-            const { model } = made('x20', preset, { voice: 'es' });
+            const { model } = made('x20', preset, { voice: 'ep' });
             assert.deepEqual(ethosFormatErrors(model.patch), [], preset);
             assert.ok(model.patch.functions.every((f) => f.skipOnModelLoad === 1 && f.repeat === 0));
             Object.entries(SAYS[preset]).forEach(([at, say]) => {
@@ -302,20 +302,20 @@ describe('the sweep of a preset', () => {
                 outputs(model.patch, { positions, analog: { 4: -100 } }, logic);
                 const plays = model.patch.functions.filter((f) => logic[f.activeCondition.member]).map((f) => f.elements[0].filename);
                 const want = [...(/^S[CG]/.test(at) ? ['acrmod'] : at[1] === 'B' ? ['angmod'] : []), ...(say ? [say] : []), 'osdoff'];
-                assert.deepEqual(plays.sort(), want.map((name) => `es${name}`).sort(), `${preset} ${at}`);
+                assert.deepEqual(plays.sort(), want.map((name) => `ep${name}`).sort(), `${preset} ${at}`);
             });
             const files = ethosSounds(model.patch);
             assert.equal(new Set(files.map((f) => f.file)).size, files.length);
-            assert.ok(files.every((f) => f.voice === 'es' && /^es[a-z0-9]{3,6}\.wav$/.test(f.file)));
+            assert.ok(files.every((f) => f.voice === 'ep' && /^ep[a-z0-9]{3,6}\.wav$/.test(f.file)));
         });
         // S1 steps, and a mode on every position of a channel: nothing to announce there
-        const osd = made('x20', 'maidenTuning', { voice: 'es' }).model.patch;
+        const osd = made('x20', 'maidenTuning', { voice: 'ep' }).model.patch;
         [[-100, 'osdoff'], [40, 'osd2'], [80, 'osd3']].forEach(([s1, say]) => {
             const logic = [];
             outputs(osd, { positions: { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 0, 6: 2, 7: 0, 8: 0, 9: 0 }, analog: { 4: s1 } }, logic);
-            assert.deepEqual(osd.functions.filter((f) => logic[f.activeCondition.member]).map((f) => f.elements[0].filename), ['esacrmod', `es${say}`]);
+            assert.deepEqual(osd.functions.filter((f) => logic[f.activeCondition.member]).map((f) => f.elements[0].filename), ['epacrmod', `ep${say}`]);
         });
-        const everywhere = made('x20', 'flightNav', { voice: 'es', changes: { SC: { 0: 28, 1: 28, 2: 28 } } }).model;
+        const everywhere = made('x20', 'flightNav', { voice: 'ep', changes: { SC: { 0: 28, 1: 28, 2: 28 } } }).model;
         assert.equal(everywhere.ok, true);
         assert.ok(everywhere.patch.logicSwitches.every((l) => !(l.values[1] === -110 && l.values[2] === 110)));
         const silent = made('x20', 'flightNav').model.patch;

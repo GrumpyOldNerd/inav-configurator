@@ -6,23 +6,29 @@
 // (EdgeTX plays from no other, functions.cpp playCustomFunctionFile()), on Ethos into every voice folder
 // (js/main/ethosStorage.js), whatever language the voice speaks. An id has 2
 // characters, a sound 6 at most: EdgeTX stores 8 (LEN_FUNCTION_NAME).
-// Offered is a voice whose folder is there. name: as in the dropdown, in the voice's own language.
+// Offered is a voice whose folder is there, in this order. The default voice has its name from the locale files.
 export const VOICES = Object.freeze([
-    { id: 'en', name: 'English' },
-    { id: 'de', name: 'Deutsch' },
-    { id: 'fr', name: 'Français' },
-    { id: 'it', name: 'Italiano' },
-    { id: 'es', name: 'Español' },
-    { id: 'pt', name: 'Português' },
+    { id: 'en' },
+    { id: 'ea', name: 'Amber' },
+    { id: 'ep', name: 'Peter' },
+    { id: 'el', name: 'Livia' },
 ]);
 
 export const DEFAULT_VOICE = 'en';
 const DEFAULT_LANGUAGE = 'en';   // EdgeTX without ttsLanguage in radio.yml
+const DEFAULT_VOICE_LANGUAGES = ['es'];   // besides English; the files of a language are a folder like that of a voice
 
 export const isVoice = (id) => VOICES.some((voice) => voice.id === id);
 
 // The files of announcements <voice id><sound>: [{ voice, file }]
 export const soundFiles = (names) => names.map((name) => ({ voice: name.slice(0, 2), file: `${name}.wav` }));
+
+// Bundled file [folder, name] of an announcement for a radio of this language: the default voice speaks it where it can. The
+// name on the radio stays that of the announcement, a model does not know the language.
+export function bundledFile({ voice, file }, language) {
+    const folder = voice === DEFAULT_VOICE && DEFAULT_VOICE_LANGUAGES.includes(language) ? language : voice;
+    return [folder, folder + file.slice(2)];
+}
 
 // Announcements of the wizard's voices a model file plays: [{ voice, file }], each once
 export function modelSounds(modelText) {

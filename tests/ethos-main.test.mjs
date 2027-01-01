@@ -520,6 +520,14 @@ describe('the radio\'s drive (ethosStorage.js)', () => {
             assert.equal(readFileSync(at('Audio', 'de', 'default', 'ennavrth.wav'), 'utf8'), 'bundled ennavrth.wav');
         });
 
+        test('the default voice speaks Spanish in the Spanish folder, English in the others', async () => {
+            ['en/default/system', 'ES/default/system'].forEach((dir) => mkdirSync(at('audio', dir), { recursive: true }));
+            mkdirSync(path.join(base, 'voices', 'es'));
+            ['esangmod.wav', 'esnavrth.wav'].forEach((file) => writeFileSync(path.join(base, 'voices', 'es', file), `bundled ${file}`));
+            assert.equal((await write()).ok, true);
+            assert.deepEqual(['en', 'ES'].map((language) => readFileSync(at('audio', language, 'default', 'enangmod.wav'), 'utf8')), ['bundled enangmod.wav', 'bundled esangmod.wav']);
+        });
+
         test('a drive without a voice folder: the model is written, silent says so', async () => {
             const written = await write();
             assert.deepEqual([written.ok, written.silent, existsSync(at('audio'))], [true, path.join(base, 'voices', 'en'), false]);

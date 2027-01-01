@@ -299,7 +299,7 @@ export function createRadioSd(deps) {
     // The announcements the model plays that the card does not have yet
     async function writeSounds(root, sounds, language) {
         if (!sounds.length) return;
-        const files = await readSounds(fs, P, deps.voicesDir, sounds);
+        const files = await readSounds(fs, P, deps.voicesDir, sounds, language);
         const dir = await folderIn(await folderIn(root, 'SOUNDS'), language);
         await writeMissing(fs, P, { dir, files, nonce });
     }

@@ -8,7 +8,7 @@ import { DEFAULT_VOICE, isVoice } from './radioSetup/voices.js';
 
 export const RADIO_WIZARD_STORE_KEY = 'radioWizard';
 
-// Unknown or missing fields fall back to the defaults: wizard off, X10 row, English voice (false: none). Any row of
+// Unknown or missing fields fall back to the defaults: wizard off, X10 row, default voice (false: none). Any row of
 // the dropdown is kept, also one without a template, and a radio of the pilot's own while it is registered
 // (js/radioSetup/customRadios.js).
 export function normalizeWizardState(stored) {

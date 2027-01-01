@@ -122,9 +122,9 @@ export function createEthosStorage(deps) {
     // The announcements [{ voice, file }] into every voice folder that does not have them; the number of those folders
     async function writeSounds(root, sounds) {
         if (!sounds.length) return 0;
-        const files = await readSounds(fs, P, deps.voicesDir, sounds);
         const folders = await voiceFolders(root);
-        for (const dir of folders) await writeMissing(fs, P, { dir, files, nonce });
+        const files = await Promise.all(folders.map((dir) => readSounds(fs, P, deps.voicesDir, sounds, P.basename(P.dirname(dir)).toLowerCase())));
+        for (const [i, dir] of folders.entries()) await writeMissing(fs, P, { dir, files: files[i], nonce });
         return folders.length;
     }
 

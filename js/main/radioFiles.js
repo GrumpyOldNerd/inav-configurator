@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { tempModelName, classifyFsError } from './radioSdPlatform.js';
+import { bundledFile } from '../radioSetup/voices.js';
 
 export function sha256(data) {
     return createHash('sha256').update(data).digest('hex');
@@ -127,10 +128,10 @@ export function writeFailCode(err) {
     return { EVERIFY: 'WRITE_VERIFY_FAILED', ETARGET: 'TARGET_EXISTS' }[err && err.code] || classifyFsError(err);
 }
 
-// The bundled announcements [{ voice, file }] (js/radioSetup/voices.js): [{ file, data }]. Read before anything is written, and
-// without the error's code: a problem with the bundled files is none of the radio's
-export async function readSounds(fs, P, voicesDir, sounds) {
-    return Promise.all(sounds.map(async ({ voice, file }) => ({ file, data: await fs.readFile(P.join(voicesDir, voice, file)) })))
+// The bundled announcements [{ voice, file }] for a radio of this language (js/radioSetup/voices.js): [{ file, data }].
+// Read before anything is written, and without the error's code: a problem with the bundled files is none of the radio's
+export async function readSounds(fs, P, voicesDir, sounds, language) {
+    return Promise.all(sounds.map(async (sound) => ({ file: sound.file, data: await fs.readFile(P.join(voicesDir, ...bundledFile(sound, language))) })))
         .catch((err) => { throw new Error(err.message); });
 }
 

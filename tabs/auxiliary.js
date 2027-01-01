@@ -1472,7 +1472,7 @@ function initRadioWizard(tab) {
                 radioWizardState.voice = DEFAULT_VOICE;
             }
             VOICES.filter(function ({ id }) { return ids.includes(id); }).forEach(function ({ id, name }) {
-                $voice.append($('<option>').val(id).text(name));
+                $voice.append($('<option>').val(id).text(name || i18n.getMessage('auxiliaryRadioWizardVoice_default')));
             });
             $voice.val(radioWizardState.voice || '');
         }).catch(radioWizardFailed);

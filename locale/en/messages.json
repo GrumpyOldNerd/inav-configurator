@@ -2674,10 +2674,13 @@
         "message": "Voice output"
     },
     "auxiliaryRadioWizardVoiceHelp": {
-        "message": "The radio says the name of a flight mode when you switch to it, in the language you choose. This works only with the two presets. Custom models have no announcements. Arming is not announced on purpose, because the radio cannot know whether the flight controller accepted it."
+        "message": "The radio says the name of a flight mode when you switch to it, in the voice you choose. Default is the standard voice of EdgeTX. It speaks Spanish on a radio set to Spanish. The other voices, and Default on all other radios, speak English. Peter and Livia are artificial voices. The radio's own announcements, such as battery and timer, keep their voice. This works only with the two presets. Custom models have no announcements. Arming is not announced on purpose, because the radio cannot know whether the flight controller accepted it."
     },
     "auxiliaryRadioWizardVoice_none": {
-        "message": "none"
+        "message": "None"
+    },
+    "auxiliaryRadioWizardVoice_default": {
+        "message": "Default"
     },
     "auxiliaryRadioWizardChannel": {
         "message": "CH"
