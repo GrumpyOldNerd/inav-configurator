@@ -64,7 +64,7 @@ import {
 import {
     modelFileData, serializeModelFile, parseModelFile, resolveModelFile, applyModelFile, writeModelFile, readModelFile,
 } from './../js/radioWizardFile';
-import { VOICES, DEFAULT_VOICE, AMBER_VOICE } from './../js/radioSetup/voices.js';
+import { VOICES, DEFAULT_VOICE } from './../js/radioSetup/voices.js';
 import { cardChoice, watchCards, runCardWrite, ANY_BOARD } from './../js/radioWizardCard';
 import { NEW_RADIO_VALUE, normalizeEdit, draftOf, draftUnsaved } from './../js/radioWizardRadio';
 import { createRadioEditor } from './../js/radioWizardRadioEditor';
@@ -1467,9 +1467,8 @@ function initRadioWizard(tab) {
 
     const $voice = $('#radio-wizard-voice').append($('<option>').val('').text(i18n.getMessage('auxiliaryRadioWizardVoice_none')));
     if (sdAvailable) {
-        Promise.all([window.electronAPI.radioSdVoices(), window.electronAPI.amberVoiceStatus()]).then(function ([ids, amber]) {
-            const voice = radioWizardState.voice;
-            if (voice && (!ids.includes(voice) || (voice === AMBER_VOICE && !amber.there))) {
+        window.electronAPI.radioSdVoices().then(function (ids) {
+            if (radioWizardState.voice && !ids.includes(radioWizardState.voice)) {
                 radioWizardState.voice = DEFAULT_VOICE;
             }
             VOICES.filter(function ({ id }) { return ids.includes(id); }).forEach(function ({ id, name }) {
@@ -1478,7 +1477,11 @@ function initRadioWizard(tab) {
             $voice.val(radioWizardState.voice || '');
         }).catch(radioWizardFailed);
     }
-    $voice.on('change', function () { void chooseRadioWizardVoice($voice.val()); });
+    $voice.on('change', function () {
+        radioWizardState.voice = $(this).val() || false;
+        saveRadioWizardState();
+        renderRadioWizard(); // the preset models announce the flight modes
+    });
 
     $('#radio-wizard-video-system').on('change', function () {
         radioWizardVideo.chosen = $(this).val();
@@ -1518,45 +1521,6 @@ function initRadioWizard(tab) {
         showOptions();
     });
     showOptions();
-}
-
-// A choice in the voice dropdown, which shows the voice that is set again once it is done
-async function chooseRadioWizardVoice(id) {
-    await runRadioWizardAction($('#radio-wizard-voice option:selected'), async function (title) {
-        if (id === AMBER_VOICE && !(await readyRadioWizardAmber(title))) {
-            return;
-        }
-        radioWizardState.voice = id || false;
-        saveRadioWizardState();
-        renderRadioWizard(); // the preset models announce the flight modes
-    });
-    $('#radio-wizard-voice').val(radioWizardState.voice || '');
-}
-
-// The voice Amber is not part of the Configurator: the pilot downloads the sound pack and chooses its unpacked folder, once.
-// true: it can be used
-async function readyRadioWizardAmber(title) {
-    const status = await radioWizardMainCall('amberVoiceStatus');
-    if (status.there) {
-        return true;
-    }
-    const answer = await radioWizardAsk({
-        title: title,
-        intro: radioWizardPlainMessage('auxiliaryRadioWizardAmberAsk'),
-        body: $('<p class="modal__text">').append($('<a target="_blank">').attr('href', status.url).text(status.url)),
-        notes: [radioWizardPlainMessage('auxiliaryRadioWizardAmberMissing')],
-        buttons: radioWizardCancelOr('auxiliaryRadioWizardSdSelect'),
-    });
-    const chosen = answer === true && radioWizardShown ? await dialog.showOpenDialog({ title: title, properties: ['openDirectory'] }) : null;
-    if (!radioWizardShown || !chosen || chosen.canceled || !chosen.filePaths.length) {
-        return false;
-    }
-    const taken = await radioWizardMainCall('amberVoiceTake', chosen.filePaths[0]);
-    if (!taken.ok) {
-        console.error(taken.code, taken.message);
-        await radioWizardNotice(title, { error: radioWizardPlainMessage('auxiliaryRadioWizardAmberCode_' + taken.code) || radioWizardSdText(taken.code) });
-    }
-    return taken.ok && radioWizardShown;
 }
 
 // A promise nobody waits for ends here when it goes wrong: with the title of what the pilot did as a notice, without one

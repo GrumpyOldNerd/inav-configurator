@@ -7,7 +7,7 @@
 //     files of those two folders for the backup
 //   - writes on the card only MODELS/model<digits>.yml, never over an existing file, only after
 //     a verified backup of the same card made by this module, and only once per backup; before it the
-//     announcements it plays, from the voices on this computer to SOUNDS/<language>, also never over an existing file
+//     announcements it plays, from the bundled voices to SOUNDS/<language>, also never over an existing file
 //   - writes elsewhere only below the backup folder (userData/inav-backups)
 //   - runs only the fixed eject commands of radioSdPlatform.js, via execFile with an argument list
 // One operation at a time (a second call while one runs gets BUSY: double clicks write once).
@@ -37,7 +37,7 @@ const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants
 //                  unlink, mkdir, realpath, access)
 //   platform:      process.platform
 //   getBackupRoot: () => absolute folder for backups
-//   voicesDir:     folder of the bundled voices (js/radioSetup/voices.js); otherVoices: { id: folder } of those that are not
+//   voicesDir:     folder of the bundled voices (js/radioSetup/voices.js)
 //   run:           (file, args, options) => Promise<{ error, stdout, stderr }> (execFile)
 //   env:           { SystemDrive, SYSTEMROOT } (win32)
 //   now:           () => Date;  nonce: () => string;  sleep: (ms) => Promise
@@ -290,16 +290,16 @@ export function createRadioSd(deps) {
         return made;
     }
 
-    // Ids of the voices to offer
+    // Ids of the bundled voices
     async function voices() {
         const folders = await fs.readdir(deps.voicesDir).catch(() => []);
-        return VOICES.map(({ id }) => id).filter((id) => folders.includes(id) || id in (deps.otherVoices || {}));
+        return VOICES.map(({ id }) => id).filter((id) => folders.includes(id));
     }
 
     // The announcements the model plays that the card does not have yet
     async function writeSounds(root, sounds, language) {
         if (!sounds.length) return;
-        const files = await readSounds(P, deps, sounds, language);
+        const files = await readSounds(fs, P, deps.voicesDir, sounds, language);
         const dir = await folderIn(await folderIn(root, 'SOUNDS'), language);
         await writeMissing(fs, P, { dir, files, nonce });
     }

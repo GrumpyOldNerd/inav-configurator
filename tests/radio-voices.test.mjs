@@ -7,13 +7,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import forge from '../forge.config.js';
-import { VOICES, BUNDLED_FOLDERS, DEFAULT_VOICE, bundledFile, modelSounds, soundLanguage } from '../js/radioSetup/voices.js';
+import { VOICES, BUNDLED_FOLDERS, EXTRA_FOLDERS, DEFAULT_VOICE, bundledFile, modelSounds, soundLanguage } from '../js/radioSetup/voices.js';
+import { readSounds } from '../js/main/radioFiles.js';
 import { SOUNDS, generatePresetModel } from '../js/radioSetup/presets.js';
 import { TEMPLATES } from '../js/radioSetup/templates.js';
 
 const FOLDER = new URL('../resources/radio_voices/', import.meta.url);
-const BUNDLED = BUNDLED_FOLDERS.filter((id) => existsSync(new URL(id, FOLDER)));
+const BUNDLED = [...BUNDLED_FOLDERS, ...EXTRA_FOLDERS].filter((id) => existsSync(new URL(id, FOLDER)));
 
 test('every bundled voice has exactly the announcements of the wizard, names EdgeTX can store', () => {
     assert.ok(BUNDLED.includes(DEFAULT_VOICE) && BUNDLED.includes('es'));
@@ -23,17 +26,47 @@ test('every bundled voice has exactly the announcements of the wizard, names Edg
     });
 });
 
-test('the dropdown: the default voice first, then Amber, Peter and Livia', () => {
-    assert.deepEqual(VOICES.map(({ id, name }) => [id, name]), [[DEFAULT_VOICE, undefined], ['ea', 'Amber'], ['ep', 'Peter'], ['el', 'Livia']]);
+test('the dropdown: the default voice first, then Peter and Livia, then the extra voices', () => {
+    assert.deepEqual(VOICES.slice(0, 3).map(({ id, name }) => [id, name]), [[DEFAULT_VOICE, undefined], ['ep', 'Peter'], ['el', 'Livia']]);
+    assert.deepEqual(VOICES.slice(3).map(({ id }) => id), EXTRA_FOLDERS);
+    assert.equal(new Set([...VOICES.map(({ id }) => id), ...BUNDLED_FOLDERS]).size, BUNDLED_FOLDERS.length + EXTRA_FOLDERS.length);
 });
 
-test('no package without the files of a voice; Amber is not part of it', async (t) => {
-    let gone = null;
-    t.mock.method(fs, 'existsSync', (file) => !gone || !file.includes(gone));
+test('no package without the files of a voice; the extra voices all or none', async (t) => {
+    let gone = [];
+    t.mock.method(fs, 'existsSync', (file) => !gone.some((part) => file.includes(part)));
     await forge.hooks.prePackage();
-    gone = '/ea/';
+    gone = EXTRA_FOLDERS.map((id) => path.join('radio_voices', id));
     await forge.hooks.prePackage();
-    for (gone of ['/ep/', '/el/', '/es/', 'elmanmod.wav']) await assert.rejects(forge.hooks.prePackage(), new RegExp(`Voice files missing: .*${gone}`));
+    for (const part of ['ep/', 'el/', 'es/', 'elmanmod.wav', 'it/', 'itosd1.wav']) {
+        gone = [`/${part}`];
+        await assert.rejects(forge.hooks.prePackage(), new RegExp(`Voice files missing: .*${part}`));
+    }
+});
+
+// Sounds the extra voices have no recording for
+const TRIM = ['altrim', 'autotn', 'satrim'];
+const OSD = ['osd1', 'osd2', 'osd3', 'osdoff'];
+const GAPS = {
+    ko: ['altrim', 'satrim'],
+    pt: TRIM,
+    tw: TRIM,
+    cn: [...TRIM, ...OSD],
+    hk: [...TRIM, ...OSD],
+    cl: [...TRIM, ...OSD],
+    it: [...TRIM, ...OSD],
+    ru: [...TRIM, ...OSD, 'navwp'],
+    fr: [...TRIM, ...OSD, 'navwp', 'angmod', 'manmod', 'navpos', 'navrth'],
+};
+
+test('what an extra voice has no recording for, the default voice speaks on the radio, and nothing else', async () => {
+    for (const id of EXTRA_FOLDERS.filter((folder) => BUNDLED.includes(folder))) {
+        const played = ['maidenTuning', 'flightNav'].flatMap((preset) => modelSounds(generatePresetModel({ template: TEMPLATES.horus, preset, voice: id }).yaml));
+        assert.deepEqual([...new Set(played.map(({ file }) => file.slice(2, -4)))].sort(), [...SOUNDS].sort(), id);
+        const written = await readSounds(fs.promises, path, fileURLToPath(FOLDER), played, 'en');
+        const same = written.filter(({ file, data }) => ['en', 'es'].some((folder) => data.equals(readFileSync(new URL(`${folder}/${folder}${file.slice(2)}`, FOLDER)))));
+        assert.deepEqual([...new Set(same.map(({ file }) => file.slice(2, -4)))].sort(), [...(GAPS[id] || [])].sort(), id);
+    }
 });
 
 test('files: PCM, 16 bit, mono, 16 kHz', () => {
@@ -52,7 +85,7 @@ test('the announcements of a generated model are found, none without a voice', (
     assert.deepEqual(modelSounds(model(false)), []);
 });
 
-test('the default voice speaks the language of the radio where it can, the others English', () => {
+test('the default voice speaks the language of the radio where it can, the others only their own files', () => {
     const file = (voice, language) => bundledFile({ voice, file: `${voice}angmod.wav` }, language).join('/');
     assert.deepEqual(['en', 'de', 'es'].map((language) => file('en', language)), ['en/enangmod.wav', 'en/enangmod.wav', 'es/esangmod.wav']);
     assert.equal(file('ep', 'es'), 'ep/epangmod.wav');

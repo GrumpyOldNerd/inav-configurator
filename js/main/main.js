@@ -16,8 +16,6 @@ import child_process from './child_process';
 import { createRadioSd } from './radioSd';
 import { createEthosSim, writeCheckedModel } from './ethosSim';
 import { createEthosStorage } from './ethosStorage';
-import { createAmberVoice } from './amberVoice';
-import { AMBER_VOICE } from '../radioSetup/voices';
 import { listBundledFirmware } from './bundledFirmware';
 import JSZip from 'jszip';
 
@@ -524,16 +522,11 @@ app.whenReady().then(() => {
   // Radio SD card of the Modes & Radio Wizard (js/main/radioSd.js): narrow channels instead of the
   // general file ones, the card path is checked here in the main process on every call.
   const voicesDir = app.isPackaged ? path.join(process.resourcesPath, 'radio_voices') : path.join(app.getAppPath(), 'resources', 'radio_voices');
-  const otherVoices = { [AMBER_VOICE]: path.join(app.getPath('userData'), 'radio-voices', AMBER_VOICE) };
-  const amberVoice = createAmberVoice({ fs: fsPromises, path, dir: otherVoices[AMBER_VOICE], voicesDir });
-  ipcMain.handle('amberVoiceStatus', () => amberVoice.status());
-  ipcMain.handle('amberVoiceTake', (_event, root) => amberVoice.take(root));
   const radioSd = createRadioSd({
     fs: fsPromises,
     platform: process.platform,
     getBackupRoot: () => path.join(app.getPath('userData'), 'inav-backups'),
     voicesDir,
-    otherVoices,
     env: process.env,
     run: (file, args, options) => new Promise(resolve => {
       const env = options.env ? { ...process.env, ...options.env } : process.env;
@@ -571,7 +564,6 @@ app.whenReady().then(() => {
     platform: process.platform,
     getBackupRoot: () => path.join(app.getPath('userData'), 'inav-backups'),
     voicesDir,
-    otherVoices,
   });
   ipcMain.handle('ethosSimStatus', (_event, target) => ethosSim.status(target));
   ipcMain.handle('ethosSimDownload', (_event, target) => ethosSim.download(target));

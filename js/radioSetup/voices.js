@@ -6,22 +6,39 @@
 // (EdgeTX plays from no other, functions.cpp playCustomFunctionFile()), on Ethos into every voice folder
 // (js/main/ethosStorage.js), whatever language the voice speaks. An id has 2
 // characters, a sound 6 at most: EdgeTX stores 8 (LEN_FUNCTION_NAME).
-// Offered, in this order: a voice whose folder is there, and Amber, which the pilot adds (js/main/amberVoice.js). The name
-// of the default voice is in the locale files.
-export const AMBER_VOICE = 'ea';
-export const VOICES = Object.freeze([
-    { id: 'en' },
-    { id: AMBER_VOICE, name: 'Amber' },
-    { id: 'ep', name: 'Peter' },
-    { id: 'el', name: 'Livia' },
-]);
+// Offered is a voice whose folder is there, in this order. The name of the default voice is in the locale files.
+// The extra voices are in a package all or none. What one of them has no recording for, the default voice speaks: its
+// recording lies in the folder under the name of the extra voice (resources/radio_voices/README.md).
+const BASE_VOICES = [{ id: 'en' }, { id: 'ep', name: 'Peter' }, { id: 'el', name: 'Livia' }];
+const EXTRA_VOICES = [
+    { id: 'eg', name: 'Guy' },
+    { id: 'em', name: 'Michelle' },
+    { id: 'sa', name: 'Sara' },
+    { id: 'eb', name: 'Libby' },
+    { id: 'er', name: 'Ryan' },
+    { id: 'ed', name: 'GLaDOS' },
+    { id: 'hk', name: 'Cantonese' },
+    { id: 'cn', name: 'Chinese' },
+    { id: 'tw', name: 'Chinese (Taiwan)' },
+    { id: 'da', name: 'Danish' },
+    { id: 'fr', name: 'French' },
+    { id: 'it', name: 'Italian' },
+    { id: 'ko', name: 'Korean' },
+    { id: 'pl', name: 'Polish' },
+    { id: 'pt', name: 'Portuguese (Brazil)' },
+    { id: 'ru', name: 'Russian' },
+    { id: 'cl', name: 'Spanish (Chile)' },
+    { id: 'se', name: 'Swedish' },
+];
+export const VOICES = Object.freeze([...BASE_VOICES, ...EXTRA_VOICES]);
 
 export const DEFAULT_VOICE = 'en';
 const DEFAULT_LANGUAGE = 'en';   // EdgeTX without ttsLanguage in radio.yml
 const DEFAULT_VOICE_LANGUAGES = ['es'];   // besides English; the files of a language are a folder like that of a voice
 
-// Folders a package has to hold
-export const BUNDLED_FOLDERS = [...VOICES.map(({ id }) => id).filter((id) => id !== AMBER_VOICE), ...DEFAULT_VOICE_LANGUAGES];
+// Folders every package has to hold, and those of the package with the extra voices
+export const EXTRA_FOLDERS = EXTRA_VOICES.map(({ id }) => id);
+export const BUNDLED_FOLDERS = [...BASE_VOICES.map(({ id }) => id), ...DEFAULT_VOICE_LANGUAGES];
 
 export const isVoice = (id) => VOICES.some((voice) => voice.id === id);
 

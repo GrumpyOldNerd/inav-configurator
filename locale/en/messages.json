@@ -2674,25 +2674,13 @@
         "message": "Voice output"
     },
     "auxiliaryRadioWizardVoiceHelp": {
-        "message": "The radio says the name of a flight mode when you switch to it, in the voice you choose. Default is the standard voice of EdgeTX. It speaks Spanish on a radio set to Spanish. The other voices, and Default on all other radios, speak English. Peter and Livia are artificial voices. The radio's own announcements, such as battery and timer, keep their voice. This works only with the two presets. Custom models have no announcements. Arming is not announced on purpose, because the radio cannot know whether the flight controller accepted it."
+        "message": "The radio says the name of a flight mode when you switch to it, in the voice you choose. Default is the standard voice of EdgeTX. It speaks Spanish on a radio set to Spanish, otherwise English. Peter and Livia are artificial voices and speak English. If this package came with the extra voices of EdgeTX, they speak the language in their name, or English. Where one of them has no recording, you hear Default in English, with Spanish (Chile) in Spanish. The radio's own announcements, such as battery and timer, keep their voice. This works only with the two presets. Custom models have no announcements. Arming is not announced on purpose, because the radio cannot know whether the flight controller accepted it."
     },
     "auxiliaryRadioWizardVoice_none": {
         "message": "None"
     },
     "auxiliaryRadioWizardVoice_default": {
         "message": "Default"
-    },
-    "auxiliaryRadioWizardAmberAsk": {
-        "message": "The voice Amber is a sound pack for OpenTX and not part of this Configurator. Download it from the address below, unpack the RAR file and choose the unpacked folder. You do this only once."
-    },
-    "auxiliaryRadioWizardAmberMissing": {
-        "message": "Amber has no recordings for the OSD pages and the two trim modes. Default speaks these."
-    },
-    "auxiliaryRadioWizardAmberCode_NOT_THE_PACK": {
-        "message": "This folder does not hold the files of the sound pack Amber 2.2. Choose the folder that has SOUNDS in it."
-    },
-    "auxiliaryRadioWizardAmberCode_STORE": {
-        "message": "The voice could not be stored on this computer."
     },
     "auxiliaryRadioWizardChannel": {
         "message": "CH"

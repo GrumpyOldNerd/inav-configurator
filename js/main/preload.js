@@ -78,8 +78,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ejectDrive: (driveLetter) => ipcRenderer.invoke('ejectDrive', driveLetter),
   radioSdCandidates: () => ipcRenderer.invoke('radioSdCandidates'),
   radioSdVoices: () => ipcRenderer.invoke('radioSdVoices'),
-  amberVoiceStatus: () => ipcRenderer.invoke('amberVoiceStatus'),
-  amberVoiceTake: (root) => ipcRenderer.invoke('amberVoiceTake', root),
   radioSdInspect: (root) => ipcRenderer.invoke('radioSdInspect', root),
   radioSdModels: (root, options) => ipcRenderer.invoke('radioSdModels', root, options),
   radioSdReadModel: (root, options) => ipcRenderer.invoke('radioSdReadModel', root, options),

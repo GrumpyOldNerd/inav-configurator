@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BUNDLED_FOLDERS } from './js/radioSetup/voices.js';
+import { BUNDLED_FOLDERS, EXTRA_FOLDERS } from './js/radioSetup/voices.js';
 import { SOUNDS } from './js/radioSetup/presets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -162,9 +162,10 @@ export default {
   hooks: {
     // The Modes & Radio Wizard does not offer a voice whose files are missing, so a package without them would go unnoticed.
     prePackage: async () => {
-      const missing = BUNDLED_FOLDERS
-        .flatMap((id) => SOUNDS.map((sound) => `resources/radio_voices/${id}/${id}${sound}.wav`))
-        .filter((file) => !fs.existsSync(path.join(__dirname, file)));
+      const there = (file) => fs.existsSync(path.join(__dirname, 'resources/radio_voices', file));
+      const missing = [...BUNDLED_FOLDERS, ...(EXTRA_FOLDERS.some(there) ? EXTRA_FOLDERS : [])]
+        .flatMap((id) => SOUNDS.map((sound) => `${id}/${id}${sound}.wav`))
+        .filter((file) => !there(file));
       if (missing.length > 0) {
         throw new Error(`Voice files missing: ${missing.join(', ')}`);
       }

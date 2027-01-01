@@ -9,7 +9,7 @@
 //   - writes models on the radio only as models/modelNN.bin, never over an existing file, only right after a verified backup of
 //     the same folder in the same operation, and only bytes a checked simulator run produced (the caller hands them
 //     over once the backup is done)
-//   - before that model, the announcements it plays go from the voices on this computer to every voice folder of the drive
+//   - before that model, the announcements it plays go from the bundled voices to every voice folder of the drive
 //     (audio/<language>/<voice>/ with system/ in it; which one the radio plays from stands in radio.bin only), never
 //     over an existing file
 //   - writes elsewhere only below the backup folder (userData/inav-backups)
@@ -19,14 +19,14 @@
 
 import { randomBytes } from 'node:crypto';
 import { pathFor, normalizeRoot, backupDirName, classifyFsError } from './radioSdPlatform.js';
-import { sha256, fail, createExclusive, freshBackupDir, copyVerified, entryOf, writeNewFile, writeFailCode, voiceFolder, readSounds, writeMissing } from './radioFiles.js';
+import { sha256, fail, createExclusive, freshBackupDir, copyVerified, entryOf, writeNewFile, writeFailCode, readSounds, writeMissing } from './radioFiles.js';
 
 const MODEL_FILE = /^model\d{2}\.bin$/i;
 const FILE_MAX = 1024 * 1024;
 const FILES_MAX = 500;
 
 // deps: fs (node:fs/promises), platform, getBackupRoot: () => folder, voicesDir: folder of the bundled voices
-//       (js/radioSetup/voices.js), otherVoices: { id: folder } of those that are not, now: () => Date, nonce: () => string
+//       (js/radioSetup/voices.js), now: () => Date, nonce: () => string
 export function createEthosStorage(deps) {
     const { fs, platform } = deps;
     const P = pathFor(platform);
@@ -123,7 +123,7 @@ export function createEthosStorage(deps) {
     async function writeSounds(root, sounds) {
         if (!sounds.length) return 0;
         const folders = await voiceFolders(root);
-        const files = await Promise.all(folders.map((dir) => readSounds(P, deps, sounds, P.basename(P.dirname(dir)).toLowerCase())));
+        const files = await Promise.all(folders.map((dir) => readSounds(fs, P, deps.voicesDir, sounds, P.basename(P.dirname(dir)).toLowerCase())));
         for (const [i, dir] of folders.entries()) await writeMissing(fs, P, { dir, files: files[i], nonce });
         return folders.length;
     }
@@ -136,7 +136,7 @@ export function createEthosStorage(deps) {
     // name still free -> announcements -> temp file in models/ (exclusive create, flushed), read back, renamed to the free
     // name, read back.
     // { ok, root, path, file, bytes, backupDir, backupFiles, silent } or { ok: false, code, stage, backupDir? }
-    // silent: folder of the announcements on this computer when the model has some, but the drive no voice folder for them; else null
+    // silent: folder of the bundled announcements when the model has some, but the drive no voice folder for them; else null
     async function backupAndWrite(rawRoot, { target, file, expectedIdentity, takeModel } = {}) {
         return exclusive(async () => {
             if (typeof file !== 'string' || !/^model\d{2}\.bin$/.test(file)) return fail('BAD_TARGET');
@@ -162,7 +162,7 @@ export function createEthosStorage(deps) {
                 if (taken) return fail('TARGET_EXISTS', { root: loc.root, backupDir, file, stage: 'write' });
                 const folders = await writeSounds(loc.root, sounds);
                 const final = await writeNewFile(fs, P, { dir: loc.modelsDir, name: file, data, nonce });
-                return { ok: true, root: loc.root, path: final, file, bytes: data.length, backupDir, backupFiles: backup.files, silent: sounds.length && !folders ? voiceFolder(P, deps, sounds[0].voice) : null };
+                return { ok: true, root: loc.root, path: final, file, bytes: data.length, backupDir, backupFiles: backup.files, silent: sounds.length && !folders ? P.join(deps.voicesDir, sounds[0].voice) : null };
             } catch (err) {
                 return fail(writeFailCode(err), { root: loc.root, backupDir, file, message: err.message, stage: 'write' });
             }

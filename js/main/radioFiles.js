@@ -128,33 +128,11 @@ export function writeFailCode(err) {
     return { EVERIFY: 'WRITE_VERIFY_FAILED', ETARGET: 'TARGET_EXISTS' }[err && err.code] || classifyFsError(err);
 }
 
-// Puts files [{ file, data }] in place of the folder dir, which only ever holds such a set: a new folder beside it, renamed
-// once it is complete
-export async function replaceFolder(fs, P, { dir, files, nonce }) {
-    const temp = P.join(P.dirname(dir), `.new-${nonce()}`);
-    try {
-        await fs.mkdir(temp, { recursive: true });
-        for (const { file, data } of files) {
-            await fs.writeFile(P.join(temp, file), data, { flag: 'wx' });
-        }
-        await fs.rm(dir, { recursive: true, force: true });
-        await fs.rename(temp, dir);
-    } catch (err) {
-        await fs.rm(temp, { recursive: true, force: true }).catch(() => {});
-        throw err;
-    }
-}
-
-// Folder of a voice: one the user data hold (deps.otherVoices: { id: folder }), else the bundled one
-export const voiceFolder = (P, { voicesDir, otherVoices = {} }, id) => otherVoices[id] || P.join(voicesDir, id);
-
-// The announcements [{ voice, file }] for a radio of this language (js/radioSetup/voices.js): [{ file, data }].
-// Read before anything is written, and without the error's code: a problem with these files is none of the radio's
-export async function readSounds(P, deps, sounds, language) {
-    return Promise.all(sounds.map(async (sound) => {
-        const [folder, name] = bundledFile(sound, language);
-        return { file: sound.file, data: await deps.fs.readFile(P.join(voiceFolder(P, deps, folder), name)) };
-    })).catch((err) => { throw new Error(err.message); });
+// The bundled announcements [{ voice, file }] for a radio of this language (js/radioSetup/voices.js): [{ file, data }].
+// Read before anything is written, and without the error's code: a problem with the bundled files is none of the radio's
+export async function readSounds(fs, P, voicesDir, sounds, language) {
+    return Promise.all(sounds.map(async (sound) => ({ file: sound.file, data: await fs.readFile(P.join(voicesDir, ...bundledFile(sound, language))) })))
+        .catch((err) => { throw new Error(err.message); });
 }
 
 // Those of files that dir does not have yet
