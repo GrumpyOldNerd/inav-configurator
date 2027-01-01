@@ -437,7 +437,7 @@ firmwareFlasherTab.initialize = function (callback) {
             if (GUI.active_tab !== firmwareFlasherTab) {
                 return;
             }
-            // The board change handler skips the version list while locked, so wait for the lock to clear.
+            // The lists stay as they are while a board is being flashed
             if (GUI.connect_lock) {
                 setTimeout(applyLateReleases, 500);
                 return;
@@ -485,15 +485,15 @@ firmwareFlasherTab.initialize = function (callback) {
             // bind events
             $('select[name="board"]').on('change', function () {
 
+                // Also while flashing: what is loaded and listed is for the board before
                 $("a.load_remote_file").addClass('disabled');
                 choiceChanges++;
-                $('a.flash_firmware').addClass('disabled'); // also while flashing: what is loaded is for the board before
-
+                $('a.flash_firmware').addClass('disabled');
                 if (!GUI.connect_lock) {
                     resetProgress();
-                    preselectVariant($(this).val());
-                    showFirmwareVersions();
                 }
+                preselectVariant($(this).val());
+                showFirmwareVersions();
             });
 
             $('a.auto_select_target').removeClass('disabled');

@@ -324,7 +324,7 @@ describe('the flasher tab', () => {
         assert.deepEqual(flasher.flashed, []);
     });
 
-    test('a board chosen while another one is flashed: its firmware is no longer there to flash', async () => {
+    test('a board chosen while another one is flashed: nothing of the other one is left to flash or to load', async () => {
         open([variantRelease]);
         flasher.choose('board', 'MATEKF405');
         flasher.element('.load_file').trigger('click');
@@ -332,9 +332,10 @@ describe('the flasher tab', () => {
         flasher.workers[0].done();
         assert.equal(flasher.canFlash(), true);
         flasher.GUI.connect_lock = true;
-        flasher.choose('board', '0');
+        flasher.choose('board', 'RP2350');
         flasher.GUI.connect_lock = false;
         assert.equal(flasher.canFlash(), false);
+        assert.deepEqual(files(), ['inav_10.1.0_RP2350.hex']);
     });
 
     test('a failed nightly request takes the note away with the board', () => {
