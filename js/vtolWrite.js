@@ -423,6 +423,12 @@ function vtolSwitchProblems({ conditions, ranges, maxRanges, current }) {
 const MOTOR_BYTES = 8;
 const SERVO_BYTES = 6;
 
+// Slots of the active profile. An answer without rules is no mixer: neither a backup nor a check may take it for an empty one
+function ownSlots(answer, bytes, part) {
+    if (!answer.byteLength) throw differs(part);
+    return answer.byteLength / bytes / 2;
+}
+
 /*
  * The parts of io for the rules of the active mixer profile. Answers have those first, then the
  * ones of the other profile (fc_msp.c, MAX_MIXER_PROFILE_COUNT); a board without it has no VTOL
@@ -435,11 +441,11 @@ const mixerIo = (call) => ({
     readMotorRules: async () => {
         const d = await call(MSPCodes.MSP2_COMMON_MOTOR_MIXER);
         const value = (slot, field) => d.getUint16(slot * MOTOR_BYTES + 2 * field, true) / 1000 - 2;
-        return Array.from({ length: d.byteLength / MOTOR_BYTES / 2 }, (_, i) => ({ throttle: value(i, 0), roll: value(i, 1), pitch: value(i, 2), yaw: value(i, 3) }));
+        return Array.from({ length: ownSlots(d, MOTOR_BYTES, 'motorRules') }, (_, i) => ({ throttle: value(i, 0), roll: value(i, 1), pitch: value(i, 2), yaw: value(i, 3) }));
     },
     readServoRules: async () => {
         const d = await call(MSPCodes.MSP2_INAV_SERVO_MIXER);
-        return usedRules(Array.from({ length: d.byteLength / SERVO_BYTES / 2 }, (_, i) => i * SERVO_BYTES).map((o) => (
+        return usedRules(Array.from({ length: ownSlots(d, SERVO_BYTES, 'servoRules') }, (_, i) => i * SERVO_BYTES).map((o) => (
             { target: d.getUint8(o), input: d.getUint8(o + 1), rate: d.getInt16(o + 2, true), speed: d.getUint8(o + 4), condition: d.getInt8(o + 5) })));
     },
 });

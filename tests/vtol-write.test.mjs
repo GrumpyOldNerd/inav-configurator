@@ -1141,3 +1141,9 @@ for (const slots of [4, 6, 8, 12]) {
         assert.deepEqual(await io.readServoRules(), [{ target: 5, input: 29, rate: -80, speed: 0, condition: -1 }]);
     });
 }
+
+test('MSP: an answer without rules is refused, neither a backup nor a check takes it for an empty mixer', async () => {
+    const io = mixerIo(async () => new DataView(new ArrayBuffer(0)));
+    await assert.rejects(io.readMotorRules(), (e) => e.part === 'motorRules');
+    await assert.rejects(io.readServoRules(), (e) => e.part === 'servoRules');
+});
