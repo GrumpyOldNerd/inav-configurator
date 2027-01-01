@@ -380,7 +380,7 @@ function onKeyDown(event) {
 
 function bindDialog() {
     // The second click of a double click would hit the button that took the place of the first one: Save after "Next motor"
-    state.$content[0].addEventListener('click', (event) => {
+    document.getElementById('motorReorderContent').addEventListener('click', (event) => {
         if (event.detail > 1 && event.target.closest('.modal__button')) {
             event.preventDefault();
             event.stopPropagation();

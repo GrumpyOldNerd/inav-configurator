@@ -575,10 +575,11 @@ test('the dialog while it saves: it cannot be closed, and no key reaches the pag
 test('the rotation check: no motor can be skipped, neither by a click in the picture nor by a double click', () => {
     const PHASE = { ROTATION: 'rotation', DONE: 'done', LOCATING: 'locating', ERROR: 'error' };
     const handlers = {};
-    const state = { phase: PHASE.DONE, assignment: [3, 0, 1, 2], rotationOutput: -1, rotationSeen: -1, source: {},
-        $content: [{ addEventListener: (event, handler, capture) => { handlers[event] = { handler, capture }; } }] };
+    const state = { phase: PHASE.DONE, assignment: [3, 0, 1, 2], rotationOutput: -1, rotationSeen: -1, source: {} };
+    const dialog = { addEventListener: (event, handler, capture) => { handlers[event] = { handler, capture }; } };
     const env = { state, PHASE, $: () => new Proxy({}, { get: () => () => {} }), motorCount: () => 4, twitch: { start() {}, run() {} },
-        showScreen: (phase) => { state.phase = phase; } };
+        showScreen: (phase) => { state.phase = phase; },
+        document: { getElementById: (id) => (read('js/motorReorderDialog.html').includes(`<div id="${id}"`) ? dialog : null) } };
     const source = read('js/motorReorderDialog.js');
     env.canRunAgain = cutLoose(source, 'const canRunAgain = ', env, ';');
     for (const name of ['canSaveAfterRotation', 'showRotationOutput', 'startRotation', 'onTargetClicked', 'bindDialog']) env[name] = cutLoose(source, `function ${name}(`, env);
