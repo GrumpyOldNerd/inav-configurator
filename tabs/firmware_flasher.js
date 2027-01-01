@@ -213,7 +213,7 @@ firmwareFlasherTab.initialize = function (callback) {
             }
         });
 
-        // Unlike a change of the board this also takes effect while a board is being flashed:
+        // This also takes effect while a board is being flashed:
         // neither a loaded file nor a listed version of the previous variant may stay behind.
         $('select[name="firmware_variant"]').on('change', function () {
             choiceChanges++;
@@ -486,11 +486,11 @@ firmwareFlasherTab.initialize = function (callback) {
             $('select[name="board"]').on('change', function () {
 
                 $("a.load_remote_file").addClass('disabled');
+                choiceChanges++;
+                $('a.flash_firmware').addClass('disabled'); // also while flashing: what is loaded is for the board before
 
                 if (!GUI.connect_lock) {
-                    choiceChanges++;
                     resetProgress();
-                    $('a.flash_firmware').addClass('disabled');
                     preselectVariant($(this).val());
                     showFirmwareVersions();
                 }

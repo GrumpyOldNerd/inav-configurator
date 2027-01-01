@@ -324,6 +324,19 @@ describe('the flasher tab', () => {
         assert.deepEqual(flasher.flashed, []);
     });
 
+    test('a board chosen while another one is flashed: its firmware is no longer there to flash', async () => {
+        open([variantRelease]);
+        flasher.choose('board', 'MATEKF405');
+        flasher.element('.load_file').trigger('click');
+        await new Promise(resolve => setImmediate(resolve));
+        flasher.workers[0].done();
+        assert.equal(flasher.canFlash(), true);
+        flasher.GUI.connect_lock = true;
+        flasher.choose('board', '0');
+        flasher.GUI.connect_lock = false;
+        assert.equal(flasher.canFlash(), false);
+    });
+
     test('a failed nightly request takes the note away with the board', () => {
         flasher.answer('/inav/releases', [plainRelease]);
         flasher.choose('firmware_variant', FIRMWARE_WITH_SERVO_TESTER);

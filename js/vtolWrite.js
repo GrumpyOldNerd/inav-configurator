@@ -28,7 +28,7 @@
 import MSPCodes from './msp/MSPCodes.js';
 import { FIXED_WING_TUNING, tuningChanges } from './fixedWingTuning.js';
 import { PLATFORM, SW_INPUT } from './servoWizardGenerator.js';
-import { MOTOR_ROUNDING, sameConfig, sameLogicCondition, sameMotorRule, sameRule, usedRules } from './servoWizardSession.js';
+import { MOTOR_ROUNDING, motorMixerSlots, sameConfig, sameLogicCondition, sameMotorRule, sameRule, servoMixerSlots, usedRules } from './servoWizardSession.js';
 import { isTiltOrdered } from './vtolBuild.js';
 import { reorderMotorRulesByIndex } from './motorReorder.js';
 import { VTOL_BOX, applyVtolSwitch, changesProfile, differs, isHoverPlatform, isUsedRange, planVtolSwitch, readVtolSwitch, refuse, sameSwitch, selectProfile,
@@ -423,10 +423,10 @@ function vtolSwitchProblems({ conditions, ranges, maxRanges, current }) {
 const MOTOR_BYTES = 8;
 const SERVO_BYTES = 6;
 
-// Slots of the active profile. An answer without rules is no mixer: neither a backup nor a check may take it for an empty one
-function ownSlots(answer, bytes, part) {
-    if (!answer.byteLength) throw differs(part);
-    return answer.byteLength / bytes / 2;
+// An answer without rules is no mixer: neither a backup nor a check may take it for an empty one
+function ownSlots({ own }, part) {
+    if (!own) throw differs(part);
+    return own;
 }
 
 /*
@@ -440,13 +440,11 @@ const mixerIo = (call) => ({
     selectControlProfile: (index) => call(MSPCodes.MSP_SELECT_SETTING, [index]),
     readMotorRules: async () => {
         const d = await call(MSPCodes.MSP2_COMMON_MOTOR_MIXER);
-        const value = (slot, field) => d.getUint16(slot * MOTOR_BYTES + 2 * field, true) / 1000 - 2;
-        return Array.from({ length: ownSlots(d, MOTOR_BYTES, 'motorRules') }, (_, i) => ({ throttle: value(i, 0), roll: value(i, 1), pitch: value(i, 2), yaw: value(i, 3) }));
+        return ownSlots(motorMixerSlots(d, d.byteLength / MOTOR_BYTES / 2), 'motorRules');
     },
     readServoRules: async () => {
         const d = await call(MSPCodes.MSP2_INAV_SERVO_MIXER);
-        return usedRules(Array.from({ length: ownSlots(d, SERVO_BYTES, 'servoRules') }, (_, i) => i * SERVO_BYTES).map((o) => (
-            { target: d.getUint8(o), input: d.getUint8(o + 1), rate: d.getInt16(o + 2, true), speed: d.getUint8(o + 4), condition: d.getInt8(o + 5) })));
+        return usedRules(ownSlots(servoMixerSlots(d, d.byteLength / SERVO_BYTES / 2), 'servoRules'));
     },
 });
 

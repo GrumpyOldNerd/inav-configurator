@@ -260,9 +260,9 @@ function onTargetClicked(position) {
             updateTargets();
         }
     } else if (state.phase === PHASE.ROTATION) {
-        // Back to a motor, e.g. after its wires were swapped
+        // Back to a motor, e.g. after its wires were swapped. Not ahead: every motor has to be shown once
         const output = state.assignment.indexOf(position);
-        if (output !== -1 && output !== state.rotationOutput) {
+        if (output !== -1 && output !== state.rotationOutput && (state.rotationSeenAll || output < state.rotationOutput)) {
             showRotationOutput(output);
         }
     } else if (state.phase === PHASE.DONE) {
@@ -276,10 +276,8 @@ function onTargetClicked(position) {
             // The firmware ends the sequence by itself; drop the mark with it.
             clearTimeout(state.testTimer);
             state.testTimer = setTimeout(function () {
-                if (state.phase === PHASE.DONE && state.testOutput === output) {
-                    state.testOutput = -1;
-                    updateTargets();
-                }
+                state.testOutput = -1;
+                updateTargets();
             }, TEST_SEQUENCE_MS);
         }
     }
