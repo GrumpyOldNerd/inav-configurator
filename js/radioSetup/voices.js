@@ -1,12 +1,13 @@
 'use strict';
 
 // Voices of the wizard's announcements. Each voice is a folder below resources/radio_voices named after its id,
-// with one file <id><sound>.wav per sound of SOUND_FILES (presets.js) and ACRO_SOUND. The id at the front keeps the files
+// with one file <id><sound>.wav per sound of SOUNDS (presets.js). The id at the front keeps the files
 // apart from the sound pack of the radio and from each other: they go into the folder of the language the radio is set to
 // (EdgeTX plays from no other, functions.cpp playCustomFunctionFile()), on Ethos into every voice folder
 // (js/main/ethosStorage.js), whatever language the voice speaks. An id has 2
 // characters, a sound 6 at most: EdgeTX stores 8 (LEN_FUNCTION_NAME).
-// Offered is a voice whose folder is there, in this order, and Amber, which the pilot adds (js/main/amberVoice.js). The default voice has its name from the locale files.
+// Offered, in this order: a voice whose folder is there, and Amber, which the pilot adds (js/main/amberVoice.js). The name
+// of the default voice is in the locale files.
 export const AMBER_VOICE = 'ea';
 export const VOICES = Object.freeze([
     { id: 'en' },
@@ -18,6 +19,9 @@ export const VOICES = Object.freeze([
 export const DEFAULT_VOICE = 'en';
 const DEFAULT_LANGUAGE = 'en';   // EdgeTX without ttsLanguage in radio.yml
 const DEFAULT_VOICE_LANGUAGES = ['es'];   // besides English; the files of a language are a folder like that of a voice
+
+// Folders a package has to hold
+export const BUNDLED_FOLDERS = [...VOICES.map(({ id }) => id).filter((id) => id !== AMBER_VOICE), ...DEFAULT_VOICE_LANGUAGES];
 
 export const isVoice = (id) => VOICES.some((voice) => voice.id === id);
 

@@ -22,7 +22,7 @@
 // through that token, once, and only after the backup.
 
 import { randomBytes } from 'node:crypto';
-import { sha256, fail, createExclusive } from './radioFiles.js';
+import { sha256, fail, createExclusive, replaceFolder } from './radioFiles.js';
 import { ethosBoard, ethosAssetUrl, ethosSimulatorFiles, ETHOS_RELEASE } from '../radioSetup/ethosBoards.js';
 import { ethosCheckRun, ethosSweepPlan, ethosModelMatches, ethosSounds } from '../radioSetup/ethosModel.js';
 
@@ -130,16 +130,9 @@ export function createEthosSim(deps) {
             }
             if (sha256(glue) !== board.glueSha256 || sha256(wasm) !== board.wasmSha256) return fail('BAD_ARCHIVE');
             const final = folderOf(files);
-            const temp = path.join(path.dirname(final), `.download-${nonce()}`);
             try {
-                await fs.mkdir(temp, { recursive: true });
-                await fs.writeFile(path.join(temp, files.glue), glue, { flag: 'wx' });
-                await fs.writeFile(path.join(temp, files.wasm), wasm, { flag: 'wx' });
-                // A damaged or older folder of the same target is replaced (it only ever holds this cache)
-                await fs.rm(final, { recursive: true, force: true });
-                await fs.rename(temp, final);
+                await replaceFolder(fs, path, { dir: final, files: [{ file: files.glue, data: glue }, { file: files.wasm, data: wasm }], nonce });
             } catch (err) {
-                await fs.rm(temp, { recursive: true, force: true }).catch(() => {});
                 return fail('CACHE_WRITE', { message: String(err && err.message) });
             }
             const check = await verifyCache(target);

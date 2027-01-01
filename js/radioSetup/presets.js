@@ -123,6 +123,7 @@ export const SOUND_FILES = Object.freeze({
     [BOX.AUTO_TUNE]: 'autotn',
 });
 export const ACRO_SOUND = 'acrmod';
+export const SOUNDS = Object.freeze([...Object.values(SOUND_FILES), ACRO_SOUND]);
 
 // YAML keys this generator may emit, per board schema (EdgeTX v2.12.5 radio/src/storage/yaml/):
 //   x10:    header.name 463; mixData destCh 491 srcRaw 492 mltpx 495 weight 500 swtch 502;

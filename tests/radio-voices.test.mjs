@@ -6,14 +6,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { VOICES, DEFAULT_VOICE, bundledFile, modelSounds, soundLanguage } from '../js/radioSetup/voices.js';
-import { SOUND_FILES, ACRO_SOUND, generatePresetModel } from '../js/radioSetup/presets.js';
+import fs, { existsSync, readFileSync, readdirSync } from 'node:fs';
+import forge from '../forge.config.js';
+import { VOICES, BUNDLED_FOLDERS, DEFAULT_VOICE, bundledFile, modelSounds, soundLanguage } from '../js/radioSetup/voices.js';
+import { SOUNDS, generatePresetModel } from '../js/radioSetup/presets.js';
 import { TEMPLATES } from '../js/radioSetup/templates.js';
 
 const FOLDER = new URL('../resources/radio_voices/', import.meta.url);
-const BUNDLED = [...VOICES.map(({ id }) => id), 'es'].filter((id) => existsSync(new URL(id, FOLDER)));
-const SOUNDS = [...Object.values(SOUND_FILES), ACRO_SOUND];
+const BUNDLED = BUNDLED_FOLDERS.filter((id) => existsSync(new URL(id, FOLDER)));
 
 test('every bundled voice has exactly the announcements of the wizard, names EdgeTX can store', () => {
     assert.ok(BUNDLED.includes(DEFAULT_VOICE) && BUNDLED.includes('es'));
@@ -25,6 +25,15 @@ test('every bundled voice has exactly the announcements of the wizard, names Edg
 
 test('the dropdown: the default voice first, then Amber, Peter and Livia', () => {
     assert.deepEqual(VOICES.map(({ id, name }) => [id, name]), [[DEFAULT_VOICE, undefined], ['ea', 'Amber'], ['ep', 'Peter'], ['el', 'Livia']]);
+});
+
+test('no package without the files of a voice; Amber is not part of it', async (t) => {
+    let gone = null;
+    t.mock.method(fs, 'existsSync', (file) => !gone || !file.includes(gone));
+    await forge.hooks.prePackage();
+    gone = '/ea/';
+    await forge.hooks.prePackage();
+    for (gone of ['/ep/', '/el/', '/es/', 'elmanmod.wav']) await assert.rejects(forge.hooks.prePackage(), new RegExp(`Voice files missing: .*${gone}`));
 });
 
 test('files: PCM, 16 bit, mono, 16 kHz', () => {

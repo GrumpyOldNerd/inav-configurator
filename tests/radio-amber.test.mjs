@@ -13,10 +13,9 @@ import path from 'node:path';
 import { createAmberVoice, AMBER_PACK } from '../js/main/amberVoice.js';
 import { sha256, readSounds } from '../js/main/radioFiles.js';
 import { createRadioSd } from '../js/main/radioSd.js';
-import { SOUND_FILES, ACRO_SOUND } from '../js/radioSetup/presets.js';
+import { SOUNDS } from '../js/radioSetup/presets.js';
 import { tabSource, evaluate } from './helpers/tabSource.mjs';
 
-const SOUNDS = [...Object.values(SOUND_FILES), ACRO_SOUND];
 const PACK = { url: 'https://example.invalid/pack.rar', files: { manmod: ['manmd.wav', sha256('manual')], angmod: ['anglmd.wav', sha256('angle')] } };
 const messages = JSON.parse(readFileSync(new URL('../locale/en/messages.json', import.meta.url), 'utf8'));
 let base;
@@ -46,7 +45,7 @@ test('taken from the folder with SOUNDS, from SOUNDS and from the folder of the 
     for (const folder of ['', 'SOUNDS', 'SOUNDS/en']) {
         rmSync(dir, { recursive: true, force: true });
         const voice = amber();
-        assert.deepEqual(await voice.status(), { ok: true, url: PACK.url, there: false });
+        assert.deepEqual(await voice.status(), { url: PACK.url, there: false });
         assert.deepEqual(await voice.take(path.join(base, 'pack', folder)), { ok: true }, folder);
         assert.equal((await voice.status()).there, true);
         assert.deepEqual(readdirSync(dir).sort(), SOUNDS.map((sound) => `ea${sound}.wav`).sort());
@@ -85,7 +84,7 @@ test('the question in the tab: once, with the address; Cancel and a wrong folder
         const seen = [];
         const element = { append: (child) => child, attr: (name, value) => { seen.push(value); return element; }, text: () => element };
         const scope = {
-            window: { electronAPI: { amberVoiceStatus: async () => ({ ok: true, url: 'https://x', there }), amberVoiceTake: async (root) => { seen.push(root); return taken; } } },
+            window: { electronAPI: { amberVoiceStatus: async () => ({ url: 'https://x', there }), amberVoiceTake: async (root) => { seen.push(root); return taken; } } },
             radioWizardShown: true, radioWizardPlainMessage: (key) => (key in messages ? key : assert.fail(`no text ${key}`)), radioWizardSdText: (code) => code, $: () => element,
             radioWizardAsk: async () => { seen.push('asked'); return answer; }, radioWizardNotice: async (title, { error }) => { seen.push(error); },
             dialog: { showOpenDialog: async () => ({ canceled: !filePaths.length, filePaths }) }, console: { error() {} },
@@ -98,4 +97,30 @@ test('the question in the tab: once, with the address; Cancel and a wrong folder
     assert.deepEqual(await ask({ answer: null }), [false, 'https://x', 'asked']);
     assert.deepEqual(await ask({ filePaths: [] }), [false, 'https://x', 'asked']);
     assert.deepEqual(await ask({ taken: { ok: false, code: 'NOT_THE_PACK' } }), [false, 'https://x', 'asked', '/pack', 'auxiliaryRadioWizardAmberCode_NOT_THE_PACK']);
+});
+
+test('the dropdown always shows the voice that is set: another choice while the folder window is open, Cancel, None', async () => {
+    const state = { voice: 'en' };
+    const shown = { value: 'en' };
+    let folder;
+    const element = { text: () => 'Amber', hasClass: () => false, val: (value) => { shown.value = value; } };
+    const choose = evaluate(['let radioWizardBusy = false;', tabSource('runRadioWizardAction'), tabSource('chooseRadioWizardVoice')], {
+        AMBER_VOICE: 'ea', radioWizardState: state, saveRadioWizardState() {}, renderRadioWizard() {}, radioWizardFailed: (err) => { throw err; }, $: () => element,
+        readyRadioWizardAmber: () => new Promise((resolve) => { folder = resolve; }),
+    }, 'chooseRadioWizardVoice');
+    const pick = (id) => { shown.value = id; return choose(id); };
+    const amberChosen = pick('ea');
+    await pick('ep');
+    assert.deepEqual([state.voice, shown.value], ['en', 'en']);
+    folder(true);
+    await amberChosen;
+    assert.deepEqual([state.voice, shown.value], ['ea', 'ea']);
+    await pick('ep');
+    assert.deepEqual([state.voice, shown.value], ['ep', 'ep']);
+    const cancelled = pick('ea');
+    folder(false);
+    await cancelled;
+    assert.deepEqual([state.voice, shown.value], ['ep', 'ep']);
+    await pick('');
+    assert.deepEqual([state.voice, shown.value], [false, '']);
 });

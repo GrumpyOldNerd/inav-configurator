@@ -1468,7 +1468,8 @@ function initRadioWizard(tab) {
     const $voice = $('#radio-wizard-voice').append($('<option>').val('').text(i18n.getMessage('auxiliaryRadioWizardVoice_none')));
     if (sdAvailable) {
         Promise.all([window.electronAPI.radioSdVoices(), window.electronAPI.amberVoiceStatus()]).then(function ([ids, amber]) {
-            if ((radioWizardState.voice && !ids.includes(radioWizardState.voice)) || (radioWizardState.voice === AMBER_VOICE && !amber.there)) {
+            const voice = radioWizardState.voice;
+            if (voice && (!ids.includes(voice) || (voice === AMBER_VOICE && !amber.there))) {
                 radioWizardState.voice = DEFAULT_VOICE;
             }
             VOICES.filter(function ({ id }) { return ids.includes(id); }).forEach(function ({ id, name }) {
@@ -1477,20 +1478,7 @@ function initRadioWizard(tab) {
             $voice.val(radioWizardState.voice || '');
         }).catch(radioWizardFailed);
     }
-    $voice.on('change', async function () {
-        const id = $voice.val();
-        let ready = id !== AMBER_VOICE;
-        if (!ready) {
-            await runRadioWizardAction($voice.find('option:selected'), async function (title) { ready = await readyRadioWizardAmber(title); });
-        }
-        if (!ready) {
-            $voice.val(radioWizardState.voice || '');
-            return;
-        }
-        radioWizardState.voice = id || false;
-        saveRadioWizardState();
-        renderRadioWizard(); // the preset models announce the flight modes
-    });
+    $voice.on('change', function () { void chooseRadioWizardVoice($voice.val()); });
 
     $('#radio-wizard-video-system').on('change', function () {
         radioWizardVideo.chosen = $(this).val();
@@ -1532,6 +1520,19 @@ function initRadioWizard(tab) {
     showOptions();
 }
 
+// A choice in the voice dropdown, which shows the voice that is set again once it is done
+async function chooseRadioWizardVoice(id) {
+    await runRadioWizardAction($('#radio-wizard-voice option:selected'), async function (title) {
+        if (id === AMBER_VOICE && !(await readyRadioWizardAmber(title))) {
+            return;
+        }
+        radioWizardState.voice = id || false;
+        saveRadioWizardState();
+        renderRadioWizard(); // the preset models announce the flight modes
+    });
+    $('#radio-wizard-voice').val(radioWizardState.voice || '');
+}
+
 // The voice Amber is not part of the Configurator: the pilot downloads the sound pack and chooses its unpacked folder, once.
 // true: it can be used
 async function readyRadioWizardAmber(title) {
@@ -1542,7 +1543,7 @@ async function readyRadioWizardAmber(title) {
     const answer = await radioWizardAsk({
         title: title,
         intro: radioWizardPlainMessage('auxiliaryRadioWizardAmberAsk'),
-        body: $('<p class="modal__text">').append($('<a target="_blank" rel="noopener">').attr('href', status.url).text(status.url)),
+        body: $('<p class="modal__text">').append($('<a target="_blank">').attr('href', status.url).text(status.url)),
         notes: [radioWizardPlainMessage('auxiliaryRadioWizardAmberMissing')],
         buttons: radioWizardCancelOr('auxiliaryRadioWizardSdSelect'),
     });

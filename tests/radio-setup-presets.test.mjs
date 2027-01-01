@@ -26,7 +26,7 @@ import {
     PROFILES, PRESET_DEFS, PRESET_STAGE, cellModes, ACRO, toFcModeRanges,
     edgetxOutput, edgetxToCrsf, elrsReceivedCrsf, crsfToInavMicros, levelMicros,
 } from '../js/radioSetup/index.js';
-import { SOUND_FILES, ACRO_SOUND } from '../js/radioSetup/presets.js';
+import { SOUNDS } from '../js/radioSetup/presets.js';
 import { presetExport, planApply, decodeCell } from '../js/radioWizardPanel.js';
 import { presetShownOverrides } from '../js/radioWizardPreset.js';
 import { presetModel } from '../js/radioWizardKnobs.js';
@@ -690,7 +690,6 @@ describe('preset models: reserved channels and invalid input', () => {
 });
 
 // --- voice --------------------------------------------------------------------------------------------------
-const SOUNDS = [...Object.values(SOUND_FILES), ACRO_SOUND];
 
 describe('preset models: voice', () => {
     test('one announcement per flight mode, only files the voices have', () => {

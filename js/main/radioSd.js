@@ -7,7 +7,7 @@
 //     files of those two folders for the backup
 //   - writes on the card only MODELS/model<digits>.yml, never over an existing file, only after
 //     a verified backup of the same card made by this module, and only once per backup; before it the
-//     announcements it plays, from the bundled voices to SOUNDS/<language>, also never over an existing file
+//     announcements it plays, from the voices on this computer to SOUNDS/<language>, also never over an existing file
 //   - writes elsewhere only below the backup folder (userData/inav-backups)
 //   - runs only the fixed eject commands of radioSdPlatform.js, via execFile with an argument list
 // One operation at a time (a second call while one runs gets BUSY: double clicks write once).

@@ -2,6 +2,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BUNDLED_FOLDERS } from './js/radioSetup/voices.js';
+import { SOUNDS } from './js/radioSetup/presets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -158,6 +160,15 @@ export default {
     },
   ],
   hooks: {
+    // The Modes & Radio Wizard does not offer a voice whose files are missing, so a package without them would go unnoticed.
+    prePackage: async () => {
+      const missing = BUNDLED_FOLDERS
+        .flatMap((id) => SOUNDS.map((sound) => `resources/radio_voices/${id}/${id}${sound}.wav`))
+        .filter((file) => !fs.existsSync(path.join(__dirname, file)));
+      if (missing.length > 0) {
+        throw new Error(`Voice files missing: ${missing.join(', ')}`);
+      }
+    },
     // appdmg sometimes unmounts the temp volume and then fails hdiutil detach
     // ("No such file or directory"). Clear leftovers before makers run.
     preMake: async () => {

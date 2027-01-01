@@ -9,7 +9,7 @@
 //   - writes models on the radio only as models/modelNN.bin, never over an existing file, only right after a verified backup of
 //     the same folder in the same operation, and only bytes a checked simulator run produced (the caller hands them
 //     over once the backup is done)
-//   - before that model, the announcements it plays go from the bundled voices to every voice folder of the drive
+//   - before that model, the announcements it plays go from the voices on this computer to every voice folder of the drive
 //     (audio/<language>/<voice>/ with system/ in it; which one the radio plays from stands in radio.bin only), never
 //     over an existing file
 //   - writes elsewhere only below the backup folder (userData/inav-backups)
@@ -136,7 +136,7 @@ export function createEthosStorage(deps) {
     // name still free -> announcements -> temp file in models/ (exclusive create, flushed), read back, renamed to the free
     // name, read back.
     // { ok, root, path, file, bytes, backupDir, backupFiles, silent } or { ok: false, code, stage, backupDir? }
-    // silent: folder of the bundled announcements when the model has some, but the drive no voice folder for them; else null
+    // silent: folder of the announcements on this computer when the model has some, but the drive no voice folder for them; else null
     async function backupAndWrite(rawRoot, { target, file, expectedIdentity, takeModel } = {}) {
         return exclusive(async () => {
             if (typeof file !== 'string' || !/^model\d{2}\.bin$/.test(file)) return fail('BAD_TARGET');
