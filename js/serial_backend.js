@@ -27,6 +27,7 @@ import groundstation from './groundstation';
 import ltmDecoder from './ltmDecoder';
 import createLtmProtocolGate from './ltmProtocolGate';
 import mspDeduplicationQueue from './msp/mspDeduplicationQueue';
+import { refusedByFc } from './mspWriteOutcome';
 import store from './store';
 import dialog from './dialog';
 import { isServoTesterUnsupportedByTarget, isServoTesterOnlyFirmware } from './servoTester';
@@ -85,6 +86,7 @@ var SerialBackend = (function () {
         });
 
         GUI.handleReconnect = function (reopenLastTab = true) {
+            privateScope.rebooting = true;
 
             let modal = new jBox('Modal', {
                 width: 400,
@@ -121,6 +123,7 @@ var SerialBackend = (function () {
             */
             setTimeout(function start_connection() {
                 modal.close();
+                privateScope.rebooting = false;
                 privateScope.reConnect();
             }, 5000);
         };
@@ -345,6 +348,11 @@ var SerialBackend = (function () {
                             return;
                         }
 
+                        // A reboot ends the lock as well, also the one that ends an open CLI, and so does the end of the demo
+                        const mustRelease = FC.hasArmingLock() && GUI.connected_to !== false && !privateScope.rebooting
+                            && !CONFIGURATOR.cliValid && !this.isDemoRunning;
+                        const disconnect = mustRelease ? () => privateScope.releaseArmingLock(finishDisconnect) : finishDisconnect;
+
                         if (this.isDemoRunning && !demoRebooting) {
                             SITLProcess.stop();
                             this.isDemoRunning = false;
@@ -360,13 +368,12 @@ var SerialBackend = (function () {
                         const tabHoldsConnection = GUI.active_tab && typeof GUI.active_tab.holdsConnection === 'function'
                             && GUI.active_tab.holdsConnection();
                         if (CONFIGURATOR.cliActive || tabHoldsConnection) {
-                            GUI.tab_switch_cleanup(finishDisconnect);
+                            GUI.tab_switch_cleanup(disconnect);
                         } else if (privateScope.servoTester.active) {
                             GUI.tab_switch_cleanup(() => privateScope.leaveServoTester(finishDisconnect));
                         } else {
                             GUI.tab_switch_cleanup();
-                            finishDisconnect();
-
+                            disconnect();
                         }
 
                         function finishDisconnect() {
@@ -420,6 +427,19 @@ var SerialBackend = (function () {
             }
         }
 
+        // Closing the app while connected. Nobody is left to wait for the queue, so the release goes out at once
+        window.addEventListener('beforeunload', () => {
+            if (GUI.connected_to !== false && !CONFIGURATOR.cliActive) {
+                mspQueue.flush();
+                mspQueue.freeHardLock();
+                mspQueue.freeSoftLock();
+                mspDeduplicationQueue.flush();
+                CONFIGURATOR.connection.emptyOutputBuffer();
+                privateScope.sendArmingLock(0, () => {});
+                mspQueue.executor();
+            }
+        });
+
         PortHandler.initialize();
     }
 
@@ -433,7 +453,7 @@ var SerialBackend = (function () {
 
             GUI.log(i18n.getMessage('boardInfoReceived', [FC.CONFIG.boardIdentifier, FC.CONFIG.boardVersion]));
 
-            MSP.send_message(MSPCodes.MSP_UID, false, false, function () {
+            privateScope.sendArmingLock(1, () => MSP.send_message(MSPCodes.MSP_UID, false, false, function () {
 
                 GUI.log(i18n.getMessage('uniqueDeviceIdReceived', [FC.CONFIG.uid[0].toString(16) + FC.CONFIG.uid[1].toString(16) + FC.CONFIG.uid[2].toString(16)]));
 
@@ -452,10 +472,37 @@ var SerialBackend = (function () {
                 GUI.allowedTabs = GUI.defaultAllowedTabsWhenConnected.slice();
                 privateScope.onConnect();
                 privateScope.openFirstTab();
-            });
+            }));
         });
     });
 }
+
+    // 1: the board refuses to arm, 0: the pilot can arm again. An armed board refuses the 1, the status poll repeats it
+    privateScope.sendArmingLock = function (locked, done) {
+        if (!FC.hasArmingLock()) {
+            done();
+            return;
+        }
+        MSP.send_message(MSPCodes.MSP2_INAV_SET_ARMING_DISABLED, [locked], false, done);
+    };
+
+    privateScope.releaseArmingLock = function (done) {
+        interval.remove('global_data_refresh'); // it would set the lock again
+        const finish = (response) => {
+            // An armed board has no lock
+            if ((!response || refusedByFc(response)) && !BitHelper.bit_check(FC.CONFIG.armingFlags, 2)) {
+                GUI.log(i18n.getMessage('armingLockNotReleased'));
+            }
+            done();
+        };
+        // Without an answer (cable pulled) close anyway
+        timeout.add('arming_lock_release', finish, 1000);
+        privateScope.sendArmingLock(0, (response) => {
+            if (timeout.remove('arming_lock_release')) {
+                finish(response);
+            }
+        });
+    };
 
     // After the defaults dialog: the first tab of the connection
     privateScope.openFirstTab = function () {
@@ -551,8 +598,8 @@ var SerialBackend = (function () {
         privateScope.servoTester.requested = false;
         const message = i18n.getMessage(messageKey);
         GUI.log(message);
+        dialog.alert(message); // blocks, so before the disconnect, which waits for the answer of the board
         $('#connectbutton a.connect').trigger('click'); // disconnect
-        dialog.alert(message);
     };
 
     privateScope.leaveServoTester = function (done) {

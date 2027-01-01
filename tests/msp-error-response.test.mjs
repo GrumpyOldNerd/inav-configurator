@@ -236,6 +236,14 @@ const CALIBRATION_STARTS = [
     ['MSP2_INAV_OPFLOW_CALIBRATION', 'initialSetupOpflowCalibStarted'],
 ];
 
+test('an armed board refuses the arming lock by design: no notice', async () => {
+    await withFc((code) => v2Reply('!', code), async () => {
+        const reply = await within(2000, MSP.promise(MSPCodes.MSP2_INAV_SET_ARMING_DISABLED, [1]), 'the refused lock');
+        assert.equal(refusedByFc(reply), true);
+        assert.equal(GUI.logged.includes(REJECTED_KEY), false);
+    });
+});
+
 test("an '!' reply to a calibration reads as refused, a '>' ack as started", async () => {
     for (const [name] of CALIBRATION_STARTS) {
         await withFc((code) => v2Reply('!', code), async () => {

@@ -186,7 +186,7 @@ test('apply page: what became of the butterfly rules on the tail is said here to
     const own = { target: 5, input: 29, rate: -7, condition: 3 };
     const lc = { overrides: [], spoilerOverrides: [], readers: [], ruleConditions: { butterfly: 3 } };
     const of = (compensation) => applyPage(NONE, withProfiles(NONE, 0, 0), { lc, compensation }).html;
-    assert.match(of({ kept: [], dropped: [own], lost: [] }), /<note>servoWizardApplyCompensationDropped[^<]*<\/note><note>servoWizardApplyButterflyNeutral/);
+    assert.match(of({ kept: [], dropped: [own], lost: [] }), /<warning>servoWizardApplyCompensationDropped[^<]*<\/warning><note>servoWizardApplyButterflyNeutral/);
     assert.match(of({ kept: [], dropped: [], lost: [own] }), /<warning>servoWizardApplyCompensationLost[^<]*<\/warning>/);
     assert.doesNotMatch(of({ kept: [own], dropped: [], lost: [] }), /servoWizardApplyCompensation|servoWizardApplyButterflyNeutral/);
 });

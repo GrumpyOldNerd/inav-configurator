@@ -6,6 +6,7 @@ import CONFIGURATOR from './data_storage';
 import MSP from './msp';
 import MSPCodes from './msp/MSPCodes';
 import { craftNameForDisplay } from './craftName';
+import mspDeduplicationQueue from './msp/mspDeduplicationQueue';
 
  var periodicStatusUpdater = (function () {
 
@@ -97,6 +98,16 @@ import { craftNameForDisplay } from './craftName';
         $box.toggle(CONFIGURATOR.connectionValid && name.length > 0 && !FC.SERVO_TESTER?.active);
     };
 
+    // Not locked yet: armed when the Configurator connected, or restarted behind a link that stays open (radio link)
+    privateScope.keepArmingLock = function (response) {
+        const armedOrLocked = (1 << 2) | (1 << 31);
+        const code = MSPCodes.MSP2_INAV_SET_ARMING_DISABLED;
+        // Not while one is on its way: it would be tried again and could follow the release of a disconnect
+        if (response && FC.hasArmingLock() && !(FC.CONFIG.armingFlags & armedOrLocked) && !mspDeduplicationQueue.check(code)) {
+            MSP.send_message(code, [1]);
+        }
+    };
+
     publicScope.run = function () {
 
         if (!CONFIGURATOR.connectionValid) {
@@ -110,7 +121,7 @@ import { craftNameForDisplay } from './craftName';
         if (!stoppped && !CONFIGURATOR.cliActive) {
 
             MSP.send_message(MSPCodes.MSP_SENSOR_STATUS, false, false);
-            MSP.send_message(MSPCodes.MSPV2_INAV_STATUS, false, false);
+            MSP.send_message(MSPCodes.MSPV2_INAV_STATUS, false, false, privateScope.keepArmingLock);
             MSP.send_message(MSPCodes.MSP_ACTIVEBOXES, false, false);
             MSP.send_message(MSPCodes.MSPV2_INAV_ANALOG, false, false);
             

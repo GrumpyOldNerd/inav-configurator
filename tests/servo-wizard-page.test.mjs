@@ -272,7 +272,7 @@ describe('wiring of the disconnect and the mixer tab', () => {
 
     test('disconnect waits for the cleanup while the active tab holds the connection', () => {
         assert.match(backend, /GUI\.active_tab\.holdsConnection\(\)/);
-        assert.match(backend, /if \(CONFIGURATOR\.cliActive \|\| tabHoldsConnection\) \{\s*GUI\.tab_switch_cleanup\(finishDisconnect\);/);
+        assert.match(backend, /if \(CONFIGURATOR\.cliActive \|\| tabHoldsConnection\) \{\s*GUI\.tab_switch_cleanup\(disconnect\);/);
     });
 
     test('a write the FC answered as error does not count as done: profile switch of the tuning, craft name of the defaults dialog', () => {

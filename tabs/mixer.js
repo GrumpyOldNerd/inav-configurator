@@ -710,7 +710,8 @@ mixerTab.initialize = function (callback, scrollPosition) {
             if (!(chosen == PLATFORM.MULTIROTOR && isMultirotorType(FC.MIXER_CONFIG.platformType))) FC.MIXER_CONFIG.platformType = chosen;
         }
 
-        // The preset menu: under "Multirotor" the preset sets the platform. Not for a locked VTOL: its preset is an airplane's.
+        // A preset the user picks under "Multirotor" sets the platform: the tricopter presets have their own
+        // (mixer and PIDs). Not for a locked VTOL: its preset is an airplane's.
         function choosePresetPlatform(preset) {
             if (vtolView.locked || !isMultirotorType(FC.MIXER_CONFIG.platformType)) return;
             FC.MIXER_CONFIG.platformType = preset.platform;
@@ -1054,10 +1055,11 @@ mixerTab.initialize = function (callback, scrollPosition) {
         // The tab is loaded again when the FC changes the profile (GUI.updateProfileChange)
         $('#mixerVtolMode').toggleClass('is-hidden', !vtolView.mode).html(vtolModeText(vtolView));
 
-        $mixerPreset.on('change', function () {
+        $mixerPreset.on('change', function (event) {
             const presetId = parseInt($mixerPreset.val(), 10);
             currentMixerPreset = mixer.getById(presetId);
-            choosePresetPlatform(currentMixerPreset);
+            // not when the tab fills the menu: that is no choice of the user
+            if (event.originalEvent) choosePresetPlatform(currentMixerPreset);
             currentPlatform = platform.getById(FC.MIXER_CONFIG.platformType);
 
             FC.MIXER_CONFIG.appliedMixerPreset = presetId;
@@ -1100,6 +1102,9 @@ mixerTab.initialize = function (callback, scrollPosition) {
             $("#needToUpdateMixerMessage").addClass("is-hidden");
             $mixerPreset.val(FC.MIXER_CONFIG.appliedMixerPreset).trigger('change');
         } else {
+            // the menu lists the multirotor presets first: a tricopter gets its own
+            const first = mixer.getByPlatform(FC.MIXER_CONFIG.platformType)[0];
+            if (first) $mixerPreset.val(first.id);
             $mixerPreset.trigger('change');
         }
 
@@ -1126,6 +1131,7 @@ mixerTab.initialize = function (callback, scrollPosition) {
         });
 
         $('#execute-button').on('click', function () {
+            choosePresetPlatform(currentMixerPreset); // the preset loaded is chosen, also one the tab kept
             loadedMixerPresetID = currentMixerPreset.id;
             mixer.loadServoRules(FC, currentMixerPreset);
             mixer.loadMotorRules(FC, currentMixerPreset);

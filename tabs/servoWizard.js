@@ -1790,7 +1790,7 @@ function compensationNotes() {
     const butterflyLc = W.lc?.ruleConditions.butterfly;
     return [
         W.lc?.ungated?.length ? warningP(t('servoWizardApplyLogicNoFailsafe', [W.lc.ungated.join(', ')])) : '',
-        dropped.length ? noteP(t('servoWizardApplyCompensationDropped')) : '',
+        dropped.length ? warningP(t('servoWizardApplyCompensationDropped', [ruleList(dropped)])) : '',
         lost.length ? warningP(t('servoWizardApplyCompensationLost', [ruleList(lost)])) : '',
         deleted ? warningP(t('servoWizardApplyRulesLost', [deleted])) : '',
         butterflyLc !== undefined && !kept.length ? noteP(t('servoWizardApplyButterflyNeutral', [butterflyLc])) : '',

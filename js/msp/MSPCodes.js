@@ -275,6 +275,7 @@ var MSPCodes = {
     MSP2_INAV_SERVO_TESTER:             0x223A,
     MSP2_INAV_SET_SERVO_TESTER:         0x223B,
     MSP2_INAV_SERVO_TESTER_REBOOT:      0x223C,
+    MSP2_INAV_SET_ARMING_DISABLED:      0x223D,
 
     // MassZero Thermal Camera.
     // These sit in INAV's own 0x2000-0x2FFF range. The 0x3000 block belongs to

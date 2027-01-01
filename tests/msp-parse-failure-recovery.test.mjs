@@ -355,6 +355,8 @@ test('reads, reboot and live commands are never blocked', () => {
         'MSP2_SET_MZTC_PRESET',
         // Persists what is already on the FC; a refused write never got there.
         'MSP_EEPROM_WRITE',
+        // Releases the arming lock on disconnect; refused, the board would not arm in the field.
+        'MSP2_INAV_SET_ARMING_DISABLED',
     ];
     for (const name of neverBlocked) {
         assert.notEqual(MSPCodes[name], undefined, `${name} must still exist in MSPCodes`);
@@ -383,7 +385,7 @@ test('a write is recognised however its name spells SET', () => {
         'MSPV2_SETTING', 'MSP2_COMMON_SETTING_INFO',
         'MSP_SET_REBOOT', 'MSP_SET_MOTOR', 'MSP_SET_RAW_RC', 'MSP_SET_RAW_GPS',
         'MSP_SET_HEAD', 'MSP_SET_RTC', 'MSP_RESET_CONF', 'MSP_SET_RESET_CURR_PID',
-        'MSP_SELECT_SETTING', 'MSP_SET_BOX', 'MSP2_SET_MZTC_PRESET',
+        'MSP_SELECT_SETTING', 'MSP_SET_BOX', 'MSP2_SET_MZTC_PRESET', 'MSP2_INAV_SET_ARMING_DISABLED',
     ];
 
     clearParseFailures();

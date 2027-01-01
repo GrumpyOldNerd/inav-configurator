@@ -96,6 +96,9 @@ setupTab.initialize = function (callback) {
             $('default_btn').addClass('disabled');
         }
 
+        $('.arming-lock').toggle(FC.hasArmingLock());
+        $('.arming-lock-missing').toggle(!FC.hasArmingLock());
+
         initializeInstruments().catch(console.error);
 
         $('a.resetSettings').on('click', async function () {
@@ -198,7 +201,8 @@ setupTab.initialize = function (callback) {
             var flagNames = FC.getArmingFlags();
             for (var bit in flagNames) {
                 if (flagNames.hasOwnProperty(bit)) {
-                    if (BitHelper.bit_check(FC.CONFIG.armingFlags, bit)) {
+                    // 31: always connected here, also while the board does not take the lock yet (armed or just disarmed)
+                    if (bit == 31 || BitHelper.bit_check(FC.CONFIG.armingFlags, bit)) {
                         $('#reason-' + flagNames[bit]).html(i18n.getMessage('armingCheckFail'));
                     }
                     else {

@@ -111,7 +111,6 @@ configurationTab.initialize = function (callback, scrollPosition) {
     var saveChainer = new MSPChainerClass();
 
     var saveChain = [
-        mspHelper.saveAccTrim,
         mspHelper.saveAdvancedConfig,
         mspHelper.saveVTXConfig,
         mspHelper.saveCurrentMeterConfig,

@@ -330,8 +330,8 @@ describe('Apply page', () => {
         }
     });
 
-    test('dropped default: a note; lost rules: a warning with servo, input, rate and condition', () => {
-        assert.match(html({ kept: [], dropped: [max(5, -4)], lost: [] }), /<note>\[servoWizardApplyCompensationDropped\]<\/note>/);
+    test('dropped default and lost rules: a warning with servo, input, rate and condition', () => {
+        assert.match(html({ kept: [], dropped: [max(5, -4)], lost: [] }), /<warn>\[servoWizardApplyCompensationDropped\|S5: Fixed Value -4 %[^\]]*\]<\/warn>/);
         assert.ok(html({ kept: [], dropped: [], lost: [max(5, -6, 20), { target: 6, input: 15, rate: 3, condition: -1 }, max(6, 2, 0)] })
             .includes('<warn>[servoWizardApplyCompensationLost|S5: Fixed Value -6 % (LC 20), S6: RC Channel 9 3 %, S6: Fixed Value 2 % (LC 0)]</warn>'));
     });
@@ -346,7 +346,7 @@ describe('Apply page', () => {
     test('texts in en and de; no text calls the compensation a placeholder any more', () => {
         for (const lang of ['en', 'de']) {
             const m = JSON.parse(read(`locale/${lang}/messages.json`));
-            assert.ok(m.servoWizardApplyCompensationDropped.message);
+            assert.match(m.servoWizardApplyCompensationDropped.message, /\$1/);
             // the caution comes last: the servo may drive something else by now
             assert.match(m.servoWizardApplyCompensationLost.message, /\$1.*(Check servo, direction and logic condition|Prüfe Servo, Richtung und Logic Condition)[^.]*\.$/);
             assert.match(m.servoWizardApplyButterflyNeutral.message, /MANUAL.*Fixed Value.*\$1/);

@@ -75,7 +75,7 @@ function failure(e) {
     if (e.restoreFailed) return 'motorReorderVtolRestoreFailed';
     if (e.problems?.some((p) => p.code === 'ARMED')) return REORDER_REASON.ARMED;
     if (e.part === 'expected') return 'motorReorderFcChanged';
-    return e.restored ? 'motorReorderVtolRestored' : 'motorReorderSaveFailed';
+    return e.restored ? 'motorReorderRestored' : 'motorReorderSaveFailed';
 }
 
 // The fields of motorReorderDialog.open() that belong to the VTOL; the caller adds its hooks

@@ -303,6 +303,7 @@ function buildExecutablePeriodicStatusUpdaterModule(tmpDir) {
         [/^import MSP from '\.\/msp';$/m, `import MSP from '${realMspUrl}';`, "import MSP"],
         [/^import MSPCodes from '\.\/msp\/MSPCodes';$/m, `import MSPCodes from '${realMspCodesUrl}';`, "import MSPCodes"],
         [/^import \{ craftNameForDisplay \} from '\.\/craftName';$/m, `import { craftNameForDisplay } from '${pathToFileURL(join(repoRoot, 'js/craftName.js')).href}';`, "import craftName"],
+        [/^import mspDeduplicationQueue from '\.\/msp\/mspDeduplicationQueue';$/m, `import mspDeduplicationQueue from '${realMspDedupUrl}';`, "import mspDeduplicationQueue"],
     ];
 
     for (const [regex, replacement, label] of rules) {

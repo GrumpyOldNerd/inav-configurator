@@ -93,8 +93,8 @@ describe('the Apply page names them', () => {
         assert.equal(notes([[], [rule(3, RC5, 20)]]), '<warn>[servoWizardApplyRulesLost|[servoWizardVtolProfile_1]: S3: RC Channel 5 20 %]</warn>');
     });
 
-    test('a dropped compensation keeps its own note only', () => {
-        assert.equal(notes([[]], { dropped: [rule(7, MAX, -4, 5)] }), '<note>[servoWizardApplyCompensationDropped]</note>');
+    test('a dropped compensation keeps its own warning only', () => {
+        assert.equal(notes([[]], { dropped: [rule(7, MAX, -4, 5)] }), '<warn>[servoWizardApplyCompensationDropped|S7: Fixed Value -4 % (LC 5)]</warn>');
     });
 
     test('VTOL plan: each profile against its own rules, before and stored', () => {

@@ -65,7 +65,7 @@ describe('connecting', () => {
             confirmServoTester: (key, answer) => { confirmed = { key, answer }; },
         };
         GUI = { connected_to: 'COM3', log() {}, defaultAllowedTabsWhenConnected: [], handleReconnect: () => events.push('reconnect') };
-        const FC = { MOTOR_RULES: { getNumberOfConfiguredMotors: () => sent.at(-1) === 'MSP2_COMMON_MOTOR_MIXER' ? motors : NaN }, CONFIG: { capabilities, uid: [0, 0, 0] }, SERVO_TESTER: { supported: false } };
+        const FC = { hasArmingLock: () => false, MOTOR_RULES: { getNumberOfConfiguredMotors: () => sent.at(-1) === 'MSP2_COMMON_MOTOR_MIXER' ? motors : NaN }, CONFIG: { capabilities, uid: [0, 0, 0] }, SERVO_TESTER: { supported: false } };
         const stubs = {
             privateScope, FC,
             isServoTesterUnsupportedByTarget, isServoTesterOnlyFirmware,
@@ -280,7 +280,7 @@ test('Demo mode: the reboot into the tester keeps the SITL process, every other 
         $baud: anything, ltmProtocolGate: anything, sensor_status() {},
     };
     const stubs = {
-        GUI, privateScope, publicScope: {}, $: anything, i18n: anything, MSP: anything, timeout: anything, interval: anything,
+        window: { addEventListener() {} }, FC: { hasArmingLock: () => false }, GUI, privateScope, publicScope: {}, $: anything, i18n: anything, MSP: anything, timeout: anything, interval: anything,
         mspQueue: anything, mspDeduplicationQueue: anything, javascriptProgrammingTab: {}, PortHandler: { selected_port_name: () => 'sitl-demo' },
         groundstation: { isActivated: () => false }, console: { log() {} }, setTimeout: code => code(),
         CONFIGURATOR: { connection: { connect: () => calls.push('connect'), disconnect() {} } },

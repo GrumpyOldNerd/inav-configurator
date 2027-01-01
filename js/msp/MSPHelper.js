@@ -132,7 +132,8 @@ var mspHelper = (function () {
             return;
         }
         // Its senders name the refused rule themselves (sendServoMixer, the servo wizard)
-        if (dataHandler.code === MSPCodes.MSP2_INAV_SET_SERVO_MIXER) {
+        // and an armed board refuses the arming lock by design
+        if (dataHandler.code === MSPCodes.MSP2_INAV_SET_SERVO_MIXER || dataHandler.code === MSPCodes.MSP2_INAV_SET_ARMING_DISABLED) {
             return;
         }
         const now = Date.now();
@@ -2033,6 +2034,7 @@ var mspHelper = (function () {
                 break;
 
             case MSPCodes.MSP2_INAV_SERVO_TESTER_REBOOT:
+            case MSPCodes.MSP2_INAV_SET_ARMING_DISABLED:
                 break;
 
             default:

@@ -160,7 +160,7 @@ async function opened(...args) {
 const atWrite = (fc, nth, fault) => { fc.fault = (name) => (name === WRITE && fc.writes === nth ? fault() : undefined); };
 const unsaved = (fc) => assert.deepEqual([fc.saves, fc.eeprom], [0, [OLD, EMPTY]], 'nothing saved');
 const POWER_OFF = 'motorReorderPowerOff';
-const RESTORED = 'motorReorderVtolRestored';
+const RESTORED = 'motorReorderRestored';
 const takenBack = (fc) => { unsaved(fc); assert.deepEqual(fc.ram, [OLD, EMPTY], 'the old rules are back'); assert.deepEqual(alerts, []); };
 const toldPowerOff = (fc) => { unsaved(fc); assert.deepEqual(alerts, [POWER_OFF], 'also outside the dialog'); };
 
@@ -211,6 +211,13 @@ describe('saving the motor order of a multirotor', () => {
         atWrite(fc, 2, () => 'refused');
         assert.equal(await save(CLICKS), RESTORED);
         takenBack(fc);
+    });
+
+    test('the text of it speaks of the motor rules, not of two mixer profiles the FC may not use', async () => {
+        const { fc, save } = await opened();
+        atWrite(fc, 2, () => 'refused');
+        const { message } = JSON.parse(read('locale/en/messages.json'))[await save(CLICKS)];
+        assert.doesNotMatch(message, /profile/i);
     });
 
     test('a write without any answer, all retries too: the old rules are back', async () => {
@@ -336,7 +343,7 @@ describe('saving the motor order of a multirotor', () => {
         const saved = settled(start(CLICKS));
         assert.equal(outputs.isSaving(), true);
         const left = outputs.cleanup();
-        through('motorReorderVtolRestored');
+        through('motorReorderRestored');
         assert.equal(await saved, RESTORED);
         await left;
         assert.equal(outputs.isSaving(), false);

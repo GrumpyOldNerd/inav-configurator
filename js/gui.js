@@ -226,6 +226,7 @@ GUI_control.prototype.updateStatusBar = function() {
         'ARMING_DISABLED_NO_PREARM':(1 << 28),
         'ARMING_DISABLED_DSHOT_BEEPER':(1 << 29),
         'ARMING_DISABLED_LANDING_DETECTED':(1 << 30),
+        'ARMING_DISABLED_CONFIGURATOR':(1 << 31),
     };
 
     var activeArmFlags =  [];

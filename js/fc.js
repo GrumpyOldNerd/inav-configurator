@@ -943,6 +943,7 @@ var FC = {
             14: null,
             15: "BLOCKED_HARDWARE_FAILURE",
             26: "BLOCKED_INVALID_SETTING",
+            31: "BLOCKED_CONFIGURATOR",
         }
     },
     getArmingBlockingFlags: function() {
@@ -994,6 +995,11 @@ var FC = {
         // MSP_BOARD_INFO capabilities bit 2: set iff the firmware auto-detects the
         // compass's mounting orientation as part of MSP_MAG_CALIBRATION.
         return !!(this.CONFIG.capabilities & (1 << 2));
+    },
+    hasArmingLock: function () {
+        // MSP_BOARD_INFO capabilities bit 5: the firmware refuses to arm between
+        // MSP2_INAV_SET_ARMING_DISABLED 1 and 0.
+        return BitHelper.bit_check(this.CONFIG.capabilities, 5);
     },
     getUserControlMode: function () {
         return [

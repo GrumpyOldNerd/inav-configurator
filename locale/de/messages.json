@@ -2654,8 +2654,8 @@
     "motorReorderVtolTailView": {
         "message": "Das Bild zeigt das Fluggerät im Horizontalflug von hinten, Oberseite oben."
     },
-    "motorReorderVtolRestored": {
-        "message": "Speichern fehlgeschlagen. Beide Mixer-Profile sind wieder wie vorher. Schließe den Dialog und beginne neu."
+    "motorReorderRestored": {
+        "message": "Speichern fehlgeschlagen. Die alten Motorregeln sind wieder da. Schließe den Dialog und beginne neu."
     },
     "motorReorderVtolRestoreFailed": {
         "message": "Speichern fehlgeschlagen, und der vorherige Mixer konnte noch nicht zurückgeschrieben werden. Flieg nicht und speichere nichts. Bei der nächsten Verbindung wirst du gefragt, ob er zurückgeschrieben werden soll."
@@ -7608,7 +7608,7 @@
         "message": "Im Flugzeugmodus steuert das Gas Motor-Ausgang $1 an, der auch im anderen Mischerprofil ein Motor ist. Bei einem Kipprotor ist das richtig, sonst prüfe die Motorregeln."
     },
     "servoWizardControlTwin": {
-        "message": "Den Differenzschub kann der Wizard hier nicht prüfen: Die Motoren laufen nur scharfgeschaltet unter Last. Prüfe ihn am Bench ohne Propeller: scharfgeschaltet muss Gieren rechts den linken Motor (Motor $1) schneller machen."
+        "message": "Den Differenzschub kann der Wizard hier nicht prüfen: Die Motoren laufen nur scharfgeschaltet unter Last. Prüfe ihn am Bench ohne Propeller und mit getrenntem Configurator: scharfgeschaltet muss Gieren rechts den linken Motor (Motor $1) schneller machen."
     },
     "servoWizardControlTwinOneWay": {
         "message": "Die Motorregeln haben Yaw-Gewichte, aber nicht in beide Richtungen. Prüfe am Bench ohne Propeller, was das Seitenruder mit den Motoren macht."
@@ -8151,7 +8151,7 @@
         "message": "Feinabstimmung danach: Ausschläge (Endpunkte) im Throws Wizard, Gewichte im Mixer-Tab."
     },
     "servoWizardApplyCompensationDropped": {
-        "message": "Der Höhenruder-Anteil bei Butterfly, den ein früherer Durchlauf des Wizards als Vorgabe gesetzt hat, wird entfernt."
+        "message": "Diese Mischerregeln für Butterfly werden entfernt: $1. Genau diese Werte haben frühere Versionen des Wizards gesetzt. Hast du sie selbst eingetragen, trag sie nach „Übernehmen“ im Mixer-Tab wieder ein."
     },
     "servoWizardApplyCompensationLost": {
         "message": "Diese Mischerregeln von Höhenruder oder V-Leitwerk werden nicht übernommen: $1. Notiere sie, wenn du sie im Mixer-Tab wieder brauchst. Prüfe Servo, Richtung und Logic Condition, bevor du sie wieder einträgst."
@@ -8857,6 +8857,15 @@
     },
     "servoWizardProblem_SURFACE_UNUSED": {
         "message": "$1 hat in diesem Aufbau keine Aufgabe."
+    },
+    "BLOCKED_CONFIGURATOR": {
+        "message": "Configurator ist getrennt"
+    },
+    "armingLockMissing": {
+        "message": "Arming nicht gesperrt, Propeller ab"
+    },
+    "armingLockNotReleased": {
+        "message": "<span style=\"color: red\">Arming-Sperre nicht aufgehoben.</span> Vor dem Scharfschalten neu verbinden und wieder trennen oder den Flight Controller stromlos machen."
     },
     "servoTesterNeutralTitle": {
         "message": "Die Mittelstellung für diesen Test, in µs. Der Knopf fährt den Servo dorthin, zum Beispiel um das Servohorn gerade aufzusetzen. Der Wert wird nicht gespeichert: Der Flight Controller behält seine eigene Neutralstellung."

@@ -4788,8 +4788,8 @@
     "motorReorderVtolTailView": {
         "message": "The picture shows the aircraft from behind in level flight, top side up."
     },
-    "motorReorderVtolRestored": {
-        "message": "Saving failed. Both mixer profiles are back as they were. Close the dialog and start again."
+    "motorReorderRestored": {
+        "message": "Saving failed. The old motor rules are back. Close the dialog and start again."
     },
     "motorReorderVtolRestoreFailed": {
         "message": "Saving failed and the previous mixer could not be written back yet. Do not fly and save nothing. The next connection asks whether to write it back."
@@ -5525,6 +5525,15 @@
     },
     "BLOCKED_INVALID_SETTING": {
         "message": "Settings validated"
+    },
+    "BLOCKED_CONFIGURATOR": {
+        "message": "Configurator is disconnected"
+    },
+    "armingLockMissing": {
+        "message": "Arming not locked, remove propellers"
+    },
+    "armingLockNotReleased": {
+        "message": "<span style=\"color: red\">Arming lock not released.</span> Connect and disconnect again, or power cycle the flight controller, before you arm it."
     },
     "armingCheckPass": {
         "message": "<div class=\"checkspass\"></div>"
@@ -10435,7 +10444,7 @@
         "message": "In airplane mode the throttle drives motor output $1, which is also a motor in the other mixer profile. On a tilt-rotor that is right, otherwise check the motor rules."
     },
     "servoWizardControlTwin": {
-        "message": "Differential thrust cannot be checked here: the motors only run under power when armed. Check it on the bench with the propellers removed: armed, yaw right must speed up the left motor (motor $1)."
+        "message": "Differential thrust cannot be checked here: the motors only run under power when armed. Check it on the bench with the propellers removed and the Configurator disconnected: armed, yaw right must speed up the left motor (motor $1)."
     },
     "servoWizardControlTwinOneWay": {
         "message": "The motor rules have yaw weights, but not in both directions. Check on the bench with the propellers removed what the rudder does to the motors."
@@ -10978,7 +10987,7 @@
         "message": "Fine tuning afterwards: throws (endpoints) in the Throws Wizard, weights on the Mixer tab."
     },
     "servoWizardApplyCompensationDropped": {
-        "message": "The elevator share for butterfly that an earlier run of the wizard set as default is removed."
+        "message": "These mixer rules for butterfly are removed: $1. Earlier versions of the wizard set exactly these values. If you set them yourself, set them again on the Mixer tab after Apply."
     },
     "servoWizardApplyCompensationLost": {
         "message": "These mixer rules of the elevator or V-tail are not taken over: $1. Write them down if you need them on the Mixer tab. Check servo, direction and logic condition before you set them again."
