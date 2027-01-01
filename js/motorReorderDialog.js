@@ -59,7 +59,7 @@ const state = {
     testOutput: -1,           // output started by a click on the finished image
     testTimer: null,          // takes its mark away
     rotationOutput: -1,       // output whose direction is being checked
-    rotationSeenAll: false,   // the last motor was shown once, so Save may come
+    rotationSeen: -1,         // the rotation check has shown the outputs up to this one
 };
 
 function motorCount() {
@@ -72,14 +72,13 @@ function hasRotationCheck() {
         state.source.directions.length === motorCount();
 }
 
-function isLastRotationOutput() {
-    return state.rotationOutput === motorCount() - 1;
-}
-
 // Save appears with the last motor and stays when the user goes back to recheck one.
 function canSaveAfterRotation() {
-    return state.phase === PHASE.ROTATION && state.rotationSeenAll;
+    return state.phase === PHASE.ROTATION && state.rotationSeen === motorCount() - 1;
 }
+
+// A click on the picture runs its motor again. The rotation check allows it for the motors it has shown, so none is skipped
+const canRunAgain = (output) => state.phase === PHASE.DONE || (state.phase === PHASE.ROTATION && output <= state.rotationSeen);
 
 // Asks the firmware whether it knows the motor wizard commands (js/motorTwitch.js).
 // The Outputs tab runs it in its load chain before it reads the motor values, so a
@@ -147,7 +146,7 @@ function showScreen(phase) {
     $('#motor-reorder-save-box').toggleClass('is-hidden', !(
         (phase === PHASE.DONE && !rotationCheck) || canSaveAfterRotation()));
     $('#motor-reorder-rotation-box').toggleClass('is-hidden', !(phase === PHASE.DONE && rotationCheck));
-    $('#motor-reorder-next-box').toggleClass('is-hidden', !(phase === PHASE.ROTATION && !state.rotationSeenAll));
+    $('#motor-reorder-next-box').toggleClass('is-hidden', phase !== PHASE.ROTATION || canSaveAfterRotation());
     $('#motor-reorder-rotation-note').toggleClass('is-hidden', phase !== PHASE.ROTATION);
     $('#motor-reorder-rerun-note').toggleClass('is-hidden', phase !== PHASE.DONE || !state.source.rerunNoteKey);
     $('#motor-reorder-start-over-box').toggleClass('is-hidden', phase === PHASE.WARNING || phase === PHASE.SAVING);
@@ -191,10 +190,12 @@ function updateTargets() {
         // On the finished picture the motor that is checked once more shows the
         // Mixer Wizard's "waiting" look while it twitches (.assigned would win in
         // mixer.css, so it is taken off for that time).
-        const clickable = state.phase === PHASE.DONE || state.phase === PHASE.ROTATION;
+        const clickable = canRunAgain(assignedOutput);
+        // The rotation check leaves the motors it has not shown yet grey
+        const green = state.phase === PHASE.ROTATION ? clickable : assigned;
         const checking = clickable && assigned && assignedOutput === output;
         $(this)
-            .toggleClass('assigned', assigned && !checking)
+            .toggleClass('assigned', green && !checking)
             .toggleClass('waiting', (state.phase === PHASE.LOCATING && !assigned) || checking)
             .toggleClass('testable', clickable)
             .find('.position-label').text(assigned ? assignedOutput + 1 : '');
@@ -223,14 +224,14 @@ function rotationHint(output) {
 
 function startRotation() {
     state.testOutput = -1;
-    state.rotationSeenAll = false;
+    state.rotationSeen = -1;
     showRotationOutput(0);
     twitch.run();
 }
 
 function showRotationOutput(output) {
     state.rotationOutput = output;
-    state.rotationSeenAll = state.rotationSeenAll || isLastRotationOutput();
+    state.rotationSeen = Math.max(state.rotationSeen, output);
     showScreen(PHASE.ROTATION);
     twitch.start(output);
 }
@@ -260,9 +261,9 @@ function onTargetClicked(position) {
             updateTargets();
         }
     } else if (state.phase === PHASE.ROTATION) {
-        // Back to a motor, e.g. after its wires were swapped. Not ahead: every motor has to be shown once
+        // Back to a motor, e.g. after its wires were swapped
         const output = state.assignment.indexOf(position);
-        if (output !== -1 && output !== state.rotationOutput && (state.rotationSeenAll || output < state.rotationOutput)) {
+        if (output !== -1 && output !== state.rotationOutput && canRunAgain(output)) {
             showRotationOutput(output);
         }
     } else if (state.phase === PHASE.DONE) {
@@ -378,6 +379,13 @@ function onKeyDown(event) {
 }
 
 function bindDialog() {
+    // The second click of a double click would hit the button that took the place of the first one: Save after "Next motor"
+    state.$content[0].addEventListener('click', (event) => {
+        if (event.detail > 1 && event.target.closest('.modal__button')) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    }, true);
     $('#motor-reorder-props-off').on('change', function () {
         $('#motor-reorder-start').toggleClass('modal__button--disabled', !$(this).is(':checked'));
     });
@@ -403,7 +411,7 @@ function bindDialog() {
     });
     $('#motor-reorder-next').on('click', function (event) {
         event.preventDefault();
-        if (state.phase === PHASE.ROTATION && !isLastRotationOutput()) {
+        if (state.phase === PHASE.ROTATION && !canSaveAfterRotation()) {
             showRotationOutput(state.rotationOutput + 1);
         }
     });

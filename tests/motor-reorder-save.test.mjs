@@ -561,7 +561,7 @@ test('the dialog while it saves: it cannot be closed, and no key reaches the pag
     const PHASE = { SAVING: 'saving', WARNING: 'warning', DONE: 'done', ERROR: 'error', ROTATION: 'rotation' };
     const state = { modal: { disable: () => calls.push('disable'), enable: () => calls.push('enable'), close: () => calls.push('close') }, source: {} };
     const $ = () => new Proxy({}, { get: () => $ });
-    const env = { state, PHASE, $, hasRotationCheck: () => false, canSaveAfterRotation: () => false, isLastRotationOutput: () => false, updateTargets: () => {} };
+    const env = { state, PHASE, $, hasRotationCheck: () => false, canSaveAfterRotation: () => false, updateTargets: () => {} };
     const [showScreen, onKeyDown] = ['function showScreen(', 'function onKeyDown('].map((start) => cutLoose(read('js/motorReorderDialog.js'), start, env));
     showScreen(PHASE.SAVING);
     let prevented = false;
@@ -570,4 +570,36 @@ test('the dialog while it saves: it cannot be closed, and no key reaches the pag
     showScreen(PHASE.WARNING);
     onKeyDown({ key: 'Escape' });
     assert.deepEqual(calls.slice(1), ['enable', 'close']);
+});
+
+test('the rotation check: no motor can be skipped, neither by a click in the picture nor by a double click', () => {
+    const PHASE = { ROTATION: 'rotation', DONE: 'done', LOCATING: 'locating', ERROR: 'error' };
+    const handlers = {};
+    const state = { phase: PHASE.DONE, assignment: [3, 0, 1, 2], rotationOutput: -1, rotationSeen: -1, source: {},
+        $content: [{ addEventListener: (event, handler, capture) => { handlers[event] = { handler, capture }; } }] };
+    const env = { state, PHASE, $: () => new Proxy({}, { get: () => () => {} }), motorCount: () => 4, twitch: { start() {}, run() {} },
+        showScreen: (phase) => { state.phase = phase; } };
+    const source = read('js/motorReorderDialog.js');
+    env.canRunAgain = cutLoose(source, 'const canRunAgain = ', env, ';');
+    for (const name of ['canSaveAfterRotation', 'showRotationOutput', 'startRotation', 'onTargetClicked', 'bindDialog']) env[name] = cutLoose(source, `function ${name}(`, env);
+    const shows = () => [state.rotationOutput, env.canSaveAfterRotation()];
+    env.startRotation();
+    for (let output = 0; output < 3; output++) {
+        env.showRotationOutput(output);
+        env.onTargetClicked(2);
+        assert.deepEqual(shows(), [output, false], `the last motor is not open yet at motor ${output + 1}`);
+    }
+    env.showRotationOutput(3);
+    env.onTargetClicked(3);
+    assert.deepEqual(shows(), [0, true], 'back to the first motor');
+    env.onTargetClicked(2);
+    assert.deepEqual(shows(), [3, true], 'and to the last one again');
+
+    env.bindDialog();
+    const reaches = (detail, button) => {
+        let through = true;
+        handlers.click.handler({ detail, target: { closest: () => button }, preventDefault() {}, stopPropagation: () => { through = false; } });
+        return through;
+    };
+    assert.deepEqual([handlers.click.capture, reaches(1, {}), reaches(2, {}), reaches(2, null)], [true, true, false, true]);
 });
